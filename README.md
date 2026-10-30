@@ -1,60 +1,288 @@
-# همراه مدرسه
+<div align="center">
 
-سامانهٔ فارسی حضور و غیاب مدرسه با پنل مستقل برای هر مدرسه. مدیر سامانه مدرسه و حساب مدیر آن را می‌سازد؛ مدیر هر مدرسه با نام کاربری و رمز خود وارد می‌شود و فقط اطلاعات همان مدرسه را مدیریت می‌کند.
+<img src="docs/screenshots/01-login.png" alt="Hamrah Madrese login" width="100%">
 
-## قابلیت‌های نسخهٔ فعال
+# Hamrah Madrese · همراه مدرسه
 
-- مدیریت مدرسه‌ها و حساب‌های ورود از `/management/`
-- ثبت کلاس و دانش‌آموز، ورود دانش‌آموزان از Excel و مدیریت شمارهٔ ولی
-- ثبت غیبت/تأخیر، تنظیم متن پیامک، ارسال پیامک و گزارش وضعیت آن
-- اطلاع‌رسانی گروهی، داشبورد، سوابق و پشتیبان Excel محدود به مدرسه
-- فعال و غیرفعال‌کردن مدرسه و حساب مدیر
-- درخواست عمومی ثبت‌نام مدرسه و تأیید آن از پیشخوان سوپرادمین
-- دسترسی سوپرادمین به اطلاعات همهٔ مدرسه‌ها و ویرایش نمره‌ها
-- انتقال خودکار اطلاعات نسخهٔ قبلی تک‌مدرسه‌ای به مدرسهٔ «مدرسه قبلی»
+**A multi-school attendance, grading and parent-SMS platform for Iranian schools — fully Persian, RTL and Jalali-calendar native.**
 
-کد بخش‌های آموزشی قدیمی در مخزن نگهداری شده، اما در پیکربندی فعلی فعال نیست؛ مسیرهای قابل استفادهٔ این نسخه در [DEPUTY_README.md](./DEPUTY_README.md) توضیح داده شده‌اند.
+**سامانهٔ چندمدرسه‌ای حضور و غیاب، نمره و پیامک اولیا — کاملاً فارسی، راست‌به‌چپ و با تقویم شمسی**
 
-## اجرا در محیط توسعه
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-ready-4169E1?logo=postgresql&logoColor=white)
+![RTL](https://img.shields.io/badge/UI-RTL%20%C2%B7%20Persian-1f9e8f)
+![Calendar](https://img.shields.io/badge/Calendar-Jalali-0f766e)
+![SMS](https://img.shields.io/badge/SMS-Kavenegar%20%C2%B7%20SMS.ir%20%C2%B7%20Any%20HTTP-14b8a6)
+
+[**English**](#english) · [**فارسی**](#فارسی)
+
+</div>
+
+---
+
+<a id="english"></a>
+
+## English
+
+### Overview
+
+Hamrah Madrese gives every school its own isolated panel. A **deputy (معاون)** records daily absences and late arrivals, approves attendance sheets submitted by teachers, and the system automatically texts the student's parent. A **platform super-admin** approves school sign-ups and oversees every school from one dashboard.
+
+Each school can plug in the SMS panel it bought (Kavenegar, SMS.ir, or any HTTP web service) straight from its settings page — **no code or server change needed**.
+
+### Features
+
+| Area | What you get |
+|---|---|
+| 🏫 **Multi-school** | Strict per-school data isolation, public school registration with super-admin approval, enable/disable schools and accounts |
+| ✅ **Attendance** | One-tap present / absent / late per class, Jalali date navigation, teacher submissions with deputy approval before any SMS goes out |
+| 📲 **Parent SMS** | Editable absence/late templates with `{name}`, `{klass}`, `{date}`, delivery log with status and errors, bulk announcements by class |
+| ⚙️ **SMS panel settings** | Per-school gateway: Kavenegar, SMS.ir or a custom URL with `{to}`, `{message}`, `{sender}`, `{api_key}` placeholders, plus a one-click test SMS |
+| 👩‍🏫 **Teachers & grades** | Teacher accounts, class/subject assignments, assessments out of 20, printable report cards |
+| 📊 **Dashboard** | Today's absences and lateness, 7-day trend, per-class charts, daily to-do list |
+| 📥 **Excel** | Import students from `.xlsx` (Persian digits and `+98` numbers normalised), full Excel backup per school |
+| 🔐 **Security** | HTTPS-only cookies, HSTS, CSRF, SSRF-safe custom SMS URLs, masked API keys, deputy usernames never shown in the UI |
+
+### Screenshots
+
+> All screenshots use generated demo data — no real students or phone numbers.
+
+| Deputy dashboard | Daily attendance |
+|---|---|
+| ![Dashboard](docs/screenshots/02-dashboard.png) | ![Attendance](docs/screenshots/03-attendance.png) |
+| **Teacher sheet approval** | **SMS panel settings** |
+| ![Approvals](docs/screenshots/04-approvals.png) | ![SMS gateway](docs/screenshots/07-sms-gateway.png) |
+| **SMS log & templates** | **Students & report cards** |
+| ![SMS panel](docs/screenshots/06-sms-panel.png) | ![Students](docs/screenshots/05-students.png) |
+| **Teachers & assignments** | **Super-admin console** |
+| ![Teachers](docs/screenshots/08-teachers.png) | ![Super-admin](docs/screenshots/09-superadmin.png) |
+
+<p align="center"><img src="docs/screenshots/10-mobile-dashboard.png" alt="Mobile" width="280"><br><em>Fully responsive on phones</em></p>
+
+### Tech stack
+
+Django 5.2 · PostgreSQL (SQLite for local development) · Gunicorn · WhiteNoise · Nginx · Let's Encrypt · openpyxl · jdatetime · Chart.js · Vazirmatn font
+
+### Quick start (local)
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
+git clone https://github.com/yasinfallahati/salam.git
+cd salam
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
 cp .env.example .env
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
 ```
 
-به `/login/` بروید و با حساب مدیر سامانه وارد شوید. در `/management/` برای هر مدرسه، نام مدرسه و حساب ورود مدیر آن را بسازید. فایل `.env` را برای اجرا در محیط توسعه تنظیم کنید و هرگز رمز یا کلید واقعی را در مخزن قرار ندهید.
+Open <http://127.0.0.1:8000/login/>. Log in as the super-admin, then create or approve a school at `/management/`.
 
-مدرسه‌ها از پیوند «ثبت‌نام مدرسه» در صفحهٔ ورود درخواست می‌فرستند. پس از ورود سوپرادمین به `/management/`، درخواست را تأیید یا رد کنید. با تأیید، حساب معاون ساخته می‌شود و نام کاربری و رمز تصادفی فقط یک‌بار نمایش داده می‌شوند تا آن‌ها را امن به مدرسه تحویل دهید. برای دسترسی کامل به مدل‌های سامانه از `/admin/` استفاده کنید. در نصب تازه، نخستین سوپرادمین را با `python manage.py createsuperuser` بسازید.
+### Roles
 
-## پیامک
+| Role | Lands on | Can do |
+|---|---|---|
+| Super-admin | `/management/` | Approve school sign-ups, view any school, edit grades, enable/disable schools and accounts |
+| Deputy | `/` | Everything inside one school: students, classes, attendance, approvals, SMS, announcements, teachers, report cards, backups |
+| Teacher | `/` | Submit attendance for assigned classes and enter grades |
 
-معاون هر مدرسه می‌تواند از منوی «تنظیمات پنل پیامکی» (`/sms/gateway/`) پنل خریداری‌شدهٔ خود را بدون تغییر کد فعال کند: کاوه‌نگار یا SMS.ir با کلید API و شماره خط، یا هر سرویس دیگر با نشانی وب‌سرویس HTTPS که متغیرهای `{to}`، `{message}`، `{sender}` و `{api_key}` در آن جایگزین می‌شوند. همان صفحه دکمهٔ ارسال پیامک آزمایشی دارد. اگر پنل مدرسه فعال نباشد، تنظیمات سرور زیر استفاده می‌شود.
+### SMS configuration
 
-بدون `SMS_API_KEY` پیامک فقط شبیه‌سازی می‌شود. برای ارسال واقعی، `SMS_PROVIDER` را روی `kavenegar` یا `smsir` بگذارید و `SMS_API_KEY`، `SMS_LINE_NUMBER` و در صورت نیاز `SMS_TIMEOUT_SECONDS` را تنظیم کنید. این تنظیمات سرور برای همهٔ مدرسه‌هایی که پنل اختصاصی فعال نکرده‌اند مشترک است؛ متن و تنظیم ارسال برای هر مدرسه جدا نگه داشته می‌شود.
+1. Sign in as the deputy and open **تنظیمات پنل پیامکی** (SMS panel settings).
+2. Pick a provider and paste the API key and sender line from your SMS panel. For any other provider, enter its HTTPS send URL, for example:
+   ```
+   https://panel.example.ir/send?apikey={api_key}&to={to}&text={message}&from={sender}
+   ```
+3. Tick **فعال‌سازی پنل پیامکی مدرسه** (enable), save, and send a test SMS.
 
-## استقرار
+If a school has not enabled its own panel, the server-wide `SMS_PROVIDER`, `SMS_API_KEY` and `SMS_LINE_NUMBER` from `.env` are used. Without any key, messages are only simulated and logged.
 
-در production از `DEBUG=False`، یک `SECRET_KEY` تصادفی و یکتا با حداقل ۵۰ نویسه، `ALLOWED_HOSTS` محدود به دامنه‌های واقعی و PostgreSQL پایدار استفاده کنید. پیش از انتشار:
+### Production deployment (Ubuntu VPS + domain)
+
+**1. Point your domain.** Create a DNS `A` record for your domain pointing to the server's IP.
+
+**2. Export your current data** on the machine that holds it:
 
 ```bash
+python manage.py dumpdata --natural-foreign --natural-primary \
+  -e contenttypes -e auth.permission -e sessions -e admin.logentry \
+  --indent 1 -o data.json
+scp data.json root@SERVER_IP:/root/
+```
+
+**3. Install on the server** (Ubuntu 22.04 / 24.04):
+
+```bash
+ssh root@SERVER_IP
+git clone https://github.com/yasinfallahati/salam.git /tmp/salam
+sudo DOMAIN=school.example.ir EMAIL=you@example.com bash /tmp/salam/deploy/install.sh /root/data.json
+```
+
+The script installs PostgreSQL, Nginx, Gunicorn (systemd) and a Let's Encrypt certificate, generates a fresh `SECRET_KEY` and database password, and restores every account, school, student and log from `data.json` into the empty database. All existing usernames and passwords keep working.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DOMAIN` | — (required) | Public domain name |
+| `EMAIL` | empty | Let's Encrypt expiry notices |
+| `WITH_WWW` | `0` | `1` also serves `www.DOMAIN` |
+| `APP_DIR` | `/srv/hamrah` | Install location |
+| `WORKERS` | `3` | Gunicorn workers |
+
+**Updates and backups**
+
+```bash
+sudo bash /srv/hamrah/deploy/update.sh   # backup, pull, migrate, restart
+sudo bash /srv/hamrah/deploy/backup.sh   # JSON backup to /srv/hamrah/backups (keeps 30)
+```
+
+Daily backup via cron: `0 2 * * * root /srv/hamrah/deploy/backup.sh >/dev/null 2>&1`
+
+### Tests
+
+```bash
+python manage.py test tests.test_deputy_multischool tests.test_sms_gateway
+```
+
+### Project layout
+
+```
+config/        Django settings, URLs, WSGI
+deputy/        Active app: models, views, forms, SMS gateway, Excel import/export
+templates/     RTL templates (deputy/ is the active UI)
+static/        CSS, fonts, images, Chart.js
+deploy/        install.sh · update.sh · backup.sh for Ubuntu servers
+tests/         Multi-school and SMS gateway test suites
+```
+
+Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository but are disabled in `INSTALLED_APPS`.
+
+---
+
+<a id="فارسی"></a>
+
+<div dir="rtl">
+
+## فارسی
+
+### معرفی
+
+«همراه مدرسه» برای هر مدرسه یک پنل مستقل می‌سازد. **معاون** غیبت و تأخیر روزانه را ثبت می‌کند و برگه‌های حضور و غیابی را که دبیران می‌فرستند تأیید می‌کند. بعد از ثبت، سامانه خودکار به ولی دانش‌آموز پیامک می‌دهد. **سوپرادمین** درخواست ثبت‌نام مدرسه‌ها را تأیید می‌کند و همهٔ مدرسه‌ها را از یک پیشخوان می‌بیند.
+
+هر مدرسه پنل پیامکی را که خریده، مثل کاوه‌نگار، SMS.ir یا هر وب‌سرویس دیگر، از صفحهٔ تنظیمات خودش وصل می‌کند. **نیازی به تغییر کد یا سرور نیست.**
+
+### امکانات
+
+| بخش | امکانات |
+|---|---|
+| 🏫 **چندمدرسه‌ای** | جداسازی کامل داده‌های هر مدرسه، ثبت‌نام عمومی مدرسه با تأیید سوپرادمین، فعال و غیرفعال کردن مدرسه و حساب |
+| ✅ **حضور و غیاب** | ثبت حاضر، غایب و تأخیر با یک کلیک، جابه‌جایی بین روزها با تاریخ شمسی، ارسال برگه توسط دبیر و تأیید معاون پیش از ارسال پیامک |
+| 📲 **پیامک اولیا** | متن قابل ویرایش برای غیبت و تأخیر، گزارش ارسال با وضعیت و خطا، اطلاع‌رسانی گروهی به تفکیک کلاس |
+| ⚙️ **تنظیمات پنل پیامکی** | اتصال جداگانهٔ هر مدرسه به کاوه‌نگار، SMS.ir یا هر نشانی دلخواه، همراه با ارسال پیامک آزمایشی |
+| 👩‍🏫 **دبیران و نمره** | حساب دبیر، تخصیص کلاس و درس، ارزیابی از ۲۰ و کارنامهٔ قابل چاپ |
+| 📊 **داشبورد** | غیبت و تأخیر امروز، روند هفت روز اخیر، نمودار کلاس‌ها و فهرست کارهای روز |
+| 📥 **اکسل** | ورود دانش‌آموزان از فایل اکسل و پشتیبان کامل اکسل برای هر مدرسه |
+| 🔐 **امنیت** | کوکی فقط روی HTTPS، محافظت CSRF، مسدود کردن نشانی‌های داخلی در پیامک، پنهان ماندن کلید API و نام کاربری معاون |
+
+### تصاویر
+
+> همهٔ تصاویر با داده‌های نمایشی ساخته شده‌اند و اطلاعات واقعی دانش‌آموزان در آن‌ها نیست. تصاویر در بخش انگلیسی بالا قرار دارند.
+
+### اجرا روی سیستم شخصی
+
+<div dir="ltr">
+
+```bash
+git clone https://github.com/yasinfallahati/salam.git
+cd salam
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env
 python manage.py migrate
-python manage.py collectstatic --noinput
-python manage.py check --deploy
+python manage.py createsuperuser
+python manage.py runserver
 ```
 
-مقادیر نمونهٔ استقرار در [.env.production.example](./.env.production.example) هستند؛ جایگزین‌کردن placeholderها و تنظیم دامنه و پایگاه داده الزامی است.
+</div>
 
-## آزمون‌ها
+سپس نشانی `http://127.0.0.1:8000/login/` را باز کنید و با حساب سوپرادمین وارد شوید.
 
-آزمون‌های پنل فعال چندمدرسه‌ای:
+### نقش‌ها
+
+| نقش | صفحهٔ اول | دسترسی |
+|---|---|---|
+| سوپرادمین | پیشخوان سوپرادمین | تأیید مدرسه‌ها، دیدن همهٔ مدرسه‌ها، ویرایش نمره، فعال و غیرفعال کردن حساب‌ها |
+| معاون | داشبورد مدرسه | همهٔ بخش‌های یک مدرسه: دانش‌آموزان، حضور و غیاب، تأیید، پیامک، اطلاع‌رسانی، دبیران، کارنامه و پشتیبان |
+| دبیر | داشبورد دبیر | ثبت حضور و غیاب کلاس‌های خودش و ثبت نمره |
+
+### راه‌اندازی پنل پیامکی
+
+1. با حساب معاون وارد شوید و از منو **تنظیمات پنل پیامکی** را باز کنید.
+2. سرویس‌دهنده را انتخاب کنید و کلید API و شماره خط را از پنل پیامکی خود وارد کنید. برای سرویس‌های دیگر، نشانی ارسال را بنویسید و به‌جای شماره گیرنده `{to}` و به‌جای متن `{message}` بگذارید.
+3. تیک **فعال‌سازی پنل پیامکی مدرسه** را بزنید، ذخیره کنید و یک پیامک آزمایشی بفرستید.
+
+اگر مدرسه پنل خودش را فعال نکند، تنظیمات پیامک فایل `.env` سرور استفاده می‌شود. بدون هیچ کلیدی، پیامک‌ها فقط شبیه‌سازی و در گزارش ثبت می‌شوند.
+
+### انتشار روی سرور و دامنه
+
+**۱. دامنه را به سرور وصل کنید.** در پنل دامنه یک رکورد `A` بسازید که به IP سرور اشاره کند.
+
+**۲. از داده‌های فعلی خروجی بگیرید.** این کار را روی سیستمی انجام دهید که داده‌ها روی آن است، سپس فایل را به سرور بفرستید:
+
+<div dir="ltr">
 
 ```bash
-python manage.py test tests.test_deputy_multischool
+python manage.py dumpdata --natural-foreign --natural-primary \
+  -e contenttypes -e auth.permission -e sessions -e admin.logentry \
+  --indent 1 -o data.json
+scp data.json root@SERVER_IP:/root/
 ```
 
-بخشی از آزمون‌های قدیمی مخزن به اپ‌هایی تعلق دارند که در نسخهٔ فعال غیرفعال‌اند؛ آن آزمون‌ها با تنظیمات فعلی قابل اجرا نیستند.
+</div>
+
+**۳. روی سرور نصب کنید.** سرور باید اوبونتو ۲۲.۰۴ یا ۲۴.۰۴ باشد:
+
+<div dir="ltr">
+
+```bash
+ssh root@SERVER_IP
+git clone https://github.com/yasinfallahati/salam.git /tmp/salam
+sudo DOMAIN=school.example.ir EMAIL=you@example.com bash /tmp/salam/deploy/install.sh /root/data.json
+```
+
+</div>
+
+این اسکریپت PostgreSQL، Nginx، Gunicorn و گواهی رایگان HTTPS را نصب می‌کند. کلید امنیتی و رمز دیتابیس را هم تازه می‌سازد. سپس همهٔ حساب‌ها، مدرسه‌ها، دانش‌آموزان و گزارش‌ها را از `data.json` به دیتابیس خالی برمی‌گرداند. همهٔ نام‌های کاربری و رمزهای فعلی بعد از انتقال کار می‌کنند.
+
+**به‌روزرسانی و پشتیبان‌گیری**
+
+<div dir="ltr">
+
+```bash
+sudo bash /srv/hamrah/deploy/update.sh   # پشتیبان، دریافت کد جدید، migrate، راه‌اندازی دوباره
+sudo bash /srv/hamrah/deploy/backup.sh   # پشتیبان JSON در /srv/hamrah/backups
+```
+
+</div>
+
+برای پشتیبان خودکار روزانه، این خط را به cron اضافه کنید:
+
+<div dir="ltr">
+
+```
+0 2 * * * root /srv/hamrah/deploy/backup.sh >/dev/null 2>&1
+```
+
+</div>
+
+### اجرای تست‌ها
+
+<div dir="ltr">
+
+```bash
+python manage.py test tests.test_deputy_multischool tests.test_sms_gateway
+```
+
+</div>
+
+</div>

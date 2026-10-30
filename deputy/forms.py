@@ -6,6 +6,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils.html import format_html
 
 from .models import (
     GradeAssessment,
@@ -108,8 +109,9 @@ class SMSGatewayForm(forms.ModelForm):
         self._stored_key = self.instance.api_key if self.instance.pk else ""
         self.fields["api_key"].required = False
         if self._stored_key:
-            self.fields["api_key"].help_text = (
-                f"کلید ذخیره‌شده: ••••{self._stored_key[-4:]} — برای حفظ همین کلید، خالی بگذارید."
+            self.fields["api_key"].help_text = format_html(
+                'کلید ذخیره‌شده: <bdi dir="ltr">••••{}</bdi> — برای حفظ همین کلید، خالی بگذارید.',
+                self._stored_key[-4:],
             )
 
     def clean_api_key(self):

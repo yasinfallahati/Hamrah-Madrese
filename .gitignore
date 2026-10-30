@@ -13,3 +13,7 @@ media/
 # Unrelated side projects and archives (not part of this app, ~11GB)
 dev/
 .claude/settings.local.json
+
+# Local data backups (contain student data and password hashes) — never commit
+backups/
+.omc/
