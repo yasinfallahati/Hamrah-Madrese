@@ -1,0 +1,89 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}همراه مدرسه{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/main.css' %}">
+</head>
+<body>
+    <div class="page-glow page-glow-one"></div>
+    <div class="page-glow page-glow-two"></div>
+    <div class="app-shell">
+        <aside class="sidebar" id="main-sidebar">
+            <div class="brand-wrap">
+                <div class="brand-mark">ه‍</div>
+                <div class="brand"><span>همراه</span> مدرسه<small>سامانه مدیریت آموزشی</small></div>
+            </div>
+            {% if user.is_authenticated %}
+                <div class="sidebar-user">
+                    <div class="avatar">{{ user.first_name|default:user.username|slice:':1'|upper }}</div>
+                    <div><strong>{{ user.get_full_name|default:user.username }}</strong><small>{{ user.role_label }}</small></div>
+                </div>
+            {% endif %}
+            <nav>
+                {% if user.is_authenticated %}
+                    {% if user.role == 'deputy' %}
+                        <span class="nav-section">نمای کلی</span>
+                        <a href="{% url 'deputy_dashboard' %}" class="nav-link">⌂ <span>داشبورد معاون</span></a>
+                        <span class="nav-section">مدیریت مدرسه</span>
+                        <a href="{% url 'teacher_list' %}" class="nav-link">♙ <span>مدیریت دبیران</span></a>
+                        <a href="{% url 'student_list' %}" class="nav-link">♙ <span>دانش‌آموزان</span></a>
+                        <a href="{% url 'manage_academics' %}" class="nav-link">▦ <span>کلاس و درس</span></a>
+                        <a href="{% url 'timetable_view' %}" class="nav-link">◷ <span>برنامه هفتگی</span></a>
+                        <a href="{% url 'reports_dashboard' %}" class="nav-link">▥ <span>گزارش‌ها</span></a>
+                        <a href="{% url 'sms_log_view' %}" class="nav-link">✉ <span>وضعیت پیامک‌ها</span></a>
+                        <a href="{% url 'audit_logs' %}" class="nav-link">◌ <span>سوابق تغییرات</span></a>
+                        <a href="{% url 'announcement_list' %}" class="nav-link">⚑ <span>اطلاعیه‌ها</span></a>
+                    {% elif user.role == 'teacher' %}
+                        <span class="nav-section">نمای کلی</span>
+                        <a href="{% url 'teacher_dashboard' %}" class="nav-link">⌂ <span>داشبورد دبیر</span></a>
+                        <span class="nav-section">کلاس‌های من</span>
+                        <a href="{% url 'attendance_dashboard' %}" class="nav-link">◉ <span>حضور و غیاب</span></a>
+                        <a href="{% url 'grade_dashboard' %}" class="nav-link">▤ <span>نمرات</span></a>
+                        <a href="{% url 'homework_dashboard' %}" class="nav-link">✓ <span>تکالیف</span></a>
+                        <a href="{% url 'timetable_view' %}" class="nav-link">◷ <span>برنامه هفتگی</span></a>
+                    {% elif user.role == 'student' %}
+                        <span class="nav-section">نمای کلی</span>
+                        <a href="{% url 'student_dashboard' %}" class="nav-link">⌂ <span>داشبورد دانش‌آموز</span></a>
+                        <span class="nav-section">یادگیری من</span>
+                        <a href="{% url 'student_grades' %}" class="nav-link">▤ <span>نمرات من</span></a>
+                        <a href="{% url 'student_attendance' %}" class="nav-link">◉ <span>سوابق حضور من</span></a>
+                        <a href="{% url 'homework_dashboard' %}" class="nav-link">✓ <span>تکالیف</span></a>
+                        <a href="{% url 'timetable_view' %}" class="nav-link">◷ <span>برنامه هفتگی</span></a>
+                        <a href="{% url 'announcement_list' %}" class="nav-link">⚑ <span>اطلاعیه‌ها</span></a>
+                    {% endif %}
+                    <form method="post" action="{% url 'logout' %}">
+                        {% csrf_token %}
+                    <button class="nav-logout" type="submit">↪ <span>خروج از حساب</span></button>
+                    </form>
+                    <a href="{% url 'password_change' %}">تغییر رمز عبور</a>
+                {% else %}
+                    <a href="{% url 'login' %}">ورود</a>
+                    <a href="{% url 'password_reset' %}">بازیابی رمز</a>
+                    <a href="{% url 'student_register' %}">ثبت‌نام دانش‌آموز</a>
+                    <a href="{% url 'teacher_register' %}">ثبت‌نام دبیر</a>
+                {% endif %}
+            </nav>
+        </aside>
+        <main class="content">
+            <header class="topbar">
+                <button class="menu-toggle" type="button" aria-controls="main-sidebar" aria-expanded="false" aria-label="باز کردن منو">☰</button>
+                <div class="breadcrumb">همراه مدرسه <span>/</span> {% block breadcrumb %}پنل کاربری{% endblock %}</div>
+                {% if user.is_authenticated %}<a class="topbar-profile" href="{% url 'password_change' %}"><span class="status-dot"></span> حساب کاربری</a>{% endif %}
+            </header>
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+    <script src="{% static 'js/main.js' %}"></script>
+</body>
+</html>

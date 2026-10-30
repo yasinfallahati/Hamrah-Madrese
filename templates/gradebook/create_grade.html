@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}ثبت نمره{% endblock %}
+{% block content %}
+<h1>ثبت نمره: {{ assessment.title }}</h1>
+<p>درس {{ assessment.subject.name }} - کلاس {{ assessment.school_class.name }} - حداکثر {{ assessment.max_score }}</p>
+<section class="panel">
+    <form method="post">
+        {% csrf_token %}
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>دانش‌آموز</th><th>نمره از {{ assessment.max_score }}</th></tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>{{ row.student.get_full_name|default:row.student.username }}</td>
+                        <td>
+                            <input
+                                type="number"
+                                name="score_{{ row.student.id }}"
+                                class="form-control"
+                                min="0"
+                                max="{{ assessment.max_score }}"
+                                step="0.01"
+                                value="{{ row.grade.score|default:'' }}">
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="2">دانش‌آموز ثبت‌نام‌شده‌ای در این کلاس وجود ندارد.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if rows %}<button type="submit" class="btn btn-primary">ذخیره نمره‌ها</button>{% endif %}
+    </form>
+</section>
+{% endblock %}

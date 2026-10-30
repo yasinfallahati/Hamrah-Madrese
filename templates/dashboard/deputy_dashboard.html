@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}داشبورد معاون{% endblock %}
+{% block content %}
+<h1>داشبورد معاون مدرسه</h1>
+<div class="stats-grid">
+    <div class="stat-card"><span>دانش‌آموزان</span><strong>{{ total_students }}</strong></div>
+    <div class="stat-card"><span>دبیران</span><strong>{{ total_teachers }}</strong></div>
+    <div class="stat-card"><span>کلاس‌ها</span><strong>{{ total_classes }}</strong></div>
+    <div class="stat-card"><span>غیبت‌های امروز</span><strong>{{ today_absences }}</strong></div>
+</div>
+<div class="row-grid">
+    <div class="panel">
+        <h3>آخرین مدرسه‌ها</h3>
+        <ul class="simple-list">
+            {% for school in schools %}
+                <li>{{ school.name }}</li>
+            {% empty %}
+                <li>هنوز مدرسه‌ای ثبت نشده است.</li>
+            {% endfor %}
+        </ul>
+    </div>
+    <div class="panel">
+        <h3>فعالیت‌های سریع</h3>
+        <ul class="simple-list">
+            <li><a href="{% url 'teacher_list' %}">مدیریت دبیران</a></li>
+            <li><a href="{% url 'student_list' %}">مدیریت دانش‌آموزان</a></li>
+            <li><a href="{% url 'manage_academics' %}">تعریف کلاس و ورود اکسل دانش‌آموزان</a></li>
+            <li><a href="{% url 'reports_dashboard' %}">گزارش حضور و غیاب</a></li>
+            <li><a href="{% url 'timetable_view' %}">برنامه هفتگی</a></li>
+        </ul>
+    </div>
+</div>
+{% endblock %}

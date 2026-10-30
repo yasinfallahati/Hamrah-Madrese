@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}اطلاعیه‌ها{% endblock %}
+{% block content %}
+<h1>اطلاعیه‌ها</h1>
+{% if user.role == "deputy" %}<p><a class="btn btn-primary" href="{% url 'create_announcement' %}">ایجاد اطلاعیه</a></p>{% endif %}
+<div class="panel">
+    {% for item in announcements %}
+        <div class="notice-card">
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.body }}</p>
+            <small>{{ item.published_at }}{% if item.target_class %} - {{ item.target_class.name }}{% endif %}</small>
+            {% if item.is_read %}
+                <span>خوانده‌شده</span>
+            {% else %}
+                <form method="post" action="{% url 'mark_announcement_read' item.id %}">
+                    {% csrf_token %}
+                    <button class="btn btn-primary sm" type="submit">علامت‌گذاری به‌عنوان خوانده‌شده</button>
+                </form>
+            {% endif %}
+        </div>
+    {% empty %}
+        <p>هیچ اطلاعیه‌ای وجود ندارد.</p>
+    {% endfor %}
+</div>
+{% endblock %}

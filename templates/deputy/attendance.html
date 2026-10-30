@@ -1,0 +1,24 @@
+{% extends "deputy/base.html" %}{% block title %}حضور و غیاب{% endblock %}{% block crumb %}حضور و غیاب روزانه{% endblock %}{% block content %}
+<div class="page-head"><div><h1>حضور و غیاب روزانه</h1><p class="muted">{{ weekday }} {{ date_j }}{% if klass %} — کلاس {{ klass.name }}{% endif %}</p></div></div>
+<form class="card toolbar" method="get">
+ <label class="fld"><span>کلاس</span><select name="class" onchange="this.form.submit()">{% for c in classes %}<option value="{{ c.pk }}" {% if c == klass %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+ <label class="fld"><span>تاریخ (شمسی)</span><div class="inp"><svg><use href="#i-cal"/></svg><input name="date" value="{{ date_j }}" size="10" class="ltr"></div></label>
+ <button class="btn ghost">نمایش</button>
+ <div class="btn-group"><a class="btn ghost" href="?class={{ klass.pk }}&date={{ prev }}"><svg><use href="#i-chev-r"/></svg>روز قبل</a><a class="btn ghost" href="?class={{ klass.pk }}&date={{ today }}">امروز</a><a class="btn ghost" href="?class={{ klass.pk }}&date={{ next }}">روز بعد<svg><use href="#i-chev-l"/></svg></a></div>
+</form>
+{% if not klass %}<div class="card">{% include "deputy/empty.html" with icon="layers" title="هنوز کلاسی تعریف نشده" text="از بخش دانش‌آموزان، فایل اکسل را وارد کنید یا یک کلاس بسازید." %}<div class="center"><a class="btn primary" href="{% url 'students' %}">رفتن به دانش‌آموزان</a></div></div>{% else %}
+<form method="post" class="card" id="attForm">{% csrf_token %}<input type="hidden" name="class" value="{{ klass.pk }}"><input type="hidden" name="date" value="{{ date_j }}">
+<div class="card-h"><div class="counters"><span class="badge present">حاضر <b id="nP">0</b></span><span class="badge absent">غایب <b id="nA">0</b></span><span class="badge late">تأخیر <b id="nL">0</b></span></div>
+ <div class="btn-group"><button type="button" class="btn ghost sm" data-all="present">همه حاضر</button><button type="button" class="btn ghost sm" data-all="absent">همه غایب</button><button type="button" class="btn ghost sm" data-all="late">همه تأخیر</button></div></div>
+{% if rows %}<div class="tbl"><table class="att"><thead><tr><th style="width:48px">#</th><th>دانش‌آموز</th><th>موبایل ولی</th><th style="width:290px">وضعیت</th></tr></thead><tbody>
+{% for s, st in rows %}<tr class="r-{{ st }}"><td class="muted">{{ forloop.counter }}</td><td><span class="who"><span class="avatar sm">{{ s.first_name|first }}</span>{{ s.full_name }}</span></td><td class="ltr muted">{{ s.parent_mobile|default:"—" }}</td>
+<td><div class="seg"><label class="p"><input type="radio" name="s{{ s.pk }}" value="present" {% if st == 'present' %}checked{% endif %}><span>حاضر</span></label><label class="a"><input type="radio" name="s{{ s.pk }}" value="absent" {% if st == 'absent' %}checked{% endif %}><span>غایب</span></label><label class="l"><input type="radio" name="s{{ s.pk }}" value="late" {% if st == 'late' %}checked{% endif %}><span>تأخیر</span></label></div></td></tr>
+{% endfor %}</tbody></table></div>
+<div class="sticky-save"><span class="muted sm">پیش‌فرض همه «حاضر» هستند؛ برای غایب‌ها و تأخیری‌ها طبق تنظیمات پیامک ارسال می‌شود.</span><button class="btn primary lg"><svg><use href="#i-check"/></svg>ثبت و ارسال پیامک</button></div>
+{% else %}{% include "deputy/empty.html" with icon="users" title="این کلاس دانش‌آموز ندارد" %}{% endif %}</form>{% endif %}{% endblock %}
+{% block scripts %}<script>
+(function(){const f=document.getElementById('attForm');if(!f)return;
+function upd(){const c={present:0,absent:0,late:0};f.querySelectorAll('tbody tr').forEach(tr=>{const v=tr.querySelector('input:checked');if(v){c[v.value]++;tr.className='r-'+v.value;}});
+document.getElementById('nP').textContent=c.present;document.getElementById('nA').textContent=c.absent;document.getElementById('nL').textContent=c.late;}
+f.addEventListener('change',upd);f.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{f.querySelectorAll('input[value="'+b.dataset.all+'"]').forEach(i=>i.checked=true);upd();});upd();})();
+</script>{% endblock %}

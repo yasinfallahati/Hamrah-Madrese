@@ -1,0 +1,50 @@
+{% extends "deputy/base.html" %}{% load static %}{% block title %}داشبورد{% endblock %}{% block body_class %}dashboard-view{% endblock %}{% block crumb %}داشبورد{% endblock %}{% block content %}
+<div class="page-head"><div><h1>سلام، خوش آمدید 👋</h1><p class="muted">خلاصه وضعیت حضور و غیاب مدرسه</p></div>
+<div class="actions"><a class="btn ghost" href="{% url 'backup' %}"><svg><use href="#i-download"/></svg>پشتیبان اکسل</a><a class="btn primary" href="{% url 'attendance' %}"><svg><use href="#i-check"/></svg>ثبت حضور و غیاب امروز</a><a class="btn ghost" href="{% url 'attendance_approvals' %}">در انتظار تأیید: {{ pending_attendance_count }}</a></div></div>
+{% if provider == 'mock' %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>پیامک در حالت شبیه‌سازی است.</b> پنل پیامکی هنوز تنظیم نشده؛ پیام‌ها فقط در گزارش ثبت می‌شوند. <a href="{% url 'sms_gateway' %}">تنظیمات پنل پیامکی</a></div></div>{% endif %}
+<div class="stats">
+ <div class="stat"><div class="st-ic indigo"><svg><use href="#i-users"/></svg></div><div><span>دانش‌آموز فعال</span><b>{{ n_students }}</b><em class="chip-t flat">{{ n_classes }} کلاس</em></div></div>
+ <div class="stat"><div class="st-ic rose"><svg><use href="#i-x"/></svg></div><div><span>غایبین امروز</span><b>{{ n_today_abs }}</b><em class="chip-t {% if trend_abs.dir == 'up' %}bad{% elif trend_abs.dir == 'down' %}good{% else %}flat{% endif %}">{% if trend_abs.dir == 'up' %}▲{% elif trend_abs.dir == 'down' %}▼{% endif %} {{ trend_abs.text }}</em></div></div>
+ <div class="stat"><div class="st-ic amber"><svg><use href="#i-clock"/></svg></div><div><span>تأخیر امروز</span><b>{{ n_today_late }}</b><em class="chip-t {% if trend_late.dir == 'up' %}bad{% elif trend_late.dir == 'down' %}good{% else %}flat{% endif %}">{% if trend_late.dir == 'up' %}▲{% elif trend_late.dir == 'down' %}▼{% endif %} {{ trend_late.text }}</em></div></div>
+ <div class="stat"><div class="st-ic emerald"><svg><use href="#i-check"/></svg></div><div><span>درصد حضور امروز</span><b>{{ rate }}٪</b><em class="chip-t good">{{ week_sms }} پیامک در ۷ روز</em></div></div>
+</div>
+<div class="grid g-3-2">
+ <div class="card"><div class="card-h"><h3>روند غیبت ۷ روز اخیر</h3><span class="muted sm">تعداد غیبت‌های تأییدشده</span></div><div class="chart"><canvas id="cDays"></canvas></div></div>
+ <div class="card"><div class="card-h"><h3>غایبین امروز به تفکیک کلاس</h3></div><div class="chart"><canvas id="cToday"></canvas></div></div>
+</div>
+<div class="grid dashboard-chart-footer">
+ <div class="card"><div class="card-h"><div><h3>غیبت و تأخیر امروز</h3><span class="muted sm">بر اساس موارد ثبت‌شده</span></div></div>
+ {% if n_today_abs or n_today_late %}<div class="chart"><canvas id="cStatus"></canvas></div>{% else %}<div class="chart-empty">هنوز غیبت یا تأخیری برای امروز ثبت نشده است.</div>{% endif %}</div>
+ <div class="card"><div class="card-h"><div><h3>روند هفتگی</h3><span class="muted sm">غیبت و تأخیر روزانه</span></div></div><div class="chart"><canvas id="cWeek"></canvas></div></div>
+ <div class="card"><div class="card-h"><div><h3>ثبت حضور و غیاب</h3><span class="muted sm">انتخاب کلاس برای امروز</span></div></div><form class="dashboard-class-form" method="get" action="{% url 'attendance' %}"><label for="dashboard-class">کلاس موردنظر</label><select id="dashboard-class" name="class" required><option value="" selected disabled>انتخاب کلاس</option>{% for class_option in dashboard_classes %}<option value="{{ class_option.pk }}">{{ class_option.name }}</option>{% empty %}<option value="" disabled>کلاسی ثبت نشده</option>{% endfor %}</select><button class="btn primary" type="submit"><svg><use href="#i-check"/></svg>ادامه به ثبت حضور</button></form></div>
+</div>
+<div class="grid g-2 dashboard-tables">
+ <div class="card"><div class="card-h"><div><h3>پرغیبت‌ترین دانش‌آموزان</h3><span class="muted sm">بیشترین غیبت‌های ثبت‌شده</span></div><a class="sm" href="{% url 'students' %}">همه دانش‌آموزان</a></div>
+ {% if top_students %}<div class="tbl"><table><thead><tr><th>رتبه</th><th>دانش‌آموز</th><th>کلاس</th><th>تعداد غیبت</th></tr></thead><tbody>
+ {% for student in top_students %}<tr><td><span class="rank-badge">{{ forloop.counter }}</span></td><td><span class="who"><span class="avatar sm">{{ student.first_name|first }}</span>{{ student.full_name }}</span></td><td>{{ student.school_class }}</td><td><span class="badge absent">{{ student.n }} غیبت</span></td></tr>{% endfor %}</tbody></table></div>
+ {% else %}{% include "deputy/empty.html" with icon="users" title="هنوز غیبتی ثبت نشده" text="پس از ثبت غیبت‌های تأییدشده، دانش‌آموزان اینجا نمایش داده می‌شوند." %}{% endif %}</div>
+ <div class="card"><div class="card-h"><div><h3>غایبین امروز</h3><span class="muted sm">غیبت‌های تأییدشده امروز</span></div><a class="sm" href="{% url 'records' %}">همه سوابق</a></div>
+ {% if today_abs %}<div class="tbl"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>وضعیت</th></tr></thead><tbody>
+ {% for a in today_abs %}<tr><td><span class="who"><span class="avatar sm">{{ a.student.first_name|first }}</span>{{ a.student.full_name }}</span></td><td>{{ a.student.school_class }}</td><td><span class="badge absent">غایب</span></td></tr>{% endfor %}</tbody></table></div>
+ {% else %}{% include "deputy/empty.html" with icon="check" title="امروز غیبتی ثبت نشده" text="همه دانش‌آموزان حاضرند یا هنوز حضور و غیاب ثبت نشده است." %}{% endif %}</div>
+</div>
+{% endblock %}{% block scripts %}<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script>
+const D={{ chart_json|safe }};
+Chart.defaults.font.family="Vazirmatn,Tahoma,sans-serif";Chart.defaults.font.size=11;Chart.defaults.color="#64748b";
+Chart.defaults.plugins.legend.labels.usePointStyle=true;Chart.defaults.plugins.legend.labels.boxWidth=8;Chart.defaults.plugins.legend.rtl=true;
+Chart.defaults.plugins.tooltip.rtl=true;Chart.defaults.plugins.tooltip.backgroundColor="#173449";Chart.defaults.plugins.tooltip.padding=9;Chart.defaults.plugins.tooltip.cornerRadius=9;
+Chart.defaults.maintainAspectRatio=false;
+const P={indigo:'#18384b',teal:'#159a90',mint:'#52bcb0',sky:'#58b9c4'};
+const grid={grid:{color:'rgba(24,56,75,.065)'},border:{display:false},ticks:{precision:0},beginAtZero:true};
+const noGrid={grid:{display:false},border:{display:false}};
+const hex=a=>Math.round(a*255).toString(16).padStart(2,'0');
+function area(c1,a1=.35){return ctx=>{const {ctx:g,chartArea:A}=ctx.chart;if(!A)return c1;const gr=g.createLinearGradient(0,A.top,0,A.bottom);gr.addColorStop(0,c1+hex(a1));gr.addColorStop(1,c1+'00');return gr;}}
+function bars(c1,c2,h){return ctx=>{const {ctx:g,chartArea:A}=ctx.chart;if(!A)return c1;const gr=h?g.createLinearGradient(A.right,0,A.left,0):g.createLinearGradient(0,A.bottom,0,A.top);gr.addColorStop(0,c1);gr.addColorStop(1,c2);return gr;}}
+const mk=(id,cfg)=>new Chart(document.getElementById(id),cfg);
+const bar={borderRadius:7,borderSkipped:false,maxBarThickness:32};
+mk('cDays',{type:'line',data:{labels:D.days,datasets:[{label:'غیبت',data:D.day_vals,borderColor:P.teal,borderWidth:2.5,pointRadius:3,pointHoverRadius:5,pointBackgroundColor:P.teal,pointBorderColor:'#fff',pointBorderWidth:1.5,fill:true,tension:.35,backgroundColor:area(P.teal,.16)}]},options:{plugins:{legend:{display:false}},scales:{x:noGrid,y:grid},interaction:{intersect:false,mode:'index'}}});
+mk('cToday',{type:'bar',data:{labels:D.classes,datasets:[{label:'غایب امروز',data:D.cls_today,backgroundColor:bars('#159a90','#52bcb0'),...bar}]},options:{plugins:{legend:{display:false}},scales:{x:noGrid,y:grid}}});
+if(document.getElementById('cStatus'))mk('cStatus',{type:'doughnut',data:{labels:['غیبت','تأخیر'],datasets:[{data:[D.today_abs,D.today_late],backgroundColor:[P.teal,P.sky],borderColor:'#fff',borderWidth:3,hoverOffset:4,cutout:'72%'}]},options:{plugins:{legend:{position:'right',labels:{padding:12}}}}});
+mk('cWeek',{type:'bar',data:{labels:D.days,datasets:[{label:'غیبت',data:D.week_abs,backgroundColor:bars('#159a90','#52bcb0'),...bar},{label:'تأخیر',data:D.week_late,backgroundColor:bars('#58b9c4','#9bd8d7'),...bar}]},options:{scales:{x:noGrid,y:grid},plugins:{legend:{position:'bottom',labels:{padding:10}}}}});
+</script>{% endblock %}

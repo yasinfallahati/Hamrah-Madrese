@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.sqlite3
+.env
+.venv/
+.pytest_cache/
+.vscode/
+.DS_Store
+*.log
+media/
+.vercel
+
+# Unrelated side projects and archives (not part of this app, ~11GB)
+dev/
+.claude/settings.local.json

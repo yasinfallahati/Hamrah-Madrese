@@ -1,0 +1,4 @@
+{% extends "deputy/base.html" %}{% block crumb %}دانش‌آموزان / {{ title }}{% endblock %}{% block content %}
+<div class="page-head"><div><h1>{{ title }}</h1><p class="muted">اطلاعات دانش‌آموز و شماره موبایل ولی را وارد کنید.</p></div></div>
+<div class="card narrow"><form method="post" class="nice-form">{% csrf_token %}{{ form.as_p }}
+<div class="actions"><button class="btn primary">ذخیره</button><a class="btn ghost" href="{% url 'students' %}">انصراف</a></div></form></div>{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}برنامه هفتگی{% endblock %}
+{% block content %}
+<h1>برنامه هفتگی</h1>
+{% if assignment_form %}
+<section class="panel timetable-create-panel">
+    <div class="section-heading">
+        <div>
+            <span class="eyebrow">مدیریت برنامه</span>
+            <h2>افزودن برنامه جدید</h2>
+            <p>دبیر، درس، کلاس و ساعت را انتخاب کنید تا برنامه در جدول همه کاربران نمایش داده شود.</p>
+        </div>
+        <span class="section-icon">＋</span>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <div class="teacher-picker">
+            <label for="teacher-search">جست‌وجوی سریع دبیر</label>
+            <input id="teacher-search" class="form-control" type="search" placeholder="نام یا نام خانوادگی دبیر را بنویسید…" autocomplete="off">
+            <small id="teacher-count" class="field-hint">فهرست دبیران فعال مدرسه</small>
+        </div>
+        <div class="form-grid timetable-form-grid">
+            {% for field in assignment_form %}
+                <div class="form-group{% if field.name == 'teacher' %} teacher-field{% endif %}">
+                    {{ field.label_tag }}{{ field }}{{ field.errors }}
+                </div>
+            {% endfor %}
+        </div>
+        {{ assignment_form.non_field_errors }}
+        <button class="btn btn-primary" type="submit">ثبت برنامه</button>
+    </form>
+</section>
+{% endif %}
+<div class="panel">
+    <form method="get" class="form-grid">
+        <div class="form-group">
+            <label for="day">روز</label>
+            <select id="day" name="day" class="form-control">
+                <option value="">همه روزها</option>
+                {% for key, label in day_choices %}
+                    <option value="{{ key }}" {% if selected_day == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="class">کلاس</label>
+            <select id="class" name="class" class="form-control">
+                <option value="">همه کلاس‌ها</option>
+                {% for item in classes %}
+                    <option value="{{ item.id }}" {% if selected_class == item.id|stringformat:"s" %}selected{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="align-self:end"><button class="btn btn-primary" type="submit">فیلتر</button></div>
+    </form>
+    <table class="data-table">
+        <thead><tr><th>دبیر</th><th>کلاس</th><th>درس</th><th>روز</th><th>ساعت</th></tr></thead>
+        <tbody>
+            {% for item in assignments %}
+                <tr><td>{{ item.teacher.get_full_name|default:item.teacher.username }}</td><td>{{ item.school_class.name }}</td><td>{{ item.subject.name }}</td><td>{{ item.get_day_of_week_display }}</td><td>{{ item.start_time }} - {{ item.end_time }}</td></tr>
+            {% empty %}
+                <tr><td colspan="5">هیچ برنامه‌ای ثبت نشده است.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="pagination">
+            {% if page_obj.has_previous %}<a href="?day={{ selected_day }}&class={{ selected_class }}&page={{ page_obj.previous_page_number }}">قبلی</a>{% endif %}
+            <span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a href="?day={{ selected_day }}&class={{ selected_class }}&page={{ page_obj.next_page_number }}">بعدی</a>{% endif %}
+        </nav>
+    {% endif %}
+</div>
+{% endblock %}

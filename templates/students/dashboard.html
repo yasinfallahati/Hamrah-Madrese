@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}داشبورد دانش‌آموز{% endblock %}
+{% block content %}
+<h1>داشبورد دانش‌آموز</h1>
+<div class="stats-grid">
+    <div class="stat-card"><span>کلاس‌ها</span><strong>{{ classes|length }}</strong></div>
+    <div class="stat-card"><span>درصد حضور</span><strong>{{ attendance_rate }}٪</strong></div>
+    <div class="stat-card"><span>غیبت‌ها</span><strong>{{ absence_count }}</strong></div>
+    <div class="stat-card"><span>نمرات ثبت‌شده</span><strong>{{ grade_count }}</strong></div>
+    <div class="stat-card"><span>تکالیف</span><strong>{{ homework_count }}</strong></div>
+</div>
+<p><a class="btn btn-primary" href="{% url 'student_grades' %}">مشاهده نمرات من</a></p>
+<div class="panel">
+    <h3>کلاس‌های من</h3>
+    <ul class="simple-list">
+        {% for cls in classes %}
+            <li>{{ cls.name }}</li>
+        {% empty %}
+            <li>هنوز کلاس‌ ثبت نشده است.</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endblock %}

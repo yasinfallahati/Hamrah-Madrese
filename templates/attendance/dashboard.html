@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}حضور و غیاب{% endblock %}
+{% block content %}
+<h1>حضور و غیاب</h1>
+<p><a class="btn btn-primary" href="{% url 'create_lesson_session' %}">ایجاد جلسه درسی</a></p>
+<div class="panel">
+    <table class="data-table">
+        <thead><tr><th>جلسه</th><th>کلاس</th><th>درس</th><th>اقدام</th></tr></thead>
+        <tbody>
+            {% for session in sessions %}
+                <tr>
+                    <td>{{ session.session_date }}</td>
+                    <td>{{ session.school_class.name }}</td>
+                    <td>{{ session.subject.name }}</td>
+                    <td><a href="{% url 'mark_attendance' session.id %}" class="btn btn-primary sm">ثبت حضور</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">جلسه‌ای برای ثبت حضور وجود ندارد.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

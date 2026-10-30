@@ -1,0 +1,8 @@
+{% extends "deputy/base.html" %}{% block title %}پنل دبیر{% endblock %}{% block crumb %}داشبورد دبیر{% endblock %}{% block content %}
+<div class="page-head"><div><h1>پنل دبیر</h1><p class="muted">کلاس‌ها و درس‌هایی که معاون به شما تخصیص داده است.</p></div><a class="btn primary" href="{% url 'teacher_attendance' %}">ثبت حضور و غیاب</a></div>
+{% if assignments %}<div class="grid g-2">{% for assignment in assignments %}
+<section class="card"><div class="card-h"><h3>{{ assignment.subject.name }}</h3><span class="badge neutral">{{ assignment.school_class.name }}</span></div>
+<p class="muted">ثبت نمره‌ها در این درس مستقیماً ذخیره می‌شود.</p>
+<a class="btn primary" href="{% url 'teacher_grades' assignment.pk %}">ورود نمره دانش‌آموزان</a></section>
+{% endfor %}</div>{% else %}<section class="card">{% include "deputy/empty.html" with icon="layers" title="هنوز درسی به شما تخصیص داده نشده" text="از معاون مدرسه بخواهید کلاس و درس شما را تخصیص دهد." %}</section>{% endif %}
+{% endblock %}

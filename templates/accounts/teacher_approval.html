@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}تأیید دبیران{% endblock %}
+{% block content %}
+<h1>درخواست‌های ثبت‌نام دبیران</h1>
+<div class="panel">
+    <table class="data-table">
+        <thead><tr><th>نام</th><th>نام کاربری</th><th>وضعیت</th><th>اقدام</th></tr></thead>
+        <tbody>
+            {% for teacher in pending_teachers %}
+                <tr>
+                    <td>{{ teacher.get_full_name|default:teacher.username }}</td>
+                    <td>{{ teacher.username }}</td>
+                    <td>{{ teacher.get_account_status_display }}</td>
+                    <td class="action-cell">
+                        <form method="post" action="{% url 'approve_teacher' teacher.id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-success sm">تأیید</button>
+                        </form>
+                        <form method="post" action="{% url 'reject_teacher' teacher.id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger sm">رد</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">هیچ درخواست ثبت‌نامی وجود ندارد.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

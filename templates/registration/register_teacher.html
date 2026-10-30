@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}ثبت‌نام دبیر{% endblock %}
+{% block content %}
+<div class="auth-card wide">
+    <h2>ثبت‌نام دبیر</h2>
+    <p>پس از ثبت‌نام، حساب شما بلافاصله فعال می‌شود و می‌توانید وارد سامانه شوید.</p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+            <div class="form-group">
+                {{ field.label_tag }}
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">ثبت درخواست</button>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}مدیریت آموزشی{% endblock %}
+{% block content %}
+<h1>مدیریت آموزشی</h1>
+<div class="row-grid">
+    <section class="panel">
+        <h2>افزودن سال تحصیلی</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="year">
+            {% for field in year_form %}
+                <div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+            {% endfor %}
+            <button class="btn btn-primary" type="submit">ثبت سال تحصیلی</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>افزودن کلاس</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="class">
+            {% for field in class_form %}
+                <div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+            {% endfor %}
+            <button class="btn btn-primary" type="submit">ثبت کلاس</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>افزودن درس</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="subject">
+            {% for field in subject_form %}
+                <div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+            {% endfor %}
+            <button class="btn btn-primary" type="submit">ثبت درس</button>
+        </form>
+    </section>
+</div>
+<section class="panel" style="margin-top: 1rem">
+    <h2>کلاس‌های مدرسه</h2>
+    <p>برای دیدن فهرست دانش‌آموزان یا واردکردن فایل اکسل، کلاس را انتخاب کنید.</p>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>کلاس</th><th>پایه</th><th>سال تحصیلی</th><th>تعداد دانش‌آموز</th><th>عملیات</th></tr></thead>
+            <tbody>
+            {% for school_class in classes %}
+                <tr>
+                    <td>{{ school_class.name }}</td>
+                    <td>{{ school_class.grade_level|default:"—" }}</td>
+                    <td>{{ school_class.school_year.name }}</td>
+                    <td>{{ school_class.student_count }}</td>
+                    <td><a class="btn btn-primary sm" href="{% url 'class_students' school_class.id %}">فهرست و ورود اکسل</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">هنوز کلاسی تعریف نشده است.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+<section class="panel" style="margin-top: 1rem">
+    <h2>تخصیص دبیر</h2>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="form_type" value="assignment">
+        <div class="form-grid">
+            {% for field in assignment_form %}
+                <div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+            {% endfor %}
+        </div>
+        {{ assignment_form.non_field_errors }}
+        <button class="btn btn-primary" type="submit">ثبت تخصیص</button>
+    </form>
+</section>
+<section class="panel" style="margin-top: 1rem">
+    <h2>تخصیص‌های ثبت‌شده</h2>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>دبیر</th><th>درس</th><th>کلاس</th><th>روز و ساعت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            {% for item in assignments %}
+                <tr>
+                    <td>{{ item.teacher.get_full_name|default:item.teacher.username }}</td>
+                    <td>{{ item.subject.name }}</td>
+                    <td>{{ item.school_class.name }}</td>
+                    <td>{{ item.get_day_of_week_display }}، {{ item.start_time }} تا {{ item.end_time }}</td>
+                    <td>
+                        <form method="post" action="{% url 'delete_assignment' item.id %}">
+                            {% csrf_token %}
+                            <button class="btn btn-danger sm" type="submit">حذف</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">تخصیصی ثبت نشده است.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

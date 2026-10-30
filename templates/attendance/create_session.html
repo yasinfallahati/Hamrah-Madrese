@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}ایجاد جلسه درسی{% endblock %}
+{% block content %}
+<h1>ایجاد جلسه درسی</h1>
+<section class="panel">
+    <p>ساعت و درس جلسه از تخصیص برنامه هفتگی انتخاب‌شده گرفته می‌شود.</p>
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+            <div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+        {% endfor %}
+        <button class="btn btn-primary" type="submit">ایجاد جلسه</button>
+    </form>
+</section>
+{% endblock %}

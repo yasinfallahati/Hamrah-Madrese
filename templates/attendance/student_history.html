@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}سوابق حضور من{% endblock %}
+{% block content %}
+<h1>سوابق حضور و غیاب من</h1>
+<section class="panel">
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>تاریخ</th><th>کلاس</th><th>درس</th><th>وضعیت</th><th>توضیح</th></tr></thead>
+            <tbody>
+            {% for item in records %}
+                <tr>
+                    <td>{{ item.lesson_session.session_date }}</td>
+                    <td>{{ item.lesson_session.school_class.name }}</td>
+                    <td>{{ item.lesson_session.subject.name }}</td>
+                    <td>{{ item.get_status_display }}</td>
+                    <td>{{ item.notes|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">سابقه‌ای ثبت نشده است.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,176 @@
+"""SMS sending.
+
+Each school can configure its own gateway (Kavenegar, SMS.ir or any HTTP
+web service) from the deputy panel. If a school has not enabled its own
+gateway, the server-wide .env settings are used; without an API key there,
+messages are only simulated.
+"""
+import ipaddress
+import json
+import logging
+import socket
+from dataclasses import dataclass
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from django.conf import settings
+
+from .models import SMSLog, SMSSettings
+
+log = logging.getLogger("deputy.sms")
+
+PROVIDER_LABELS = {
+    "mock": "شبیه‌سازی",
+    "kavenegar": "کاوه‌نگار",
+    "smsir": "SMS.ir",
+    "custom": "سرویس اختصاصی",
+}
+CUSTOM_PLACEHOLDERS = ("to", "message", "sender", "api_key")
+
+
+class SMSError(Exception):
+    pass
+
+
+@dataclass
+class GatewayConfig:
+    provider: str
+    api_key: str = ""
+    line_number: str = ""
+    api_url: str = ""
+    http_method: str = "GET"
+    source: str = "server"  # "server" (.env) or "school" (deputy panel)
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """Refuse redirects so a configured URL cannot bounce into internal hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise HTTPError(req.full_url, code, "تغییر مسیر (redirect) از سوی درگاه پیامک مجاز نیست.", headers, fp)
+
+
+_opener = build_opener(_NoRedirect)
+
+
+def _open(request):
+    with _opener.open(request, timeout=settings.SMS_TIMEOUT_SECONDS) as response:
+        return response.status, response.read(65536)
+
+
+def _server_config():
+    p = (settings.SMS_PROVIDER or "").lower()
+    if not settings.SMS_API_KEY or p not in {"kavenegar", "smsir"}:
+        return GatewayConfig("mock")
+    return GatewayConfig(p, settings.SMS_API_KEY, settings.SMS_LINE_NUMBER)
+
+
+def gateway_config(school=None):
+    cfg = SMSSettings.objects.filter(school=school).first() if school is not None else None
+    if cfg and cfg.gateway_enabled:
+        return GatewayConfig(
+            cfg.gateway, cfg.api_key, cfg.line_number, cfg.api_url, cfg.http_method, source="school",
+        )
+    return _server_config()
+
+
+def provider_name(school=None):
+    return gateway_config(school).provider
+
+
+def provider_label(school=None):
+    return PROVIDER_LABELS.get(provider_name(school), "نامشخص")
+
+
+def is_public_host(hostname):
+    """True when every address the host resolves to is a public (global) IP."""
+    if not hostname or hostname.lower() in {"localhost", "localhost.localdomain"}:
+        return False
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+    except (socket.gaierror, UnicodeError, OSError):
+        return False
+    addresses = {info[4][0] for info in infos}
+    return bool(addresses) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses)
+
+
+def _kavenegar(cfg, phone, text):
+    url = f"https://api.kavenegar.com/v1/{quote(cfg.api_key, safe='')}/sms/send.json"
+    fields = {"receptor": phone, "message": text}
+    if cfg.line_number:
+        fields["sender"] = cfg.line_number
+    _, raw = _open(Request(url, data=urlencode(fields).encode(), method="POST"))
+    body = json.loads(raw.decode())
+    if body.get("return", {}).get("status") != 200:
+        raise SMSError(str(body.get("return")))
+    entries = body.get("entries") or [{}]
+    return str(entries[0].get("messageid", ""))
+
+
+def _smsir(cfg, phone, text):
+    payload = json.dumps({"lineNumber": int(cfg.line_number or 0), "messageText": text, "mobiles": [phone]}).encode()
+    req = Request("https://api.sms.ir/v1/send/bulk", data=payload, method="POST", headers={
+        "X-API-KEY": cfg.api_key, "Content-Type": "application/json", "Accept": "application/json"})
+    _, raw = _open(req)
+    body = json.loads(raw.decode())
+    if body.get("status") != 1:
+        raise SMSError(str(body.get("message")))
+    return str((body.get("data") or {}).get("packId", ""))
+
+
+def _custom(cfg, phone, text):
+    values = {"to": phone, "message": text, "sender": cfg.line_number, "api_key": cfg.api_key}
+    url = cfg.api_url
+    for key, value in values.items():
+        url = url.replace("{" + key + "}", quote(value or "", safe=""))
+    parts = urlsplit(url)
+    if parts.scheme != "https":
+        raise SMSError("نشانی وب‌سرویس پیامک باید با https شروع شود.")
+    if not is_public_host(parts.hostname):
+        raise SMSError("نشانی وب‌سرویس پیامک به یک سرور عمومی اشاره نمی‌کند.")
+
+    headers = {"Accept": "application/json, text/plain, */*"}
+    if cfg.http_method == "POST":
+        headers["Content-Type"] = "application/json"
+        if cfg.api_key and "{api_key}" not in cfg.api_url:
+            headers["Authorization"] = f"Bearer {cfg.api_key}"
+        data = json.dumps({"to": phone, "message": text, "sender": cfg.line_number}, ensure_ascii=False).encode()
+        req = Request(url, data=data, headers=headers, method="POST")
+    else:
+        req = Request(url, headers=headers, method="GET")
+
+    status, raw = _open(req)
+    if not 200 <= status < 300:
+        raise SMSError(f"درگاه پیامک پاسخ HTTP {status} داد.")
+    text_body = raw.decode("utf-8", errors="replace").strip()
+    try:
+        body = json.loads(text_body) if text_body else {}
+    except json.JSONDecodeError:
+        return text_body[:100]
+    if isinstance(body, dict):
+        ref = body.get("message_id") or body.get("messageid") or body.get("id") or body.get("RetStatus")
+        return str(ref if ref is not None else text_body)[:100]
+    return text_body[:100]
+
+
+_SENDERS = {"kavenegar": _kavenegar, "smsir": _smsir, "custom": _custom}
+
+
+def send_sms(phone, text, kind, **links):
+    cfg = gateway_config(links.get("school"))
+    entry = SMSLog(phone=phone, message=text, kind=kind, provider=cfg.provider, **links)
+    if cfg.provider == "mock":
+        entry.status = "simulated"
+        log.warning("[SMS-SIMULATED] to=%s kind=%s text=%s", phone, kind, text)
+    else:
+        try:
+            entry.provider_ref = _SENDERS[cfg.provider](cfg, phone, text)[:100]
+            entry.status = "sent"
+        except HTTPError as exc:
+            entry.status = "failed"
+            entry.error = f"درگاه پیامک پاسخ HTTP {exc.code} داد."
+        except (SMSError, URLError, OSError, ValueError, KeyError) as exc:
+            entry.status = "failed"
+            entry.error = str(exc)[:500]
+    entry.save()
+    return entry

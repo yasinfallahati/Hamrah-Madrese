@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}ثبت تکلیف{% endblock %}
+{% block content %}
+<h1>ثبت تکلیف</h1>
+<section class="panel">
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+            <div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+        {% endfor %}
+        {{ form.non_field_errors }}
+        <button class="btn btn-primary" type="submit">ثبت تکلیف</button>
+    </form>
+</section>
+{% endblock %}

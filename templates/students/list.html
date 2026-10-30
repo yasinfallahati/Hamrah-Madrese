@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}دانش‌آموزان{% endblock %}
+{% block content %}
+<h1>دانش‌آموزان مدرسه</h1>
+<p><a class="btn btn-primary" href="{% url 'create_student' %}">ثبت دانش‌آموز جدید</a></p>
+<section class="panel">
+    <form method="get" class="search-form">
+        <label for="q">جست‌وجو بر اساس نام یا شناسه</label>
+        <input id="q" name="q" value="{{ query }}" class="form-control">
+        <button type="submit" class="btn btn-primary">جست‌وجو</button>
+    </form>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>شناسه</th><th>نام</th><th>کلاس</th><th>نام کاربری</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            {% for profile in page_obj %}
+                <tr>
+                    <td>{{ profile.student_id }}</td>
+                    <td>{{ profile.user.get_full_name|default:profile.user.username }}</td>
+                    <td>{{ profile.school_class.name|default:"بدون کلاس" }}</td>
+                    <td>{{ profile.user.username }}</td>
+                    <td>{{ profile.user.get_account_status_display }}</td>
+                    <td class="action-cell">
+                        <a class="btn btn-primary sm" href="{% url 'edit_student' profile.id %}">ویرایش</a>
+                        <form method="post" action="{% url 'set_student_status' profile.id %}">
+                            {% csrf_token %}
+                            <button class="btn {% if profile.user.is_active %}btn-danger{% else %}btn-success{% endif %} sm" type="submit">
+                                {% if profile.user.is_active %}غیرفعال‌سازی{% else %}فعال‌سازی{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">دانش‌آموزی پیدا نشد.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="pagination">
+            {% if page_obj.has_previous %}<a href="?q={{ query|urlencode }}&page={{ page_obj.previous_page_number }}">قبلی</a>{% endif %}
+            <span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a href="?q={{ query|urlencode }}&page={{ page_obj.next_page_number }}">بعدی</a>{% endif %}
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

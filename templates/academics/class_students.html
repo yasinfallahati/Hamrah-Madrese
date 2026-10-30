@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}دانش‌آموزان {{ school_class.name }}{% endblock %}
+{% block content %}
+<h1>دانش‌آموزان کلاس {{ school_class.name }}</h1>
+<p>سال تحصیلی: {{ school_class.school_year.name }} | تعداد دانش‌آموزان: {{ students|length }}</p>
+<p><a href="{% url 'manage_academics' %}">بازگشت به مدیریت کلاس‌ها</a></p>
+
+<section class="panel">
+    <h2>ورود دانش‌آموزان از فایل اکسل</h2>
+    <p>فایل باید پسوند xlsx داشته باشد و سه ستون «نام»، «نام خانوادگی» و «شناسه دانش‌آموزی» داشته باشد. برای هر ردیف حساب فعال ساخته می‌شود؛ نام کاربری به‌صورت خودکار تولید می‌شود و معاون باید رمز اولیه را جداگانه تعیین کند.</p>
+    <p><a class="btn btn-primary" href="{% url 'student_import_template' %}">دریافت قالب اکسل</a></p>
+    <form method="post" enctype="multipart/form-data" action="{% url 'import_class_students' school_class.id %}">
+        {% csrf_token %}
+        {{ import_form.non_field_errors }}
+        {% for field in import_form %}
+            <div class="form-group">
+                {{ field.label_tag }}
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        <button class="btn btn-success" type="submit">بارگذاری و افزودن به این کلاس</button>
+    </form>
+</section>
+
+<section class="panel" style="margin-top: 1rem">
+    <h2>فهرست دانش‌آموزان</h2>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>شناسه دانش‌آموزی</th><th>نام</th><th>نام کاربری</th><th>وضعیت رمز</th><th>عملیات</th></tr></thead>
+            <tbody>
+            {% for profile in students %}
+                <tr>
+                    <td>{{ profile.student_id }}</td>
+                    <td>{{ profile.user.get_full_name|default:profile.user.username }}</td>
+                    <td>{{ profile.user.username }}</td>
+                    <td>{% if profile.user.has_usable_password %}تنظیم‌شده{% else %}تنظیم‌نشده{% endif %}</td>
+                    <td>
+                        <a class="btn btn-primary sm" href="{% url 'set_student_initial_password' profile.id %}">
+                            {% if profile.user.has_usable_password %}بازتنظیم رمز{% else %}تنظیم رمز اولیه{% endif %}
+                        </a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">هنوز دانش‌آموزی به این کلاس اضافه نشده است.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

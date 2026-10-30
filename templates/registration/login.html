@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}ورود{% endblock %}
+{% block content %}
+<div class="auth-card">
+    <h2>ورود به سامانه</h2>
+    <p>دانش‌آموز، دبیر، معاون و مدیر با حساب کاربری خود از همین بخش وارد شوند.</p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div class="form-group">
+            {{ form.username.label_tag }}
+            {{ form.username }}
+            {{ form.username.errors }}
+        </div>
+        <div class="form-group">
+            {{ form.password.label_tag }}
+            {{ form.password }}
+            {{ form.password.errors }}
+        </div>
+        <button type="submit" class="btn btn-primary">ورود</button>
+    </form>
+    <div class="registration-options">
+        <p>حساب ندارید؟</p>
+        <a class="btn btn-success" href="{% url 'student_register' %}">ثبت‌نام دانش‌آموز</a>
+        <a class="btn btn-primary" href="{% url 'teacher_register' %}">ثبت‌نام دبیر</a>
+    </div>
+    <section class="panel deputy-login">
+        <h3>ورود معاون</h3>
+        <p>معاون برای ورود فقط رمز عبور خود را وارد کند.</p>
+        <form method="post" action="{% url 'deputy_password_login' %}" novalidate>
+            {% csrf_token %}
+            {{ deputy_form.non_field_errors }}
+            <div class="form-group">
+                {{ deputy_form.password.label_tag }}
+                {{ deputy_form.password }}
+                {{ deputy_form.password.errors }}
+            </div>
+            <button type="submit" class="btn btn-success">ورود به پنل معاون</button>
+        </form>
+    </section>
+    <p class="mt-3">حساب مدیر را مدیرکل مدرسه ایجاد می‌کند؛ ورود مدیر با نام کاربری و رمز از فرم بالا است.</p>
+    <p><a href="{% url 'password_reset' %}">بازیابی رمز عبور</a></p>
+</div>
+{% endblock %}

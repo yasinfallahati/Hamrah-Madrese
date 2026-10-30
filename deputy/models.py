@@ -1,0 +1,410 @@
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.core.validators import MaxValueValidator, MinValueValidator
+
+
+def school_code():
+    return uuid.uuid4().hex[:10].upper()
+
+
+class School(models.Model):
+    name = models.CharField("نام مدرسه", max_length=150)
+    code = models.CharField("شناسه", max_length=10, unique=True, default=school_code, editable=False)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "مدرسه"
+        verbose_name_plural = "مدارس"
+
+    def __str__(self):
+        return self.name
+
+
+class SchoolAccount(models.Model):
+    DEPUTY, TEACHER = "deputy", "teacher"
+    ROLE_CHOICES = [(DEPUTY, "معاون"), (TEACHER, "دبیر")]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="school_account",
+    )
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="accounts")
+    is_active = models.BooleanField("حساب فعال", default=True)
+    role = models.CharField("نقش", max_length=10, choices=ROLE_CHOICES, default=DEPUTY)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "حساب مدرسه"
+        verbose_name_plural = "حساب‌های مدارس"
+
+    def __str__(self):
+        return f"{self.user.get_username()} — {self.school.name}"
+
+
+class SchoolRegistration(models.Model):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    STATUS_CHOICES = [
+        (PENDING, "در انتظار بررسی"),
+        (APPROVED, "تأییدشده"),
+        (REJECTED, "ردشده"),
+    ]
+
+    school_name = models.CharField("نام مدرسه", max_length=150)
+    principal_first_name = models.CharField("نام مدیر", max_length=150)
+    principal_last_name = models.CharField("نام خانوادگی مدیر", max_length=150)
+    username = models.CharField("نام کاربری پیشنهادی", max_length=150)
+    contact_phone = models.CharField("شماره تماس", max_length=20)
+    email = models.EmailField("ایمیل", blank=True)
+    city = models.CharField("شهر", max_length=100, blank=True)
+    address = models.CharField("نشانی", max_length=300, blank=True)
+    note = models.TextField("توضیحات", blank=True)
+    status = models.CharField(
+        "وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING,
+    )
+    school = models.OneToOneField(
+        School, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="registration",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="reviewed_school_registrations",
+    )
+    created_at = models.DateTimeField("زمان درخواست", auto_now_add=True)
+    reviewed_at = models.DateTimeField("زمان بررسی", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "درخواست ثبت‌نام مدرسه"
+        verbose_name_plural = "درخواست‌های ثبت‌نام مدرسه"
+
+    def __str__(self):
+        return f"{self.school_name} — {self.get_status_display()}"
+
+
+class SchoolClass(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="classes")
+    name = models.CharField("نام کلاس", max_length=60)
+    order = models.PositiveIntegerField("ترتیب", default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["school", "name"], name="uniq_class_name_per_school"),
+        ]
+        verbose_name = "کلاس"
+        verbose_name_plural = "کلاس‌ها"
+
+    def __str__(self):
+        return self.name
+
+
+class SchoolSubject(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="subjects")
+    name = models.CharField("نام درس", max_length=100)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["school", "name"], name="uniq_subject_name_per_school"),
+        ]
+        verbose_name = "درس"
+        verbose_name_plural = "درس‌ها"
+
+    def __str__(self):
+        return self.name
+
+
+class TeachingAssignment(models.Model):
+    school_account = models.ForeignKey(
+        SchoolAccount, on_delete=models.CASCADE, related_name="teaching_assignments",
+    )
+    school_class = models.ForeignKey(
+        SchoolClass, on_delete=models.CASCADE, related_name="teaching_assignments",
+    )
+    subject = models.ForeignKey(
+        SchoolSubject, on_delete=models.CASCADE, related_name="teaching_assignments",
+        verbose_name="درس",
+    )
+
+    class Meta:
+        ordering = ["school_class__order", "school_class__name", "subject"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school_account", "school_class", "subject"],
+                name="uniq_teacher_class_subject",
+            ),
+        ]
+        verbose_name = "تخصیص درس"
+        verbose_name_plural = "تخصیص درس‌ها"
+
+    def clean(self):
+        if self.school_account_id and self.school_class_id:
+            account = self.school_account
+            if account.school_id != self.school_class.school_id:
+                raise ValidationError("دبیر و کلاس باید متعلق به یک مدرسه باشند.")
+            if account.role != SchoolAccount.TEACHER:
+                raise ValidationError({"school_account": "تخصیص درس فقط برای حساب دبیر مجاز است."})
+            if account.school_id != self.subject.school_id:
+                raise ValidationError({"subject": "درس باید متعلق به همین مدرسه باشد."})
+
+    def __str__(self):
+        return f"{self.school_class} — {self.subject} — {self.school_account.user}"
+
+
+class Student(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="students")
+    first_name = models.CharField("نام", max_length=80)
+    last_name = models.CharField("نام خانوادگی", max_length=80)
+    school_class = models.ForeignKey(SchoolClass, verbose_name="کلاس", on_delete=models.PROTECT, related_name="students")
+    parent_mobile = models.CharField("موبایل ولی", max_length=11, blank=True)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def clean(self):
+        if self.school_class_id and self.school_id and self.school_class.school_id != self.school_id:
+            raise ValidationError({"school_class": "کلاس باید متعلق به همین مدرسه باشد."})
+
+    class Meta:
+        ordering = ["school_class__order", "school_class__name", "last_name", "first_name"]
+        verbose_name = "دانش‌آموز"
+        verbose_name_plural = "دانش‌آموزان"
+
+    @property
+    def full_name(self):
+        return f"{self.first_name} {self.last_name}".strip()
+
+    def __str__(self):
+        return self.full_name
+
+
+class AttendanceSubmission(models.Model):
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    STATUS_CHOICES = [
+        (PENDING, "در انتظار تأیید"),
+        (APPROVED, "تأییدشده"),
+        (REJECTED, "نیازمند اصلاح"),
+    ]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="attendance_submissions")
+    school_class = models.ForeignKey(SchoolClass, on_delete=models.CASCADE, related_name="attendance_submissions")
+    teacher = models.ForeignKey(SchoolAccount, on_delete=models.PROTECT, related_name="attendance_submissions")
+    date = models.DateField("تاریخ")
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    submitted_at = models.DateTimeField(auto_now=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="approved_attendance_submissions",
+    )
+
+    class Meta:
+        ordering = ["-date", "-submitted_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "school_class", "date"],
+                name="uniq_attendance_submission_per_class_day",
+            ),
+        ]
+        verbose_name = "برگه حضور و غیاب"
+        verbose_name_plural = "برگه‌های حضور و غیاب"
+
+    def clean(self):
+        if self.school_class_id and self.school_id != self.school_class.school_id:
+            raise ValidationError({"school_class": "کلاس باید متعلق به همین مدرسه باشد."})
+        if self.teacher_id and self.school_id != self.teacher.school_id:
+            raise ValidationError({"teacher": "دبیر باید متعلق به همین مدرسه باشد."})
+        if self.teacher_id and self.teacher.role != SchoolAccount.TEACHER:
+            raise ValidationError({"teacher": "ثبت‌کننده باید حساب دبیر باشد."})
+
+
+class Attendance(models.Model):
+    ABSENT, LATE = "absent", "late"
+    STATUS_CHOICES = [(ABSENT, "غایب"), (LATE, "تأخیر")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="attendance_records")
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="records")
+    submission = models.ForeignKey(
+        AttendanceSubmission, on_delete=models.SET_NULL, null=True, blank=True, related_name="records",
+    )
+    approved = models.BooleanField("تأییدشده", default=True)
+    date = models.DateField("تاریخ")
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES)
+    note = models.CharField("توضیح", max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date", "student"]
+        constraints = [models.UniqueConstraint(fields=["student", "date"], name="uniq_student_date")]
+        verbose_name = "غیبت/تأخیر"
+        verbose_name_plural = "غیبت‌ها و تأخیرها"
+
+    def clean(self):
+        if self.student_id and self.school_id and self.student.school_id != self.school_id:
+            raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
+        if self.submission_id and (
+            self.submission.school_id != self.school_id
+            or self.submission.school_class_id != self.student.school_class_id
+        ):
+            raise ValidationError({"submission": "برگه حضور و غیاب باید متعلق به همین کلاس و مدرسه باشد."})
+
+
+class GradeAssessment(models.Model):
+    assignment = models.ForeignKey(
+        TeachingAssignment, on_delete=models.CASCADE, related_name="assessments",
+    )
+    title = models.CharField("عنوان ارزیابی", max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "title"]
+        verbose_name = "ارزیابی"
+        verbose_name_plural = "ارزیابی‌ها"
+
+
+class StudentGrade(models.Model):
+    assessment = models.ForeignKey(
+        GradeAssessment, on_delete=models.CASCADE, related_name="grades",
+    )
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="grades")
+    score = models.DecimalField(
+        "نمره از ۲۰", max_digits=5, decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(20)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["student__last_name", "student__first_name"]
+        constraints = [
+            models.UniqueConstraint(fields=["assessment", "student"], name="uniq_student_grade_per_assessment"),
+        ]
+        verbose_name = "نمره"
+        verbose_name_plural = "نمره‌ها"
+
+    def clean(self):
+        if self.assessment_id and self.student_id:
+            assignment = self.assessment.assignment
+            if (
+                assignment.school_class_id != self.student.school_class_id
+                or assignment.school_account.school_id != self.student.school_id
+            ):
+                raise ValidationError({"student": "دانش‌آموز باید متعلق به کلاس همین درس باشد."})
+
+
+class ReportCard(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="report_cards")
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="report_cards")
+    title = models.CharField("عنوان کارنامه", max_length=120)
+    overall_average = models.DecimalField("میانگین کل", max_digits=5, decimal_places=2)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="created_report_cards",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "student__last_name"]
+        verbose_name = "کارنامه"
+        verbose_name_plural = "کارنامه‌ها"
+
+    def clean(self):
+        if self.student_id and self.school_id != self.student.school_id:
+            raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
+
+
+class ReportCardItem(models.Model):
+    report_card = models.ForeignKey(ReportCard, on_delete=models.CASCADE, related_name="items")
+    subject = models.CharField("درس", max_length=100)
+    calculated_score = models.DecimalField("میانگین دبیران", max_digits=5, decimal_places=2)
+    score = models.DecimalField(
+        "نمره کارنامه", max_digits=5, decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(20)],
+    )
+
+    class Meta:
+        ordering = ["subject"]
+        constraints = [
+            models.UniqueConstraint(fields=["report_card", "subject"], name="uniq_report_card_subject"),
+        ]
+
+    def __str__(self):
+        return f"{self.subject}: {self.score}"
+
+
+class Announcement(models.Model):
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="announcements")
+    text = models.TextField("متن پیام")
+    classes = models.ManyToManyField(SchoolClass, blank=True, verbose_name="کلاس‌ها")
+    recipients = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def clean(self):
+        if self.pk and self.classes.exclude(school_id=self.school_id).exists():
+            raise ValidationError({"classes": "کلاس‌ها باید متعلق به همین مدرسه باشند."})
+
+
+class SMSLog(models.Model):
+    KIND_CHOICES = [("absent", "غیبت"), ("late", "تأخیر"), ("announcement", "اطلاع‌رسانی"), ("test", "آزمایشی")]
+    STATUS_CHOICES = [("simulated", "شبیه‌سازی"), ("sent", "ارسال شد"), ("failed", "ناموفق")]
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="sms_logs")
+    phone = models.CharField(max_length=11)
+    message = models.TextField()
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+    provider = models.CharField(max_length=20, blank=True)
+    provider_ref = models.CharField(max_length=100, blank=True)
+    error = models.TextField(blank=True)
+    student = models.ForeignKey(Student, null=True, blank=True, on_delete=models.SET_NULL)
+    attendance = models.ForeignKey(Attendance, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
+    announcement = models.ForeignKey(Announcement, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def clean(self):
+        for field in ("student", "attendance", "announcement"):
+            related = getattr(self, field, None)
+            if related and related.school_id != self.school_id:
+                raise ValidationError({field: "رکورد باید متعلق به همین مدرسه باشد."})
+
+
+class SMSSettings(models.Model):
+    school = models.OneToOneField(School, on_delete=models.CASCADE, related_name="sms_settings")
+    absent_template = models.TextField(
+        "متن پیامک غیبت",
+        default="ولی گرامی، {name} دانش‌آموز کلاس {klass} در تاریخ {date} غایب بود.\nمعاونت مدرسه",
+    )
+    late_template = models.TextField(
+        "متن پیامک تأخیر",
+        default="ولی گرامی، {name} دانش‌آموز کلاس {klass} در تاریخ {date} با تأخیر به مدرسه آمد.\nمعاونت مدرسه",
+    )
+    send_on_absent = models.BooleanField("ارسال پیامک برای غیبت", default=True)
+    send_on_late = models.BooleanField("ارسال پیامک برای تأخیر", default=False)
+
+    # Per-school SMS gateway. When disabled, the server-wide .env settings are used.
+    KAVENEGAR, SMSIR, CUSTOM = "kavenegar", "smsir", "custom"
+    GATEWAY_CHOICES = [
+        (KAVENEGAR, "کاوه‌نگار"),
+        (SMSIR, "SMS.ir"),
+        (CUSTOM, "سرویس دیگر (نشانی وب‌سرویس)"),
+    ]
+    METHOD_CHOICES = [("GET", "GET"), ("POST", "POST (JSON)")]
+    gateway_enabled = models.BooleanField("فعال‌سازی پنل پیامکی مدرسه", default=False)
+    gateway = models.CharField("سرویس‌دهنده پیامک", max_length=20, choices=GATEWAY_CHOICES, default=KAVENEGAR)
+    api_key = models.CharField("کلید API / توکن", max_length=255, blank=True)
+    line_number = models.CharField("شماره خط ارسال", max_length=30, blank=True)
+    api_url = models.CharField("نشانی وب‌سرویس (URL)", max_length=500, blank=True)
+    http_method = models.CharField("روش ارسال درخواست", max_length=4, choices=METHOD_CHOICES, default="GET")
+    gateway_updated_at = models.DateTimeField(null=True, blank=True)
+
+    @classmethod
+    def get(cls, school):
+        obj, _ = cls.objects.get_or_create(school=school)
+        return obj

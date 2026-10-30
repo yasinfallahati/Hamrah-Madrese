@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}ویرایش دانش‌آموز{% endblock %}
+{% block content %}
+<h1>ویرایش دانش‌آموز: {{ profile.user.get_full_name|default:profile.user.username }}</h1>
+<section class="panel">
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+            <div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+        {% endfor %}
+        {{ form.non_field_errors }}
+        <button class="btn btn-primary" type="submit">ذخیره تغییرات</button>
+        <a class="btn" href="{% url 'student_list' %}">بازگشت</a>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}نمرات{% endblock %}
+{% block content %}
+<h1>مدیریت نمرات</h1>
+<p><a class="btn btn-primary" href="{% url 'create_assessment' %}">ایجاد ارزیابی</a></p>
+<div class="panel">
+    <table class="data-table">
+        <thead><tr><th>عنوان</th><th>درس</th><th>کلاس</th><th>نوع</th><th>عملیات</th></tr></thead>
+        <tbody>
+            {% for assessment in assessments %}
+                <tr>
+                    <td>{{ assessment.title }}</td>
+                    <td>{{ assessment.subject.name }}</td>
+                    <td>{{ assessment.school_class.name }}</td>
+                    <td>{{ assessment.get_assessment_type_display }}</td>
+                    <td><a class="btn btn-primary sm" href="{% url 'create_grade' assessment.id %}">ثبت نمره</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">هیچ ارزیابی ثبت نشده است.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

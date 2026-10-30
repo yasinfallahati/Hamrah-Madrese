@@ -1,0 +1,42 @@
+{% load jalali %}
+<aside class="workspace-rail" aria-label="تقویم، پیگیری‌ها و پیام‌ها">
+ <section class="rail-card rail-calendar">
+  <div class="rail-card-head">
+   <div><span class="rail-eyebrow">امروز</span><h2>{{ panel_sidebar_month }}</h2></div>
+   <span class="rail-calendar-icon"><svg><use href="#i-cal"/></svg></span>
+  </div>
+  <p class="rail-date">{{ panel_sidebar_today }}</p>
+  <div class="rail-calendar-grid" aria-label="تقویم ماه شمسی">
+   {% for weekday in panel_sidebar_weekdays %}<span class="rail-weekday">{{ weekday }}</span>{% endfor %}
+   {% for cell in panel_sidebar_days %}
+    {% if cell %}<span class="rail-day{% if cell.is_today %} is-today{% endif %}"{% if cell.is_today %} aria-current="date"{% endif %}>{{ cell.day }}</span>
+    {% else %}<span class="rail-day is-empty" aria-hidden="true"></span>{% endif %}
+   {% endfor %}
+  </div>
+ </section>
+
+ {% if panel_sidebar_is_admin %}
+ <section class="rail-card">
+  <div class="rail-card-head"><div><span class="rail-eyebrow">مدیریت سامانه</span><h2>مدارس فعال</h2></div><span class="rail-count">{{ panel_sidebar_school_count }}</span></div>
+  {% for school in panel_sidebar_schools %}<a class="rail-list-item" href="{{ panel_sidebar_school_management_url }}"><span class="rail-list-icon"><svg><use href="#i-school"/></svg></span><span>{{ school.name }}</span><svg class="rail-arrow"><use href="#i-chev-l"/></svg></a>
+  {% empty %}<p class="rail-empty">مدرسه‌ی فعالی ثبت نشده است.</p>{% endfor %}
+ </section>
+ {% else %}
+ <section class="rail-card">
+  <div class="rail-card-head"><div><span class="rail-eyebrow">برنامه‌ی امروز</span><h2>{{ panel_sidebar_agenda_title|default:"پیگیری‌ها" }}</h2></div>{% if panel_sidebar_pending_count %}<span class="rail-count">{{ panel_sidebar_pending_count }}</span>{% endif %}</div>
+  <div class="rail-agenda">
+   {% for item in panel_sidebar_agenda %}
+    <a class="rail-agenda-item status-{{ item.status }}" href="{{ item.url }}"><span class="rail-agenda-mark"></span><span class="rail-agenda-copy"><strong>{{ item.title }}</strong><small>{{ item.meta }}</small></span><svg class="rail-arrow"><use href="#i-chev-l"/></svg></a>
+   {% empty %}<p class="rail-empty">موردی برای پیگیری وجود ندارد.</p>{% endfor %}
+  </div>
+  {% if panel_sidebar_pending_count %}<a class="rail-card-link" href="{% url 'attendance_approvals' %}">مشاهده‌ی همه‌ی تأییدها <svg><use href="#i-chev-l"/></svg></a>{% endif %}
+ </section>
+
+ <section class="rail-card rail-messages">
+  <div class="rail-card-head"><div><span class="rail-eyebrow">اطلاع‌رسانی</span><h2>آخرین پیام‌ها</h2></div>{% if panel_sidebar_messages_url %}<a class="rail-view-all" href="{{ panel_sidebar_messages_url }}">همه</a>{% endif %}</div>
+  {% for announcement in panel_sidebar_announcements %}
+   <article class="rail-message"><span class="rail-message-icon"><svg><use href="#i-mega"/></svg></span><div><p>{{ announcement.text|truncatechars:94 }}</p><time datetime="{{ announcement.created_at|date:'c' }}">{{ announcement.created_at|jdate }}</time></div></article>
+  {% empty %}<p class="rail-empty">هنوز پیامی ثبت نشده است.</p>{% endfor %}
+ </section>
+ {% endif %}
+</aside>

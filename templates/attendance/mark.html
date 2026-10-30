@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}ثبت حضور{% endblock %}
+{% block content %}
+<h1>ثبت حضور و غیاب برای {{ session.subject.name }}</h1>
+<div class="panel">
+    <form method="post">
+        {% csrf_token %}
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>دانش‌آموز</th><th>وضعیت</th><th>یادداشت</th></tr></thead>
+                <tbody>
+                {% for row in roster %}
+                    <tr>
+                        <td>{{ row.student.get_full_name|default:row.student.username }}</td>
+                        <td>
+                            <select name="status_{{ row.student.id }}" class="form-control" required>
+                                <option value="present" {% if row.record.status == "present" %}selected{% endif %}>حاضر</option>
+                                <option value="absent" {% if row.record.status == "absent" %}selected{% endif %}>غایب</option>
+                                <option value="late" {% if row.record.status == "late" %}selected{% endif %}>تأخیر</option>
+                            </select>
+                        </td>
+                        <td><input name="notes_{{ row.student.id }}" class="form-control" value="{{ row.record.notes|default:'' }}"></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="3">دانش‌آموز ثبت‌نام‌شده‌ای در این کلاس وجود ندارد.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if roster %}<button type="submit" class="btn btn-primary">ثبت حضور و غیاب</button>{% endif %}
+    </form>
+</div>
+{% endblock %}

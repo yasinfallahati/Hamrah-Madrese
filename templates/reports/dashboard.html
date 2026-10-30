@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}گزارش حضور و غیاب{% endblock %}
+{% block content %}
+<h1>گزارش حضور و غیاب</h1>
+<section class="panel">
+    <nav class="report-tabs">
+        <a class="{% if report_type == 'attendance' %}active{% endif %}" href="?type=attendance">حضور و غیاب</a>
+        <a class="{% if report_type == 'grades' %}active{% endif %}" href="?type=grades">نمرات</a>
+        <a class="{% if report_type == 'classes' %}active{% endif %}" href="?type=classes">آمار کلاس‌ها</a>
+        <a class="{% if report_type == 'assignments' %}active{% endif %}" href="?type=assignments">تخصیص دبیران</a>
+    </nav>
+    <form method="get" class="form-grid">
+        <input type="hidden" name="type" value="{{ report_type }}">
+        <div class="form-group">
+            <label for="class">کلاس</label>
+            <select name="class" id="class" class="form-control">
+                <option value="">همه کلاس‌ها</option>
+                {% for item in classes %}
+                    <option value="{{ item.id }}" {% if selected_class == item.id|stringformat:"s" %}selected{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% if report_type == "attendance" or report_type == "grades" or report_type == "assignments" %}
+        <div class="form-group">
+            <label for="subject">درس</label>
+            <select name="subject" id="subject" class="form-control">
+                <option value="">همه درس‌ها</option>
+                {% for item in subjects %}
+                    <option value="{{ item.id }}" {% if selected_subject == item.id|stringformat:"s" %}selected{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {% if report_type == "attendance" or report_type == "assignments" %}
+        <div class="form-group">
+            <label for="teacher">دبیر</label>
+            <select name="teacher" id="teacher" class="form-control">
+                <option value="">همه دبیران</option>
+                {% for item in teachers %}
+                    <option value="{{ item.id }}" {% if selected_teacher == item.id|stringformat:"s" %}selected{% endif %}>{{ item.get_full_name|default:item.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {% if report_type == "attendance" or report_type == "grades" %}
+        <div class="form-group">
+            <label for="q">جست‌وجوی دانش‌آموز</label>
+            <input id="q" name="q" class="form-control" value="{{ query }}">
+        </div>
+        {% endif %}
+        {% if report_type == "attendance" %}
+        <div class="form-group">
+            <label for="status">وضعیت</label>
+            <select name="status" id="status" class="form-control">
+                <option value="">همه</option>
+                <option value="present" {% if selected_status == "present" %}selected{% endif %}>حاضر</option>
+                <option value="absent" {% if selected_status == "absent" %}selected{% endif %}>غایب</option>
+                <option value="late" {% if selected_status == "late" %}selected{% endif %}>تأخیر</option>
+            </select>
+        </div>
+        {% endif %}
+        {% if report_type == "attendance" or report_type == "grades" %}
+        <div class="form-group">
+            <label for="from">از تاریخ</label>
+            <input type="date" name="from" id="from" class="form-control" value="{{ date_from }}">
+        </div>
+        <div class="form-group">
+            <label for="to">تا تاریخ</label>
+            <input type="date" name="to" id="to" class="form-control" value="{{ date_to }}">
+        </div>
+        {% endif %}
+        <div class="form-group" style="align-self:end">
+            <button class="btn btn-primary" type="submit">اعمال فیلتر</button>
+        </div>
+    </form>
+    <p><a class="btn btn-success" href="{% url 'export_excel' %}?{{ request.GET.urlencode }}">دریافت Excel همین گزارش</a></p>
+    <div class="table-scroll">
+        {% if report_type == "classes" %}
+        <table class="data-table">
+            <thead><tr><th>کلاس</th><th>سال تحصیلی</th><th>تعداد دانش‌آموز</th></tr></thead>
+            <tbody>
+            {% for item in page_obj %}
+                <tr><td>{{ item.name }}</td><td>{{ item.school_year.name }}</td><td>{{ item.student_count }}</td></tr>
+            {% empty %}
+                <tr><td colspan="3">کلاسی ثبت نشده است.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% elif report_type == "assignments" %}
+        <table class="data-table">
+            <thead><tr><th>دبیر</th><th>درس</th><th>کلاس</th><th>سال تحصیلی</th><th>روز</th><th>ساعت</th></tr></thead>
+            <tbody>
+            {% for item in page_obj %}
+                <tr>
+                    <td>{{ item.teacher.get_full_name|default:item.teacher.username }}</td>
+                    <td>{{ item.subject.name }}</td>
+                    <td>{{ item.school_class.name }}</td>
+                    <td>{{ item.school_year.name }}</td>
+                    <td>{{ item.get_day_of_week_display }}</td>
+                    <td>{{ item.start_time }} تا {{ item.end_time }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">تخصیصی با این فیلترها پیدا نشد.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% elif report_type == "grades" %}
+        <table class="data-table">
+            <thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>درس</th><th>ارزیابی</th><th>نمره</th><th>حداکثر</th><th>تاریخ</th></tr></thead>
+            <tbody>
+            {% for item in page_obj %}
+                <tr>
+                    <td>{{ item.student.get_full_name|default:item.student.username }}</td>
+                    <td>{{ item.assessment.school_class.name }}</td>
+                    <td>{{ item.assessment.subject.name }}</td>
+                    <td>{{ item.assessment.title }}</td>
+                    <td>{{ item.score }}</td>
+                    <td>{{ item.assessment.max_score }}</td>
+                    <td>{{ item.assessment.assessment_date }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">نمره‌ای با این فیلترها پیدا نشد.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <table class="data-table">
+            <thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>درس</th><th>دبیر</th><th>تاریخ</th><th>وضعیت</th></tr></thead>
+            <tbody>
+            {% for item in page_obj %}
+                <tr>
+                    <td>{{ item.student.get_full_name|default:item.student.username }}</td>
+                    <td>{{ item.lesson_session.school_class.name }}</td>
+                    <td>{{ item.lesson_session.subject.name }}</td>
+                    <td>{{ item.lesson_session.teacher.get_full_name|default:item.lesson_session.teacher.username }}</td>
+                    <td>{{ item.lesson_session.session_date }}</td>
+                    <td>{{ item.get_status_display }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">رکوردی مطابق فیلترها پیدا نشد.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="صفحه‌بندی">
+        {% if page_obj.has_previous %}<a href="?{{ request.GET.urlencode }}&page={{ page_obj.previous_page_number }}">صفحه قبل</a>{% endif %}
+        <span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a href="?{{ request.GET.urlencode }}&page={{ page_obj.next_page_number }}">صفحه بعد</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}

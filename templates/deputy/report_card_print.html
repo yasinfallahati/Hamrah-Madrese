@@ -1,0 +1,7 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}کارنامه {{ report_card.student.full_name }}{% endblock %}{% block crumb %}کارنامه{% endblock %}{% block content %}
+<style>@media print{.side,.top,.toasts,.print-actions{display:none!important}.main{margin:0!important;padding:0!important}.card{box-shadow:none!important;border:0!important}}</style>
+<div class="page-head print-actions"><div><h1>کارنامهٔ {{ report_card.student.full_name }}</h1></div><button class="btn primary" onclick="window.print()">چاپ کارنامه</button></div>
+<section class="card"><div class="card-h"><div><h2>{{ report_card.school.name }}</h2><p>{{ report_card.title }}</p></div><div><p>دانش‌آموز: {{ report_card.student.full_name }}</p><p>کلاس: {{ report_card.student.school_class.name }}</p></div></div>
+<div class="tbl"><table><thead><tr><th>درس</th><th>میانگین نمره‌های دبیر</th><th>نمرهٔ کارنامه</th></tr></thead><tbody>{% for item in report_card.items.all %}<tr><td>{{ item.subject }}</td><td>{{ item.calculated_score }}</td><td>{{ item.score }}</td></tr>{% endfor %}</tbody></table></div>
+<p><strong>میانگین کل: {{ report_card.overall_average }} از ۲۰</strong></p><p class="muted">تاریخ صدور: {{ report_card.created_at|jdate:"%Y/%m/%d %H:%M" }}</p></section>
+{% endblock %}

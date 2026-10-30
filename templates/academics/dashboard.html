@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}مدیریت آموزشی{% endblock %}
+{% block content %}
+<h1>مدیریت آموزشی</h1>
+<div class="panel">
+    <table class="data-table">
+        <thead><tr><th>دبیر</th><th>درس</th><th>کلاس</th><th>روز</th></tr></thead>
+        <tbody>
+            {% for item in assignments %}
+                <tr><td>{{ item.teacher.get_full_name|default:item.teacher.username }}</td><td>{{ item.subject.name }}</td><td>{{ item.school_class.name }}</td><td>{{ item.get_day_of_week_display }}</td></tr>
+            {% empty %}
+                <tr><td colspan="4">هیچ تخصیصی ثبت نشده است.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

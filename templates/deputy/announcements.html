@@ -1,0 +1,7 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}اطلاع‌رسانی{% endblock %}{% block crumb %}اطلاع‌رسانی به والدین{% endblock %}{% block content %}
+<div class="page-head"><div><h1>اطلاع‌رسانی به والدین</h1><p class="muted">یک بار بنویسید، برای همه والدین یا کلاس‌های انتخابی پیامک شود.</p></div></div>
+<div class="grid g-2-3">
+<div class="card"><div class="card-h"><h3>پیام جدید</h3></div><form method="post" class="nice-form" onsubmit="return confirm('پیام برای والدین ارسال شود؟')">{% csrf_token %}{{ form.as_p }}<button class="btn primary"><svg><use href="#i-mega"/></svg>ارسال پیامک</button></form></div>
+<div class="card"><div class="card-h"><h3>تاریخچه ارسال</h3></div>{% if history %}<div class="tbl tall"><table><thead><tr><th>زمان</th><th>متن</th><th>گیرندگان</th><th>کلاس‌ها</th><th>نتیجه</th></tr></thead><tbody>
+{% for a in history %}<tr><td class="ltr nowrap">{{ a.created_at|jdate }}</td><td class="msg">{{ a.text|linebreaksbr }}</td><td><b>{{ a.recipients }}</b></td><td>{% for c in a.classes.all %}<span class="badge neutral">{{ c }}</span> {% empty %}<span class="badge neutral">همه</span>{% endfor %}</td><td><span class="badge present">{{ a.ok }} موفق</span>{% if a.bad %} <span class="badge absent">{{ a.bad }} ناموفق</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}{% include "deputy/empty.html" with icon="mega" title="هنوز اطلاعیه‌ای ارسال نشده" text="مثلاً: «کارنامه‌ها امروز تحویل داده شد.»" %}{% endif %}</div></div>{% endblock %}

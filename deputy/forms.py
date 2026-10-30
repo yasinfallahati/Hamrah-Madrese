@@ -1,0 +1,553 @@
+from urllib.parse import urlsplit
+
+from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from .models import (
+    GradeAssessment,
+    ReportCardItem,
+    School,
+    SchoolAccount,
+    SchoolClass,
+    SchoolRegistration,
+    SchoolSubject,
+    SMSSettings,
+    Student,
+    StudentGrade,
+    TeachingAssignment,
+)
+from .utils import normalize_mobile, to_en_digits
+
+
+class StudentForm(forms.ModelForm):
+    class Meta:
+        model = Student
+        fields = ["first_name", "last_name", "school_class", "parent_mobile", "is_active"]
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+        self.fields["school_class"].queryset = SchoolClass.objects.filter(school=school)
+        self.fields["parent_mobile"].max_length = 20
+
+    def clean_parent_mobile(self):
+        raw = self.cleaned_data.get("parent_mobile", "")
+        if not raw:
+            return ""
+        m = normalize_mobile(raw)
+        if not m:
+            raise forms.ValidationError("شماره موبایل معتبر نیست (مثال: 09121234567).")
+        return m
+
+    def save(self, commit=True):
+        student = super().save(commit=False)
+        student.school = self.school
+        if commit:
+            student.save()
+            self.save_m2m()
+        return student
+
+
+class ClassForm(forms.ModelForm):
+    class Meta:
+        model = SchoolClass
+        fields = ["name", "order"]
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        if SchoolClass.objects.filter(school=self.school, name=name).exists():
+            raise forms.ValidationError("این نام کلاس قبلاً در مدرسه ثبت شده است.")
+        return name
+
+
+class ImportForm(forms.Form):
+    file = forms.FileField(label="فایل اکسل (.xlsx)")
+
+
+class SMSSettingsForm(forms.ModelForm):
+    class Meta:
+        model = SMSSettings
+        fields = ["absent_template", "late_template", "send_on_absent", "send_on_late"]
+        widgets = {"absent_template": forms.Textarea(attrs={"rows": 3}), "late_template": forms.Textarea(attrs={"rows": 3})}
+
+
+class SMSGatewayForm(forms.ModelForm):
+    """SMS panel credentials for one school. A blank API key keeps the stored one."""
+
+    class Meta:
+        model = SMSSettings
+        fields = ["gateway_enabled", "gateway", "api_key", "line_number", "api_url", "http_method"]
+        widgets = {
+            "api_key": forms.PasswordInput(render_value=False, attrs={"autocomplete": "off", "dir": "ltr"}),
+            "line_number": forms.TextInput(attrs={"dir": "ltr", "placeholder": "مثلاً 3000xxxx"}),
+            "api_url": forms.TextInput(attrs={
+                "dir": "ltr",
+                "placeholder": "https://example.com/send?apikey={api_key}&to={to}&text={message}&from={sender}",
+            }),
+        }
+        help_texts = {
+            "gateway_enabled": "با فعال‌سازی، پیامک‌های این مدرسه از پنلی که خریده‌اید ارسال می‌شوند.",
+            "line_number": "شماره خطی که از پنل پیامکی گرفته‌اید. برای SMS.ir الزامی است.",
+            "api_url": (
+                "فقط برای «سرویس دیگر». در نشانی می‌توانید از {to} شماره گیرنده، {message} متن پیامک، "
+                "{sender} شماره خط و {api_key} کلید استفاده کنید."
+            ),
+            "http_method": "در حالت POST، بدنهٔ JSON شامل to و message و sender ارسال می‌شود.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._stored_key = self.instance.api_key if self.instance.pk else ""
+        self.fields["api_key"].required = False
+        if self._stored_key:
+            self.fields["api_key"].help_text = (
+                f"کلید ذخیره‌شده: ••••{self._stored_key[-4:]} — برای حفظ همین کلید، خالی بگذارید."
+            )
+
+    def clean_api_key(self):
+        return (self.cleaned_data.get("api_key") or "").strip() or self._stored_key
+
+    def clean_line_number(self):
+        return to_en_digits(self.cleaned_data.get("line_number")).strip()
+
+    def clean_api_url(self):
+        return (self.cleaned_data.get("api_url") or "").strip()
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("gateway_enabled"):
+            return cleaned
+        gateway = cleaned.get("gateway")
+        api_key, line, url = cleaned.get("api_key"), cleaned.get("line_number", ""), cleaned.get("api_url", "")
+        if gateway in (SMSSettings.KAVENEGAR, SMSSettings.SMSIR) and not api_key:
+            self.add_error("api_key", "کلید API پنل پیامکی را وارد کنید.")
+        if gateway == SMSSettings.SMSIR and not line.isdigit():
+            self.add_error("line_number", "برای SMS.ir شماره خط عددی الزامی است.")
+        if gateway == SMSSettings.CUSTOM:
+            if not url:
+                self.add_error("api_url", "نشانی وب‌سرویس پنل پیامکی را وارد کنید.")
+                return cleaned
+            sample = url
+            for key in ("to", "message", "sender", "api_key"):
+                sample = sample.replace("{" + key + "}", "x")
+            parts = urlsplit(sample)
+            if parts.scheme != "https" or not parts.hostname:
+                self.add_error("api_url", "نشانی باید کامل باشد و با https:// شروع شود.")
+            elif "{" in sample or "}" in sample:
+                self.add_error("api_url", "فقط متغیرهای {to}، {message}، {sender} و {api_key} مجاز هستند.")
+            elif cleaned.get("http_method") == "GET" and ("{to}" not in url or "{message}" not in url):
+                self.add_error("api_url", "در روش GET، نشانی باید {to} و {message} را داشته باشد.")
+        return cleaned
+
+
+class SMSTestForm(forms.Form):
+    phone = forms.CharField(
+        label="شماره موبایل برای پیامک آزمایشی",
+        max_length=20,
+        widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "09121234567"}),
+    )
+
+    def clean_phone(self):
+        phone = normalize_mobile(self.cleaned_data["phone"])
+        if not phone:
+            raise forms.ValidationError("شماره موبایل معتبر نیست (مثال: 09121234567).")
+        return phone
+
+
+class AnnouncementForm(forms.Form):
+    text = forms.CharField(label="متن پیام", widget=forms.Textarea(attrs={"rows": 4, "placeholder": "مثلاً: کارنامه‌ها امروز تحویل داده شد."}))
+    classes = forms.ModelMultipleChoiceField(label="کلاس‌ها (خالی = همه والدین)", queryset=SchoolClass.objects.none(),
+                                             required=False, widget=forms.CheckboxSelectMultiple)
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["classes"].queryset = SchoolClass.objects.filter(school=school)
+
+
+class SchoolAuthenticationForm(AuthenticationForm):
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        if user.is_superuser:
+            return
+        account = SchoolAccount.objects.select_related("school").filter(
+            user=user, is_active=True, school__is_active=True,
+        ).first()
+        if account is None:
+            raise ValidationError("حساب مدرسه شما فعال نیست یا هنوز به مدرسه‌ای اختصاص داده نشده است.")
+
+
+class SchoolRegistrationForm(forms.ModelForm):
+    class Meta:
+        model = SchoolRegistration
+        fields = [
+            "school_name",
+            "principal_first_name",
+            "principal_last_name",
+            "username",
+            "contact_phone",
+            "email",
+            "city",
+            "address",
+            "note",
+        ]
+        widgets = {
+            "address": forms.Textarea(attrs={"rows": 2}),
+            "note": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def clean_school_name(self):
+        name = self.cleaned_data["school_name"].strip()
+        if not name:
+            raise forms.ValidationError("نام مدرسه الزامی است.")
+        return name
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        User = get_user_model()
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
+        if SchoolRegistration.objects.filter(
+            username__iexact=username,
+            status__in=[SchoolRegistration.PENDING, SchoolRegistration.APPROVED],
+        ).exists():
+            raise forms.ValidationError("برای این نام کاربری درخواست در حال بررسی وجود دارد.")
+        return username
+
+
+class GradeScoreEditForm(forms.ModelForm):
+    class Meta:
+        model = StudentGrade
+        fields = ["score"]
+        widgets = {"score": forms.NumberInput(attrs={"min": "0", "max": "20", "step": "0.25"})}
+
+
+class ReportCardScoreEditForm(forms.ModelForm):
+    class Meta:
+        model = ReportCardItem
+        fields = ["score"]
+        widgets = {"score": forms.NumberInput(attrs={"min": "0", "max": "20", "step": "0.25"})}
+
+
+class TeacherAccountForm(forms.Form):
+    username = forms.CharField(label="نام کاربری", max_length=150)
+    first_name = forms.CharField(label="نام", max_length=150)
+    last_name = forms.CharField(label="نام خانوادگی", max_length=150)
+    password1 = forms.CharField(
+        label="رمز عبور",
+        min_length=4,
+        strip=False,
+        error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
+        widget=forms.PasswordInput,
+    )
+    password2 = forms.CharField(
+        label="تکرار رمز عبور",
+        min_length=4,
+        strip=False,
+        error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
+        widget=forms.PasswordInput,
+    )
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if get_user_model().objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
+        return username
+
+    def clean(self):
+        cleaned = super().clean()
+        password1, password2 = cleaned.get("password1"), cleaned.get("password2")
+        if password1 and password2 and password1 != password2:
+            self.add_error("password2", "تکرار رمز عبور با رمز عبور یکسان نیست.")
+        return cleaned
+
+    @transaction.atomic
+    def save(self):
+        data = self.cleaned_data
+        user = get_user_model().objects.create_user(
+            username=data["username"],
+            first_name=data["first_name"],
+            last_name=data["last_name"],
+            password=data["password1"],
+        )
+        return SchoolAccount.objects.create(
+            user=user, school=self.school, role=SchoolAccount.TEACHER,
+        )
+
+
+class AccountCredentialsForm(forms.Form):
+    current_password = forms.CharField(
+        label="رمز عبور فعلی",
+        strip=False,
+        widget=forms.PasswordInput,
+    )
+    username = forms.CharField(
+        label="نام کاربری جدید",
+        max_length=150,
+        required=False,
+        widget=forms.TextInput(attrs={"autocomplete": "off", "dir": "ltr"}),
+        help_text="برای حفظ نام کاربری فعلی خالی بگذارید. نام کاربری فعلی برای حفظ امنیت نمایش داده نمی‌شود.",
+    )
+    password1 = forms.CharField(
+        label="رمز عبور جدید",
+        required=False,
+        min_length=4,
+        strip=False,
+        error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
+        widget=forms.PasswordInput,
+        help_text="اگر فقط نام کاربری را عوض می‌کنید، این دو فیلد را خالی بگذارید.",
+    )
+    password2 = forms.CharField(
+        label="تکرار رمز عبور جدید",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput,
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_current_password(self):
+        password = self.cleaned_data["current_password"]
+        if not self.user.check_password(password):
+            raise forms.ValidationError("رمز عبور فعلی درست نیست.")
+        return password
+
+    def clean_username(self):
+        username = (self.cleaned_data.get("username") or "").strip()
+        if not username:
+            return self.user.get_username()
+        if get_user_model().objects.filter(username__iexact=username).exclude(pk=self.user.pk).exists():
+            raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
+        if SchoolRegistration.objects.filter(
+            username__iexact=username,
+            status=SchoolRegistration.PENDING,
+        ).exists() and username.lower() != self.user.get_username().lower():
+            raise forms.ValidationError("برای این نام کاربری درخواست در حال بررسی وجود دارد.")
+        return username
+
+    def clean(self):
+        cleaned = super().clean()
+        password1, password2 = cleaned.get("password1"), cleaned.get("password2")
+        if password1 or password2:
+            if password1 != password2:
+                self.add_error("password2", "تکرار رمز عبور با رمز عبور یکسان نیست.")
+            elif not password1 or len(password1) < 4:
+                self.add_error("password1", "رمز عبور باید حداقل ۴ نویسه باشد.")
+        return cleaned
+
+    def save(self):
+        self.user.username = self.cleaned_data["username"]
+        password = self.cleaned_data.get("password1")
+        if password:
+            self.user.set_password(password)
+        self.user.save()
+        return self.user
+
+
+class TeacherCredentialUpdateForm(forms.Form):
+    username = forms.CharField(label="نام کاربری", max_length=150)
+    password1 = forms.CharField(
+        label="رمز عبور جدید",
+        required=False,
+        min_length=4,
+        strip=False,
+        error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
+        widget=forms.PasswordInput,
+        help_text="برای نگه داشتن رمز فعلی خالی بگذارید.",
+    )
+    password2 = forms.CharField(
+        label="تکرار رمز عبور جدید",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput,
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.fields["username"].initial = user.get_username()
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if get_user_model().objects.filter(username__iexact=username).exclude(pk=self.user.pk).exists():
+            raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
+        return username
+
+    def clean(self):
+        cleaned = super().clean()
+        password1, password2 = cleaned.get("password1"), cleaned.get("password2")
+        if password1 or password2:
+            if password1 != password2:
+                self.add_error("password2", "تکرار رمز عبور با رمز عبور یکسان نیست.")
+            elif not password1 or len(password1) < 4:
+                self.add_error("password1", "رمز عبور باید حداقل ۴ نویسه باشد.")
+        return cleaned
+
+    def save(self):
+        self.user.username = self.cleaned_data["username"]
+        password = self.cleaned_data.get("password1")
+        if password:
+            self.user.set_password(password)
+        self.user.save()
+        return self.user
+
+
+class TeachingAssignmentForm(forms.ModelForm):
+    class Meta:
+        model = TeachingAssignment
+        fields = ["school_account", "school_class", "subject"]
+        labels = {
+            "school_account": "دبیر",
+            "school_class": "کلاس",
+            "subject": "درس",
+        }
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["school_account"].queryset = SchoolAccount.objects.filter(
+            school=school, role=SchoolAccount.TEACHER, is_active=True, user__is_active=True,
+        ).select_related("user")
+        self.fields["school_class"].queryset = SchoolClass.objects.filter(school=school)
+        self.fields["subject"].queryset = SchoolSubject.objects.filter(school=school)
+
+
+class SchoolSubjectForm(forms.ModelForm):
+    class Meta:
+        model = SchoolSubject
+        fields = ["name"]
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        if SchoolSubject.objects.filter(school=self.school, name__iexact=name).exists():
+            raise forms.ValidationError("این درس قبلاً در مدرسه ثبت شده است.")
+        return name
+
+    def save(self, commit=True):
+        subject = super().save(commit=False)
+        subject.school = self.school
+        if commit:
+            subject.save()
+        return subject
+
+
+class GradeAssessmentForm(forms.Form):
+    title = forms.CharField(label="عنوان ارزیابی", max_length=120)
+
+    def __init__(self, *args, students, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.students = students
+        for student in students:
+            self.fields[f"score_{student.pk}"] = forms.DecimalField(
+                label=student.full_name,
+                min_value=0,
+                max_value=20,
+                max_digits=5,
+                decimal_places=2,
+                required=False,
+                widget=forms.NumberInput(attrs={"min": "0", "max": "20", "step": "0.25"}),
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not any(
+            cleaned.get(f"score_{student.pk}") is not None
+            for student in self.students
+        ):
+            raise forms.ValidationError("برای دست‌کم یک دانش‌آموز نمره وارد کنید.")
+        return cleaned
+
+
+class ReportCardIssueForm(forms.Form):
+    title = forms.CharField(label="عنوان کارنامه", max_length=120)
+
+    def __init__(self, *args, subject_scores, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.subject_scores = subject_scores
+        for index, (subject, score) in enumerate(subject_scores):
+            self.fields[f"score_{index}"] = forms.DecimalField(
+                label=f"{subject} (میانگین دبیران: {score})",
+                min_value=0,
+                max_value=20,
+                max_digits=5,
+                decimal_places=2,
+                initial=score,
+                widget=forms.NumberInput(attrs={"min": "0", "max": "20", "step": "0.25"}),
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.is_bound and any(
+            cleaned.get(f"score_{index}") is None
+            for index in range(len(self.subject_scores))
+        ):
+            raise forms.ValidationError("برای هر درس نمرهٔ کارنامه را وارد کنید.")
+        return cleaned
+
+
+class CreateSchoolAccountForm(forms.Form):
+    school_name = forms.CharField(label="نام مدرسه", max_length=150)
+    username = forms.CharField(label="نام کاربری", max_length=150)
+    first_name = forms.CharField(label="نام مدیر مدرسه", max_length=150)
+    last_name = forms.CharField(label="نام خانوادگی مدیر", max_length=150)
+    password1 = forms.CharField(label="رمز عبور", widget=forms.PasswordInput)
+    password2 = forms.CharField(label="تکرار رمز عبور", widget=forms.PasswordInput)
+
+    def clean_school_name(self):
+        name = self.cleaned_data["school_name"].strip()
+        if not name:
+            raise forms.ValidationError("نام مدرسه الزامی است.")
+        return name
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if get_user_model().objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
+        return username
+
+    def clean(self):
+        cleaned = super().clean()
+        password1 = cleaned.get("password1")
+        password2 = cleaned.get("password2")
+        if password1 and password2 and password1 != password2:
+            self.add_error("password2", "تکرار رمز عبور با رمز عبور یکسان نیست.")
+        if password1:
+            candidate = get_user_model()(
+                username=cleaned.get("username", ""),
+                first_name=cleaned.get("first_name", ""),
+                last_name=cleaned.get("last_name", ""),
+            )
+            try:
+                validate_password(password1, candidate)
+            except ValidationError as exc:
+                self.add_error("password1", exc)
+        return cleaned
+
+    @transaction.atomic
+    def save(self):
+        data = self.cleaned_data
+        school = School.objects.create(name=data["school_name"].strip())
+        user = get_user_model().objects.create_user(
+            username=data["username"],
+            first_name=data["first_name"],
+            last_name=data["last_name"],
+            password=data["password1"],
+        )
+        SchoolAccount.objects.create(user=user, school=school)
+        return school, user

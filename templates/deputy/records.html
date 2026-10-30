@@ -1,0 +1,9 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}سوابق{% endblock %}{% block crumb %}سوابق غیبت و تأخیر{% endblock %}{% block content %}
+<div class="page-head"><div><h1>سوابق غیبت و تأخیر</h1><p class="muted">همه موارد ثبت‌شده به‌صورت دائمی ذخیره می‌شوند.</p></div></div>
+<form class="card toolbar" method="get">
+<label class="fld"><span>کلاس</span><select name="class"><option value="">همه کلاس‌ها</option>{% for c in classes %}<option value="{{ c.pk }}" {% if klass == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label class="fld"><span>وضعیت</span><select name="status"><option value="">همه</option><option value="absent" {% if status == 'absent' %}selected{% endif %}>غایب</option><option value="late" {% if status == 'late' %}selected{% endif %}>تأخیر</option></select></label>
+<button class="btn primary">اعمال فیلتر</button></form>
+<div class="card">{% if records %}<div class="tbl tall"><table><thead><tr><th>تاریخ</th><th>دانش‌آموز</th><th>کلاس</th><th>وضعیت</th></tr></thead><tbody>
+{% for r in records %}<tr><td class="ltr">{{ r.date|jdate }}</td><td><span class="who"><span class="avatar sm">{{ r.student.first_name|first }}</span>{{ r.student.full_name }}</span></td><td>{{ r.student.school_class }}</td><td><span class="badge {{ r.status }}">{{ r.get_status_display }}</span></td></tr>{% endfor %}</tbody></table></div>
+{% else %}{% include "deputy/empty.html" with icon="list" title="موردی پیدا نشد" text="هنوز غیبت یا تأخیری با این فیلتر ثبت نشده است." %}{% endif %}</div>{% endblock %}

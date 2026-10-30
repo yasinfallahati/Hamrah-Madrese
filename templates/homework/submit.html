@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}تحویل تکلیف{% endblock %}
+{% block content %}
+<h1>تحویل تکلیف: {{ homework.title }}</h1>
+<section class="panel">
+    <p>{{ homework.description }}</p>
+    <p>مهلت: {{ homework.due_date }}</p>
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-group">{{ form.content.label_tag }}{{ form.content }}{{ form.content.errors }}</div>
+        <button class="btn btn-primary" type="submit">ثبت تحویل</button>
+    </form>
+</section>
+{% endblock %}

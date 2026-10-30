@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}مدیریت دبیران{% endblock %}
+{% block content %}
+<h1>مدیریت دبیران</h1>
+<p><a class="btn btn-primary" href="{% url 'teacher_approval' %}">درخواست‌های در انتظار</a></p>
+<section class="panel">
+    <form method="get" class="search-form">
+        <label for="q">جست‌وجوی نام یا نام کاربری</label>
+        <input id="q" name="q" value="{{ query }}" class="form-control">
+        <button class="btn btn-primary" type="submit">جست‌وجو</button>
+    </form>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>نام</th><th>نام کاربری</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            {% for teacher in page_obj %}
+                <tr>
+                    <td>{{ teacher.get_full_name|default:teacher.username }}</td>
+                    <td>{{ teacher.username }}</td>
+                    <td>{{ teacher.get_account_status_display }}</td>
+                    <td>
+                    {% if teacher.account_status == "active" or teacher.account_status == "inactive" %}
+                        <form method="post" action="{% url 'set_teacher_status' teacher.id %}">
+                            {% csrf_token %}
+                            {% if teacher.account_status == "active" %}
+                                <input type="hidden" name="status" value="inactive">
+                                <button class="btn btn-danger sm" type="submit">غیرفعال‌سازی</button>
+                            {% else %}
+                                <input type="hidden" name="status" value="active">
+                                <button class="btn btn-success sm" type="submit">فعال‌سازی</button>
+                            {% endif %}
+                        </form>
+                    {% else %}
+                        تغییر وضعیت از صفحه درخواست‌ها
+                    {% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">دبیری پیدا نشد.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="pagination">
+        {% if page_obj.has_previous %}<a href="?q={{ query|urlencode }}&page={{ page_obj.previous_page_number }}">قبلی</a>{% endif %}
+        <span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a href="?q={{ query|urlencode }}&page={{ page_obj.next_page_number }}">بعدی</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}

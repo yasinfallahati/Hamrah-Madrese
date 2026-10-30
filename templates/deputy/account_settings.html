@@ -1,0 +1,8 @@
+{% extends "deputy/base.html" %}{% block title %}حساب ورود{% endblock %}{% block crumb %}حساب ورود{% endblock %}{% block content %}
+<div class="page-head"><div><h1>تغییر نام کاربری و رمز عبور</h1><p class="muted">{% if request.school_account.role == 'teacher' %}حساب دبیری که معاون برایتان ساخته را می‌توانید از اینجا عوض کنید.{% else %}نام کاربری و رمز ورود پنل معاون را از اینجا تغییر دهید.{% endif %}</p></div></div>
+<section class="card narrow"><form method="post" class="nice-form">{% csrf_token %}
+ {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+ {{ form.as_p }}
+ <div class="actions"><button class="btn primary" type="submit">ذخیره تغییرات</button><a class="btn ghost" href="{% url 'dashboard' %}">انصراف</a></div>
+</form></section>
+{% endblock %}
