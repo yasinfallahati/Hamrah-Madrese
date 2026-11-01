@@ -7,6 +7,8 @@ from .models import (
     Announcement,
     Attendance,
     AttendanceSubmission,
+    PaymentRequest,
+    PlatformSettings,
     School,
     SchoolAccount,
     SchoolClass,
@@ -66,6 +68,16 @@ def panel_sidebar(request):
             "school_class",
         )
         if account.role == SchoolAccount.DEPUTY:
+            days_left = school.days_left(today)
+            if days_left is not None:
+                warn_days = PlatformSettings.get().expiry_warning_days
+                context["subscription_notice"] = {
+                    "days_left": days_left,
+                    "expired": days_left < 0,
+                    "trial": school.on_trial,
+                    "until": jalali_display(school.access_until),
+                    "show": days_left < 0 or school.on_trial or days_left <= warn_days,
+                }
             pending = submissions.filter(
                 status=AttendanceSubmission.PENDING,
             ).order_by("-date", "-submitted_at")
@@ -128,8 +140,10 @@ def panel_sidebar(request):
         context["panel_sidebar_is_admin"] = True
         context["panel_sidebar_schools"] = School.objects.filter(
             is_active=True,
-        ).order_by("name")[:4]
+        ).order_by("-created_at")[:4]
         context["panel_sidebar_school_count"] = School.objects.filter(is_active=True).count()
-        context["panel_sidebar_school_management_url"] = reverse("school_management")
+        context["panel_sidebar_pending_payments"] = PaymentRequest.objects.filter(
+            status=PaymentRequest.PENDING,
+        ).count()
 
     return context

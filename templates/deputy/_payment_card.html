@@ -1,0 +1,18 @@
+{% load jalali %}<div class="pay-card">
+ {% if site.card_image %}<img class="pay-card-img" src="{% url 'payment_card_image' %}?v={{ site.card_image_version }}" alt="تصویر کارت بانکی برای واریز">
+ {% else %}<div class="pay-card-art" aria-hidden="true"><span>{{ site.bank_name|default:"کارت بانکی" }}</span><bdi dir="ltr">{{ site.card_number|card_groups|default:"•••• •••• •••• ••••" }}</bdi><small>{{ site.card_holder }}</small></div>{% endif %}
+ {% if site.card_number %}
+ <div class="copy-row">
+  <div><small>شماره کارت</small><bdi dir="ltr" class="mono copy-value">{{ site.card_number|card_groups }}</bdi></div>
+  <button class="btn ghost sm copy-btn" type="button" data-copy="{{ site.card_number }}"><svg><use href="#i-copy"/></svg><span>کپی شماره کارت</span></button>
+ </div>
+ {% endif %}
+ {% if site.card_holder or site.bank_name %}<p class="pay-holder">به نام <b>{{ site.card_holder|default:"—" }}</b>{% if site.bank_name %} · {{ site.bank_name }}{% endif %}</p>{% endif %}
+ {% if site.sheba %}
+ <div class="copy-row">
+  <div><small>شماره شبا</small><bdi dir="ltr" class="mono copy-value">{{ site.sheba }}</bdi></div>
+  <button class="btn ghost sm copy-btn" type="button" data-copy="{{ site.sheba }}"><svg><use href="#i-copy"/></svg><span>کپی شبا</span></button>
+ </div>
+ {% endif %}
+ {% if not site.card_number and not site.card_image %}<p class="banner warn">اطلاعات کارت هنوز ثبت نشده است.{% if site.support_phone %} برای پرداخت با پشتیبانی تماس بگیرید: <bdi dir="ltr">{{ site.support_phone }}</bdi>{% endif %}</p>{% endif %}
+</div>

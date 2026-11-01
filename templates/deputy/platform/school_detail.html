@@ -1,0 +1,66 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}{{ school.name }}{% endblock %}{% block crumb %}<a href="{% url 'platform_schools' %}">مدارس</a> / {{ school.name }}{% endblock %}{% block content %}
+<div class="page-head"><div><h1>{{ school.name }}</h1><p class="muted">شناسه <bdi dir="ltr">{{ school.code }}</bdi> · ثبت {{ school.created_at|jdate:"%Y/%m/%d" }}</p></div>
+ <div class="actions"><a class="btn ghost" href="{% url 'platform_school_export' school.pk %}"><svg><use href="#i-download"/></svg>اکسل اطلاعات مدرسه</a></div></div>
+
+<div class="grid g-2">
+ <section class="card">
+  <div class="card-h"><h3>اشتراک و دسترسی</h3>{% include "deputy/_state_badge.html" %}</div>
+  <p class="sub-line">{% if not school.is_active %}این مدرسه غیرفعال است؛ کاربرانش نمی‌توانند وارد شوند.{% elif school.access_until is None %}بدون محدودیت زمانی.{% elif school.is_expired %}اشتراک در <b>{{ school.access_until|jdate }}</b> تمام شده است.{% else %}دسترسی تا <b>{{ school.access_until|jdate }}</b> ({{ school.days_left|fa }} روز){% endif %}</p>
+  <div class="quick-extend">
+   <span class="muted sm">تمدید سریع:</span>
+   <form method="post" action="{% url 'platform_school_access' school.pk %}">{% csrf_token %}<input type="hidden" name="action" value="extend"><input type="hidden" name="days" value="30"><button class="btn ghost sm" type="submit">+ ۳۰ روز</button></form>
+   <form method="post" action="{% url 'platform_school_access' school.pk %}">{% csrf_token %}<input type="hidden" name="action" value="extend"><input type="hidden" name="days" value="90"><button class="btn ghost sm" type="submit">+ ۹۰ روز</button></form>
+   <form method="post" action="{% url 'platform_school_access' school.pk %}">{% csrf_token %}<input type="hidden" name="action" value="extend"><input type="hidden" name="days" value="365"><button class="btn ghost sm" type="submit">+ ۳۶۵ روز</button></form>
+  </div>
+  <form method="post" action="{% url 'platform_school_access' school.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="set">
+   {% include "deputy/_field.html" with field=access_form.access_until %}
+   <button class="btn primary sm" type="submit">ذخیرهٔ تاریخ</button>
+  </form>
+  <div class="danger-zone">
+   <form method="post" action="{% url 'toggle_school' school.pk %}"{% if school.is_active %} onsubmit="return confirm('مدرسه غیرفعال شود؟ هیچ اطلاعاتی پاک نمی‌شود و هر وقت بخواهید دوباره فعال می‌شود.')"{% endif %}>{% csrf_token %}<button class="btn {% if school.is_active %}danger{% else %}success{% endif %}" type="submit">{% if school.is_active %}غیرفعال کردن مدرسه{% else %}فعال کردن مدرسه{% endif %}</button></form>
+   <span class="muted sm">غیرفعال کردن هیچ اطلاعاتی را پاک نمی‌کند.</span>
+  </div>
+ </section>
+ <section class="card">
+  <div class="card-h"><h3>خلاصهٔ مدرسه</h3></div>
+  <dl class="kv kv-tiles">
+   <div><dt>دانش‌آموزان</dt><dd>{{ total_students|fa }}</dd></div>
+   <div><dt>کلاس‌ها</dt><dd>{{ classes|length|fa }}</dd></div>
+   <div><dt>حساب معاون</dt><dd>{{ deputy_count|fa }}</dd></div>
+   <div><dt>حساب دبیر</dt><dd>{{ teacher_count|fa }}</dd></div>
+   <div><dt>نمره‌های ثبت‌شده</dt><dd>{{ total_grades|fa }}</dd></div>
+   <div><dt>غیبت و تأخیر</dt><dd>{{ attendance_count|fa }}</dd></div>
+  </dl>
+  <p class="muted sm privacy-note"><svg class="ic-s"><use href="#i-lock"/></svg> نام کاربری، رمز و مشخصات کاربران مدرسه فقط در اختیار خود مدرسه است.</p>
+ </section>
+</div>
+
+<section class="card">
+ <div class="card-h"><div><h3>دانش‌آموزان</h3><span class="muted sm">{{ students.paginator.count|fa }} نفر{% if query or class_id %} (فیلترشده){% endif %}</span></div>
+  <form method="get" class="toolbar">
+   <div class="search"><svg><use href="#i-search"/></svg><input type="search" name="q" value="{{ query }}" placeholder="نام دانش‌آموز…" aria-label="جست‌وجوی دانش‌آموز"></div>
+   <select name="class" aria-label="کلاس" onchange="this.form.submit()"><option value="">همهٔ کلاس‌ها</option>{% for c in classes %}<option value="{{ c.pk }}"{% if c.pk == class_id %} selected{% endif %}>{{ c.name }} ({{ c.student_count|fa }})</option>{% endfor %}</select>
+  </form>
+ </div>
+ {% if students %}<div class="tbl"><table><thead><tr><th>#</th><th>نام</th><th>کلاس</th><th>موبایل ولی</th><th>وضعیت</th></tr></thead><tbody>
+ {% for student in students %}<tr><td class="muted">{{ students.start_index|add:forloop.counter0|fa }}</td><td>{{ student.full_name }}</td><td>{{ student.school_class.name }}</td><td><bdi dir="ltr">{{ student.parent_mobile|default:"—" }}</bdi></td><td>{% if student.is_active %}<span class="badge present">فعال</span>{% else %}<span class="badge neutral">غیرفعال</span>{% endif %}</td></tr>{% endfor %}
+ </tbody></table></div>
+ {% include "deputy/_pager.html" with page=students %}
+ {% else %}<div class="chart-empty">دانش‌آموزی پیدا نشد.</div>{% endif %}
+</section>
+
+<section class="card">
+ <div class="card-h"><h3>پرداخت‌های این مدرسه</h3></div>
+ {% if payments %}<div class="pay-list">{% for p in payments %}{% include "deputy/platform/_payment_item.html" %}{% endfor %}</div>
+ {% else %}<div class="chart-empty">این مدرسه هنوز پرداختی ثبت نکرده است.</div>{% endif %}
+</section>
+
+<details class="card fold">
+ <summary><h3>نمره‌های دبیران</h3><span class="muted sm">{{ total_grades|fa }} نمره — برای باز کردن بزنید</span></summary>
+ {% if grades %}<div class="tbl tall"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>درس</th><th>ارزیابی</th><th>نمره</th></tr></thead><tbody>{% for grade in grades %}<tr><td>{{ grade.student.full_name }}</td><td>{{ grade.student.school_class.name }}</td><td>{{ grade.assessment.assignment.subject.name }}</td><td>{{ grade.assessment.title }}</td><td><form method="post" action="{% url 'platform_grade_edit' grade.pk %}" class="actions score-edit-form">{% csrf_token %}<input aria-label="نمرهٔ {{ grade.student.full_name }}" name="score" type="number" min="0" max="20" step="0.25" value="{{ grade.score }}" required><button class="btn primary sm" type="submit">ذخیره</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="chart-empty">هنوز نمره‌ای ثبت نشده است.</div>{% endif %}
+</details>
+<details class="card fold">
+ <summary><h3>نمره‌های کارنامه</h3><span class="muted sm">تغییر نمره، میانگین کل کارنامه را دوباره حساب می‌کند.</span></summary>
+ {% if report_items %}<div class="tbl tall"><table><thead><tr><th>دانش‌آموز</th><th>کارنامه</th><th>درس</th><th>میانگین دبیران</th><th>نمرهٔ کارنامه</th></tr></thead><tbody>{% for item in report_items %}<tr><td>{{ item.report_card.student.full_name }}</td><td>{{ item.report_card.title }}</td><td>{{ item.subject }}</td><td>{{ item.calculated_score|score }}</td><td><form method="post" action="{% url 'platform_report_card_score_edit' item.pk %}" class="actions score-edit-form">{% csrf_token %}<input aria-label="نمرهٔ کارنامه {{ item.subject }}" name="score" type="number" min="0" max="20" step="0.25" value="{{ item.score }}" required><button class="btn primary sm" type="submit">ذخیره</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="chart-empty">کارنامه‌ای صادر نشده است.</div>{% endif %}
+</details>
+{% endblock %}

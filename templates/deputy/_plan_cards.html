@@ -1,0 +1,11 @@
+{% load jalali %}<div class="plan-grid">{% for plan in plans %}
+ <{% if selectable %}label{% else %}div{% endif %} class="plan-card{% if plan.discount_percent %} is-best{% endif %}">
+  {% if selectable %}<input type="radio" name="plan" value="{{ plan.pk }}" data-amount="{{ plan.price }}" data-amount-label="{{ plan.price|toman }}"{% if selected == plan.pk|stringformat:'s' %} checked{% endif %} required>{% endif %}
+  {% if plan.discount_percent %}<span class="plan-off">{{ plan.discount_percent|fa }}٪ تخفیف</span>{% endif %}
+  <span class="plan-name">{{ plan.name }}</span>
+  <span class="plan-days">{{ plan.duration_days|fa }} روز دسترسی</span>
+  <span class="plan-prices">{% if plan.original_price %}<s class="plan-old">{{ plan.original_price|toman }} تومان</s>{% endif %}<span class="plan-price"><b>{{ plan.price|toman }}</b> تومان</span></span>
+  {% if plan.description %}<span class="plan-desc"><svg><use href="#i-check"/></svg>{{ plan.description }}</span>{% endif %}
+  {% if selectable %}<span class="plan-pick">انتخاب این پلن</span>{% endif %}
+ </{% if selectable %}label{% else %}div{% endif %}>
+{% empty %}<p class="muted">در حال حاضر پلنی برای خرید تعریف نشده است.</p>{% endfor %}</div>

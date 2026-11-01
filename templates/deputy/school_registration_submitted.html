@@ -1,7 +1,0 @@
-{% extends "deputy/base.html" %}{% block title %}درخواست ثبت شد{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
-<section class="card narrow registration-result">
- <div class="st-ic emerald"><svg><use href="#i-check"/></svg></div>
- <h1>درخواست مدرسه ثبت شد</h1>
- <p class="muted">درخواست «{{ registration.school_name }}» با شناسهٔ پیگیری <strong>{{ registration.pk }}</strong> برای مدیر سامانه ثبت شد. پس از بررسی، برای تحویل امن اطلاعات ورود با شما تماس می‌گیریم. تا زمان تأیید، حساب یا دسترسی‌ای ساخته نمی‌شود.</p>
- <a class="btn primary" href="{% url 'login' %}">بازگشت به صفحهٔ ورود</a>
-</section>{% endblock %}

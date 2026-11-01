@@ -1,0 +1,6 @@
+<script>
+document.addEventListener('click',async(e)=>{const btn=e.target.closest('.copy-btn');if(!btn||!btn.dataset.copy)return;
+ const text=btn.dataset.copy,label=btn.querySelector('span'),old=label.textContent;
+ try{await navigator.clipboard.writeText(text)}catch(_){const t=document.createElement('textarea');t.value=text;t.setAttribute('readonly','');t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}
+ btn.classList.add('is-copied');label.textContent='کپی شد ✓';setTimeout(()=>{btn.classList.remove('is-copied');label.textContent=old},1800);});
+</script>

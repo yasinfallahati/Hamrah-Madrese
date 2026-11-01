@@ -1,0 +1,35 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}کارت بانکی و تنظیمات{% endblock %}{% block crumb %}کارت بانکی و تنظیمات{% endblock %}{% block content %}
+<div class="page-head"><div><h1>کارت بانکی و تنظیمات</h1><p class="muted">هر چیزی که اینجا تغییر دهید بدون نیاز به تغییر کد، همان لحظه برای مدارس اعمال می‌شود.</p></div></div>
+<form method="post" enctype="multipart/form-data" class="nice-form">{% csrf_token %}
+ {% if form.non_field_errors %}<div class="inline-err">{{ form.non_field_errors }}</div>{% endif %}
+ <div class="grid g-3-2">
+  <section class="card">
+   <div class="card-h"><div><h3>کارت بانکی برای واریز</h3><span class="muted sm">تصویر کارت و شماره‌ای که مدارس به آن واریز می‌کنند.</span></div></div>
+   <div class="form-grid">
+    {% include "deputy/_field.html" with field=form.card_image_file wide=True %}
+    {% if site.card_image %}{% include "deputy/_field.html" with field=form.remove_card_image wide=True %}{% endif %}
+    {% include "deputy/_field.html" with field=form.card_number %}
+    {% include "deputy/_field.html" with field=form.card_holder %}
+    {% include "deputy/_field.html" with field=form.bank_name %}
+    {% include "deputy/_field.html" with field=form.sheba %}
+    {% include "deputy/_field.html" with field=form.payment_note wide=True %}
+    {% include "deputy/_field.html" with field=form.support_phone %}
+   </div>
+  </section>
+  <section class="card">
+   <div class="card-h"><div><h3>مدارس این را می‌بینند</h3><span class="muted sm">پیش‌نمایش پس از ذخیره به‌روز می‌شود.</span></div></div>
+   {% include "deputy/_payment_card.html" %}
+  </section>
+ </div>
+ <section class="card">
+  <div class="card-h"><div><h3>اشتراک رایگان و ثبت‌نام</h3></div></div>
+  <div class="form-grid">
+   {% include "deputy/_field.html" with field=form.trial_days %}
+   {% include "deputy/_field.html" with field=form.expiry_warning_days %}
+   {% include "deputy/_field.html" with field=form.registration_open wide=True %}
+  </div>
+ </section>
+ <div class="save-bar"><button class="btn primary lg" type="submit">ذخیرهٔ همهٔ تنظیمات</button></div>
+</form>
+{% endblock %}
+{% block scripts %}{% include "deputy/_copy_script.html" %}{% endblock %}

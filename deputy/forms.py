@@ -1,5 +1,6 @@
 import hashlib
 import re
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 import jdatetime
@@ -10,23 +11,27 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 from django.utils.html import format_html
 
 from .models import (
     GradeAssessment,
+    Plan,
+    PlatformSettings,
     ReportCard,
     ReportCardItem,
     School,
     SchoolAccount,
     SchoolClass,
-    SchoolRegistration,
     SchoolSubject,
     SMSSettings,
     Student,
     StudentGrade,
     TeachingAssignment,
 )
-from .utils import JMONTHS, SCHOOL_MONTHS, current_school_year, normalize_mobile, to_en_digits
+from .utils import (
+    JMONTHS, SCHOOL_MONTHS, current_school_year, normalize_mobile, parse_jalali, to_en_digits,
+)
 
 
 class StudentForm(forms.ModelForm):
@@ -217,26 +222,31 @@ class SchoolAuthenticationForm(AuthenticationForm):
         ).first()
         if account is None:
             raise ValidationError("حساب مدرسه شما فعال نیست یا هنوز به مدرسه‌ای اختصاص داده نشده است.")
+        # Deputies of an expired school may still sign in to renew; teachers wait for renewal.
+        if account.role == SchoolAccount.TEACHER and account.school.is_expired():
+            raise ValidationError("اشتراک مدرسه به پایان رسیده است؛ برای تمدید با معاون مدرسه هماهنگ کنید.")
 
 
-class SchoolRegistrationForm(forms.ModelForm):
-    class Meta:
-        model = SchoolRegistration
-        fields = [
-            "school_name",
-            "principal_first_name",
-            "principal_last_name",
-            "username",
-            "contact_phone",
-            "email",
-            "city",
-            "address",
-            "note",
-        ]
-        widgets = {
-            "address": forms.Textarea(attrs={"rows": 2}),
-            "note": forms.Textarea(attrs={"rows": 3}),
-        }
+class SchoolSignupForm(forms.Form):
+    """Self-service sign-up: creates the school and its deputy account in one step."""
+
+    school_name = forms.CharField(label="نام مدرسه", max_length=150)
+    username = forms.CharField(
+        label="نام کاربری معاون",
+        max_length=150,
+        validators=[get_user_model().username_validator],
+        widget=forms.TextInput(attrs={"dir": "ltr", "autocomplete": "username"}),
+        help_text="با همین نام کاربری وارد پنل می‌شوید. حروف انگلیسی، عدد و . _ - مجاز است.",
+    )
+    password1 = forms.CharField(
+        label="رمز عبور", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        help_text="دست‌کم ۸ نویسه.",
+    )
+    password2 = forms.CharField(
+        label="تکرار رمز عبور", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
 
     def clean_school_name(self):
         name = self.cleaned_data["school_name"].strip()
@@ -244,27 +254,182 @@ class SchoolRegistrationForm(forms.ModelForm):
             raise forms.ValidationError("نام مدرسه الزامی است.")
         return name
 
-    def clean_contact_phone(self):
-        phone = re.sub(r"\D", "", to_en_digits(self.cleaned_data["contact_phone"]))
-        if phone.startswith("0098"):
-            phone = "0" + phone[4:]
-        elif phone.startswith("98") and len(phone) == 12:
-            phone = "0" + phone[2:]
-        if not re.fullmatch(r"0\d{10}", phone):
-            raise forms.ValidationError("شماره تماس معتبر نیست (موبایل یا تلفن ثابت با پیش‌شماره، مثال: 09121234567).")
-        return phone
-
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
-        User = get_user_model()
-        if User.objects.filter(username__iexact=username).exists():
+        if get_user_model().objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
-        if SchoolRegistration.objects.filter(
-            username__iexact=username,
-            status__in=[SchoolRegistration.PENDING, SchoolRegistration.APPROVED],
-        ).exists():
-            raise forms.ValidationError("برای این نام کاربری درخواست در حال بررسی وجود دارد.")
         return username
+
+    def clean(self):
+        cleaned = super().clean()
+        password1, password2 = cleaned.get("password1"), cleaned.get("password2")
+        if password1 and password2 and password1 != password2:
+            self.add_error("password2", "تکرار رمز عبور با رمز عبور یکسان نیست.")
+        elif password1:
+            try:
+                validate_password(password1, get_user_model()(username=cleaned.get("username", "")))
+            except ValidationError as exc:
+                self.add_error("password1", exc)
+        return cleaned
+
+    @transaction.atomic
+    def save(self, trial_days):
+        data = self.cleaned_data
+        school = School.objects.create(
+            name=data["school_name"],
+            on_trial=True,
+            access_until=timezone.localdate() + timedelta(days=trial_days),
+        )
+        user = get_user_model().objects.create_user(username=data["username"], password=data["password1"])
+        SchoolAccount.objects.create(user=user, school=school, role=SchoolAccount.DEPUTY)
+        return school, user
+
+
+class PaymentRequestForm(forms.Form):
+    plan = forms.ModelChoiceField(
+        label="پلن", queryset=Plan.objects.filter(is_active=True), widget=forms.RadioSelect,
+        empty_label=None, error_messages={"required": "یک پلن انتخاب کنید."},
+    )
+    reference = forms.CharField(
+        label="کد پیگیری یا ۴ رقم آخر کارت واریزکننده (اختیاری)", max_length=60, required=False,
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric"}),
+    )
+
+    def clean_reference(self):
+        return to_en_digits(self.cleaned_data.get("reference")).strip()
+
+
+class SchoolAccessForm(forms.Form):
+    """Platform admin sets a school's last day of access (Jalali), or removes the limit."""
+
+    access_until = forms.CharField(
+        label="پایان اشتراک (شمسی)", required=False,
+        widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "1405/09/30"}),
+        help_text="خالی بگذارید تا مدرسه بدون محدودیت زمانی کار کند.",
+    )
+
+    def clean_access_until(self):
+        text = (self.cleaned_data.get("access_until") or "").strip()
+        if not text:
+            return None
+        value = parse_jalali(text)
+        if value is None:
+            raise forms.ValidationError("تاریخ را به شکل ۱۴۰۵/۰۹/۳۰ وارد کنید.")
+        return value
+
+
+class PlanForm(forms.ModelForm):
+    class Meta:
+        model = Plan
+        fields = ["name", "duration_days", "price", "original_price", "description", "order", "is_active"]
+        widgets = {
+            "price": forms.NumberInput(attrs={"dir": "ltr", "min": "0", "step": "1000"}),
+            "original_price": forms.NumberInput(attrs={"dir": "ltr", "min": "0", "step": "1000"}),
+            "duration_days": forms.NumberInput(attrs={"dir": "ltr", "min": "1"}),
+            "order": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
+        }
+
+    def clean_duration_days(self):
+        days = self.cleaned_data["duration_days"]
+        if days < 1:
+            raise forms.ValidationError("مدت پلن باید دست‌کم یک روز باشد.")
+        return days
+
+    def clean(self):
+        cleaned = super().clean()
+        price, original = cleaned.get("price"), cleaned.get("original_price")
+        if original is not None and price is not None and original <= price:
+            self.add_error("original_price", "قیمت قبل از تخفیف باید از قیمت پلن بیشتر باشد؛ یا خالی بگذارید.")
+        return cleaned
+
+
+class PlatformSettingsForm(forms.ModelForm):
+    CARD_IMAGE_MAX_BYTES = 3 * 1024 * 1024
+    # Magic bytes of the image formats browsers display everywhere.
+    IMAGE_SIGNATURES = (
+        (b"\x89PNG\r\n\x1a\n", "image/png"),
+        (b"\xff\xd8\xff", "image/jpeg"),
+        (b"GIF8", "image/gif"),
+    )
+
+    card_image_file = forms.FileField(
+        label="تصویر کارت بانکی", required=False,
+        widget=forms.ClearableFileInput(attrs={"accept": "image/png,image/jpeg,image/webp,image/gif"}),
+        help_text="PNG، JPG یا WEBP تا ۳ مگابایت. برای تغییر، تصویر تازه را انتخاب کنید.",
+    )
+    remove_card_image = forms.BooleanField(label="حذف تصویر فعلی", required=False)
+    # Declared here (not from the model) so spaces and dashes pass before being stripped.
+    card_number = forms.CharField(
+        label="شماره کارت", max_length=30, required=False,
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "placeholder": "6037 9900 0000 0000"}),
+    )
+    sheba = forms.CharField(
+        label="شماره شبا (اختیاری)", max_length=40, required=False,
+        widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "IR000000000000000000000000"}),
+    )
+
+    class Meta:
+        model = PlatformSettings
+        fields = [
+            "card_number", "card_holder", "bank_name", "sheba", "payment_note", "support_phone",
+            "trial_days", "expiry_warning_days", "registration_open",
+        ]
+        widgets = {
+            "support_phone": forms.TextInput(attrs={"dir": "ltr", "placeholder": "09121234567"}),
+            "payment_note": forms.Textarea(attrs={"rows": 3}),
+            "trial_days": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
+            "expiry_warning_days": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
+        }
+        help_texts = {
+            "trial_days": "مدرسه‌ای که تازه ثبت‌نام می‌کند این تعداد روز رایگان از سامانه استفاده می‌کند.",
+            "registration_open": "اگر خاموش باشد، فرم ثبت‌نام مدرسهٔ تازه بسته می‌شود.",
+        }
+
+    def clean_card_number(self):
+        digits = re.sub(r"\D", "", to_en_digits(self.cleaned_data.get("card_number")))
+        if digits and len(digits) != 16:
+            raise forms.ValidationError("شماره کارت باید ۱۶ رقم باشد.")
+        return digits
+
+    def clean_sheba(self):
+        value = re.sub(r"[\s-]", "", to_en_digits(self.cleaned_data.get("sheba"))).upper()
+        if not value:
+            return ""
+        if not value.startswith("IR"):
+            value = "IR" + value
+        if not re.fullmatch(r"IR\d{24}", value):
+            raise forms.ValidationError("شماره شبا باید IR و ۲۴ رقم باشد.")
+        return value
+
+    def clean_support_phone(self):
+        return to_en_digits(self.cleaned_data.get("support_phone")).strip()
+
+    def clean_card_image_file(self):
+        upload = self.cleaned_data.get("card_image_file")
+        if not upload:
+            return None
+        if upload.size > self.CARD_IMAGE_MAX_BYTES:
+            raise forms.ValidationError("حجم تصویر باید کمتر از ۳ مگابایت باشد.")
+        data = upload.read()
+        for signature, content_type in self.IMAGE_SIGNATURES:
+            if data.startswith(signature):
+                return data, content_type
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return data, "image/webp"
+        raise forms.ValidationError("فایل انتخاب‌شده تصویر PNG، JPG، WEBP یا GIF نیست.")
+
+    def save(self, commit=True):
+        settings_obj = super().save(commit=False)
+        image = self.cleaned_data.get("card_image_file")
+        if image:
+            settings_obj.card_image, settings_obj.card_image_type = image
+            settings_obj.card_image_version += 1
+        elif self.cleaned_data.get("remove_card_image"):
+            settings_obj.card_image, settings_obj.card_image_type = None, ""
+            settings_obj.card_image_version += 1
+        if commit:
+            settings_obj.save()
+        return settings_obj
 
 
 class GradeScoreEditForm(forms.ModelForm):
@@ -376,11 +541,6 @@ class AccountCredentialsForm(forms.Form):
             return self.user.get_username()
         if get_user_model().objects.filter(username__iexact=username).exclude(pk=self.user.pk).exists():
             raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
-        if SchoolRegistration.objects.filter(
-            username__iexact=username,
-            status=SchoolRegistration.PENDING,
-        ).exists() and username.lower() != self.user.get_username().lower():
-            raise forms.ValidationError("برای این نام کاربری درخواست در حال بررسی وجود دارد.")
         return username
 
     def clean(self):
@@ -567,55 +727,3 @@ class ReportCardIssueForm(forms.Form):
         ):
             raise forms.ValidationError("برای هر درس نمرهٔ کارنامه را وارد کنید.")
         return cleaned
-
-
-class CreateSchoolAccountForm(forms.Form):
-    school_name = forms.CharField(label="نام مدرسه", max_length=150)
-    username = forms.CharField(label="نام کاربری", max_length=150)
-    first_name = forms.CharField(label="نام مدیر مدرسه", max_length=150)
-    last_name = forms.CharField(label="نام خانوادگی مدیر", max_length=150)
-    password1 = forms.CharField(label="رمز عبور", widget=forms.PasswordInput)
-    password2 = forms.CharField(label="تکرار رمز عبور", widget=forms.PasswordInput)
-
-    def clean_school_name(self):
-        name = self.cleaned_data["school_name"].strip()
-        if not name:
-            raise forms.ValidationError("نام مدرسه الزامی است.")
-        return name
-
-    def clean_username(self):
-        username = self.cleaned_data["username"].strip()
-        if get_user_model().objects.filter(username__iexact=username).exists():
-            raise forms.ValidationError("این نام کاربری قبلاً استفاده شده است.")
-        return username
-
-    def clean(self):
-        cleaned = super().clean()
-        password1 = cleaned.get("password1")
-        password2 = cleaned.get("password2")
-        if password1 and password2 and password1 != password2:
-            self.add_error("password2", "تکرار رمز عبور با رمز عبور یکسان نیست.")
-        if password1:
-            candidate = get_user_model()(
-                username=cleaned.get("username", ""),
-                first_name=cleaned.get("first_name", ""),
-                last_name=cleaned.get("last_name", ""),
-            )
-            try:
-                validate_password(password1, candidate)
-            except ValidationError as exc:
-                self.add_error("password1", exc)
-        return cleaned
-
-    @transaction.atomic
-    def save(self):
-        data = self.cleaned_data
-        school = School.objects.create(name=data["school_name"].strip())
-        user = get_user_model().objects.create_user(
-            username=data["username"],
-            first_name=data["first_name"],
-            last_name=data["last_name"],
-            password=data["password1"],
-        )
-        SchoolAccount.objects.create(user=user, school=school)
-        return school, user

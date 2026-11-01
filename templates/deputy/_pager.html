@@ -1,0 +1,5 @@
+{% load jalali %}{% if page.has_other_pages %}<nav class="pager" aria-label="صفحه‌ها">
+ {% if page.has_previous %}<a class="btn ghost sm" href="{% querystring page=page.previous_page_number %}">قبلی</a>{% endif %}
+ <span class="muted sm">صفحهٔ {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>
+ {% if page.has_next %}<a class="btn ghost sm" href="{% querystring page=page.next_page_number %}">بعدی</a>{% endif %}
+</nav>{% endif %}

@@ -1,0 +1,72 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}اشتراک و پرداخت{% endblock %}{% block crumb %}اشتراک و پرداخت{% endblock %}{% block content %}
+<div class="page-head"><div><h1>اشتراک و پرداخت</h1><p class="muted">پلن را انتخاب کنید، مبلغ را به کارت زیر واریز کنید و «واریز کردم» را بزنید.</p></div></div>
+
+<section class="card sub-status{% if days_left is not None and days_left < 0 %} is-expired{% endif %}">
+ <div class="sub-status-main">
+  <span class="st-ic {% if days_left is not None and days_left < 0 %}rose{% else %}emerald{% endif %}"><svg><use href="#i-wallet"/></svg></span>
+  <div>
+   <span class="muted sm">وضعیت اشتراک مدرسه</span>
+   <h2>{% include "deputy/_state_badge.html" with school=request.school %}</h2>
+  </div>
+ </div>
+ <div class="sub-status-facts">
+  {% if days_left is None %}<p>اشتراک این مدرسه محدودیت زمانی ندارد.</p>
+  {% elif days_left < 0 %}<p><b>اشتراک در {{ request.school.access_until|jdate }} تمام شده است.</b> بخش‌های پنل تا تمدید بسته هستند؛ اطلاعات مدرسه پاک نمی‌شود.</p>
+  {% else %}<p>دسترسی تا <b>{{ request.school.access_until|jdate }}</b> — <b>{{ days_left|fa }}</b> روز باقی مانده.</p>{% endif %}
+  {% if site.support_phone %}<p class="muted sm">پشتیبانی: <bdi dir="ltr">{{ site.support_phone }}</bdi></p>{% endif %}
+ </div>
+</section>
+
+{% if pending %}
+<section class="card pending-box">
+ <div class="card-h"><div><h3>درخواست شما در انتظار تأیید است</h3><span class="muted sm">پس از بررسی واریز توسط مدیر سامانه، اشتراک خودکار تمدید می‌شود.</span></div><span class="badge late">در انتظار تأیید</span></div>
+ <dl class="kv">
+  <div><dt>پلن</dt><dd>{{ pending.plan_name }} ({{ pending.duration_days|fa }} روز)</dd></div>
+  <div><dt>مبلغ</dt><dd>{{ pending.amount|toman }} تومان</dd></div>
+  <div><dt>زمان ثبت</dt><dd>{{ pending.created_at|jdate }}</dd></div>
+  {% if pending.reference %}<div><dt>کد پیگیری</dt><dd><bdi dir="ltr">{{ pending.reference }}</bdi></dd></div>{% endif %}
+ </dl>
+ <form method="post" action="{% url 'cancel_payment_request' pending.pk %}" onsubmit="return confirm('درخواست پرداخت لغو شود؟')">{% csrf_token %}<button class="btn ghost sm" type="submit">لغو درخواست</button></form>
+</section>
+{% else %}
+<form method="post" class="buy-flow">{% csrf_token %}
+ {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+ <section class="card">
+  <div class="card-h"><h3><span class="step-no">۱</span>انتخاب پلن</h3></div>
+  {% include "deputy/_plan_cards.html" with plans=form.fields.plan.queryset selectable=True selected=form.plan.value|stringformat:"s" %}
+  {% for error in form.plan.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+ </section>
+ <section class="card">
+  <div class="card-h"><h3><span class="step-no">۲</span>واریز به کارت</h3></div>
+  <div class="pay-layout">
+   {% include "deputy/_payment_card.html" %}
+   <div class="pay-side">
+    <div class="pay-total"><small>مبلغ قابل پرداخت</small><b><span id="pay-amount">—</span> تومان</b><button class="btn ghost sm copy-btn" type="button" id="pay-amount-copy" data-copy=""><svg><use href="#i-copy"/></svg><span>کپی مبلغ</span></button></div>
+    {% if site.payment_note %}<p class="pay-note">{{ site.payment_note|linebreaksbr }}</p>{% endif %}
+   </div>
+  </div>
+ </section>
+ <section class="card">
+  <div class="card-h"><h3><span class="step-no">۳</span>اعلام واریز</h3></div>
+  <div class="confirm-row">
+   {% include "deputy/_field.html" with field=form.reference %}
+   <button class="btn primary lg" type="submit"><svg><use href="#i-check"/></svg>واریز کردم</button>
+  </div>
+ </section>
+</form>
+{% endif %}
+
+{% if history %}
+<section class="card"><div class="card-h"><h3>سابقهٔ پرداخت‌ها</h3></div>
+ <div class="tbl"><table><thead><tr><th>پلن</th><th>مبلغ (تومان)</th><th>زمان</th><th>وضعیت</th><th>توضیح</th></tr></thead><tbody>
+ {% for p in history %}<tr><td>{{ p.plan_name }}</td><td>{{ p.amount|toman }}</td><td>{{ p.created_at|jdate }}</td><td><span class="badge {% if p.status == 'approved' %}present{% else %}absent{% endif %}">{{ p.get_status_display }}</span></td><td class="muted sm">{% if p.access_until %}اشتراک تا {{ p.access_until|jdate }}{% endif %}{{ p.review_note }}</td></tr>{% endfor %}
+ </tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% include "deputy/_copy_script.html" %}
+<script>
+(()=>{const out=document.getElementById('pay-amount'),btn=document.getElementById('pay-amount-copy');if(!out)return;
+const sync=()=>{const r=document.querySelector('input[name=plan]:checked');out.textContent=r?r.dataset.amountLabel:'—';btn.dataset.copy=r?r.dataset.amount:'';btn.disabled=!r};
+document.querySelectorAll('input[name=plan]').forEach(r=>r.addEventListener('change',sync));sync();})();
+</script>{% endblock %}

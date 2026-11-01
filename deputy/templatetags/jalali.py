@@ -24,6 +24,33 @@ def score(value):
     return score_text(value)
 
 
+
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+@register.filter
+def fa(value):
+    """Persian digits."""
+    return str(value if value is not None else "").translate(_FA_DIGITS)
+
+
+@register.filter
+def toman(value):
+    """1000000 -> '۱٬۰۰۰٬۰۰۰'."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return ""
+    return f"{number:,}".replace(",", "٬").translate(_FA_DIGITS)
+
+
+@register.filter
+def card_groups(value):
+    """'6037990000000000' -> '6037 9900 0000 0000' (Latin digits, read left to right)."""
+    digits = str(value or "")
+    return " ".join(digits[i:i + 4] for i in range(0, len(digits), 4))
+
+
 @register.simple_tag
 def now_jalali():
     return jalali(timezone.localdate(), "%A %d %B %Y")

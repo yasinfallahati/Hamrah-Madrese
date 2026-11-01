@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import views
+from . import platform_admin, views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -9,29 +9,49 @@ urlpatterns = [
     path("school-registration/", views.school_registration, name="school_registration"),
     path("account/", views.account_settings, name="account_settings"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
-    path("management/", views.school_management, name="school_management"),
+    path("subscription/", views.subscription, name="subscription"),
     path(
-        "management/registrations/<int:pk>/<str:action>/",
-        views.review_school_registration,
-        name="review_school_registration",
+        "subscription/requests/<int:pk>/cancel/",
+        views.cancel_payment_request,
+        name="cancel_payment_request",
     ),
+    path("payment-card/", views.payment_card_image, name="payment_card_image"),
+    path("management/", platform_admin.school_management, name="school_management"),
+    path("management/schools/", platform_admin.platform_schools, name="platform_schools"),
     path(
         "management/schools/<int:pk>/",
-        views.platform_school_detail,
+        platform_admin.platform_school_detail,
         name="platform_school_detail",
     ),
     path(
+        "management/schools/<int:pk>/access/",
+        platform_admin.platform_school_access,
+        name="platform_school_access",
+    ),
+    path("management/schools/<int:pk>/toggle/", platform_admin.toggle_school, name="toggle_school"),
+    path(
+        "management/schools/<int:pk>/export.xlsx",
+        platform_admin.platform_school_export,
+        name="platform_school_export",
+    ),
+    path("management/payments/", platform_admin.platform_payments, name="platform_payments"),
+    path(
+        "management/payments/<int:pk>/<str:action>/",
+        platform_admin.review_payment,
+        name="review_payment",
+    ),
+    path("management/plans/", platform_admin.platform_plans, name="platform_plans"),
+    path("management/settings/", platform_admin.platform_settings, name="platform_settings"),
+    path(
         "management/grades/<int:pk>/edit/",
-        views.platform_grade_edit,
+        platform_admin.platform_grade_edit,
         name="platform_grade_edit",
     ),
     path(
         "management/report-card-items/<int:pk>/edit/",
-        views.platform_report_card_score_edit,
+        platform_admin.platform_report_card_score_edit,
         name="platform_report_card_score_edit",
     ),
-    path("management/schools/<int:pk>/toggle/", views.toggle_school, name="toggle_school"),
-    path("management/accounts/<int:pk>/toggle/", views.toggle_school_account, name="toggle_school_account"),
     path("teachers/", views.teachers, name="teachers"),
     path("teachers/<int:pk>/toggle/", views.toggle_teacher_account, name="toggle_teacher_account"),
     path("teachers/attendance/", views.teacher_attendance, name="teacher_attendance"),

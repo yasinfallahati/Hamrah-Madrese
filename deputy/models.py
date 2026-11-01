@@ -1,9 +1,11 @@
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.core.validators import MaxValueValidator, MinValueValidator
+from django.utils import timezone
 
 
 def school_code():
@@ -14,7 +16,19 @@ class School(models.Model):
     name = models.CharField("نام مدرسه", max_length=150)
     code = models.CharField("شناسه", max_length=10, unique=True, default=school_code, editable=False)
     is_active = models.BooleanField("فعال", default=True)
+    # Last day the school may use the panel; empty means no time limit.
+    access_until = models.DateField("پایان اشتراک", null=True, blank=True)
+    on_trial = models.BooleanField("دورهٔ رایگان", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    DISABLED, UNLIMITED, TRIAL, ACTIVE, EXPIRED = "disabled", "unlimited", "trial", "active", "expired"
+    STATE_LABELS = {
+        DISABLED: "غیرفعال",
+        UNLIMITED: "نامحدود",
+        TRIAL: "دورهٔ رایگان",
+        ACTIVE: "اشتراک فعال",
+        EXPIRED: "اشتراک تمام‌شده",
+    }
 
     class Meta:
         ordering = ["name", "id"]
@@ -23,6 +37,36 @@ class School(models.Model):
 
     def __str__(self):
         return self.name
+
+    def days_left(self, today=None):
+        if self.access_until is None:
+            return None
+        return (self.access_until - (today or timezone.localdate())).days
+
+    def is_expired(self, today=None):
+        left = self.days_left(today)
+        return left is not None and left < 0
+
+    def state(self, today=None):
+        if not self.is_active:
+            return self.DISABLED
+        if self.access_until is None:
+            return self.UNLIMITED
+        if self.is_expired(today):
+            return self.EXPIRED
+        return self.TRIAL if self.on_trial else self.ACTIVE
+
+    @property
+    def state_label(self):
+        return self.STATE_LABELS[self.state()]
+
+    def extend_access(self, days, today=None):
+        """Add paid days after the current end date (or from today once it has passed)."""
+        if self.access_until is None:
+            return
+        today = today or timezone.localdate()
+        self.access_until = max(self.access_until, today) + timedelta(days=days)
+        self.on_trial = False
 
 
 class SchoolAccount(models.Model):
@@ -45,46 +89,94 @@ class SchoolAccount(models.Model):
         return f"{self.user.get_username()} — {self.school.name}"
 
 
-class SchoolRegistration(models.Model):
-    PENDING = "pending"
-    APPROVED = "approved"
-    REJECTED = "rejected"
-    STATUS_CHOICES = [
-        (PENDING, "در انتظار بررسی"),
-        (APPROVED, "تأییدشده"),
-        (REJECTED, "ردشده"),
-    ]
+class PlatformSettings(models.Model):
+    """Site-wide settings the platform admin edits from the panel (a single row)."""
 
-    school_name = models.CharField("نام مدرسه", max_length=150)
-    principal_first_name = models.CharField("نام مدیر", max_length=150)
-    principal_last_name = models.CharField("نام خانوادگی مدیر", max_length=150)
-    username = models.CharField("نام کاربری پیشنهادی", max_length=150)
-    contact_phone = models.CharField("شماره تماس", max_length=20)
-    email = models.EmailField("ایمیل", blank=True)
-    city = models.CharField("شهر", max_length=100, blank=True)
-    address = models.CharField("نشانی", max_length=300, blank=True)
-    note = models.TextField("توضیحات", blank=True)
-    status = models.CharField(
-        "وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING,
+    trial_days = models.PositiveSmallIntegerField("روزهای اشتراک رایگان مدرسهٔ تازه", default=30)
+    registration_open = models.BooleanField("ثبت‌نام مدرسهٔ تازه باز است", default=True)
+    expiry_warning_days = models.PositiveSmallIntegerField(
+        "هشدار به مدرسه چند روز قبل از پایان اشتراک", default=7,
     )
-    school = models.OneToOneField(
-        School, null=True, blank=True, on_delete=models.SET_NULL,
-        related_name="registration",
+    card_number = models.CharField("شماره کارت", max_length=16, blank=True)
+    card_holder = models.CharField("به نام", max_length=100, blank=True)
+    bank_name = models.CharField("بانک", max_length=60, blank=True)
+    sheba = models.CharField("شماره شبا", max_length=26, blank=True)
+    card_image = models.BinaryField("تصویر کارت", null=True, blank=True, editable=True)
+    card_image_type = models.CharField(max_length=30, blank=True)
+    card_image_version = models.PositiveIntegerField(default=0)
+    payment_note = models.TextField(
+        "راهنمای پرداخت برای مدارس", blank=True,
+        default="مبلغ پلن را به کارت زیر واریز کنید و سپس دکمهٔ «واریز کردم» را بزنید. "
+                "پس از بررسی و تأیید پرداخت، اشتراک مدرسه فعال می‌شود.",
     )
-    reviewed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True,
-        on_delete=models.SET_NULL, related_name="reviewed_school_registrations",
+    support_phone = models.CharField("شماره پشتیبانی", max_length=20, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "تنظیمات سامانه"
+        verbose_name_plural = "تنظیمات سامانه"
+
+    @classmethod
+    def get(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class Plan(models.Model):
+    name = models.CharField("نام پلن", max_length=60)
+    duration_days = models.PositiveIntegerField("مدت (روز)")
+    price = models.PositiveBigIntegerField("قیمت (تومان)")
+    original_price = models.PositiveBigIntegerField(
+        "قیمت قبل از تخفیف (تومان)", null=True, blank=True,
+        help_text="اگر پر شود، روی کارت پلن خط می‌خورد و درصد تخفیف نمایش داده می‌شود.",
     )
+    description = models.CharField("توضیح کوتاه", max_length=200, blank=True)
+    is_active = models.BooleanField("نمایش به مدارس", default=True)
+    order = models.PositiveSmallIntegerField("ترتیب نمایش", default=0)
+
+    class Meta:
+        ordering = ["order", "duration_days", "pk"]
+        verbose_name = "پلن اشتراک"
+        verbose_name_plural = "پلن‌های اشتراک"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def discount_percent(self):
+        if self.original_price and self.original_price > self.price:
+            return round((self.original_price - self.price) * 100 / self.original_price)
+        return 0
+
+
+class PaymentRequest(models.Model):
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    STATUS_CHOICES = [(PENDING, "در انتظار تأیید"), (APPROVED, "تأییدشده"), (REJECTED, "ردشده")]
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="payment_requests")
+    plan = models.ForeignKey(Plan, null=True, blank=True, on_delete=models.SET_NULL, related_name="payment_requests")
+    # Snapshot of the plan at request time, so later price edits don't change history.
+    plan_name = models.CharField("پلن", max_length=60)
+    duration_days = models.PositiveIntegerField("مدت (روز)")
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    reference = models.CharField("کد پیگیری یا ۴ رقم آخر کارت", max_length=60, blank=True)
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    review_note = models.CharField("توضیح مدیر سامانه", max_length=200, blank=True)
+    access_until = models.DateField("اشتراک تا", null=True, blank=True)
     created_at = models.DateTimeField("زمان درخواست", auto_now_add=True)
     reviewed_at = models.DateTimeField("زمان بررسی", null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_payments",
+    )
 
     class Meta:
         ordering = ["-created_at", "-pk"]
-        verbose_name = "درخواست ثبت‌نام مدرسه"
-        verbose_name_plural = "درخواست‌های ثبت‌نام مدرسه"
+        verbose_name = "درخواست پرداخت"
+        verbose_name_plural = "درخواست‌های پرداخت"
 
     def __str__(self):
-        return f"{self.school_name} — {self.get_status_display()}"
+        return f"{self.school} — {self.plan_name} — {self.get_status_display()}"
 
 
 class SchoolClass(models.Model):

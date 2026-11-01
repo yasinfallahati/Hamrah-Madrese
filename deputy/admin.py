@@ -10,7 +10,6 @@ from .models import (
     School,
     SchoolAccount,
     SchoolClass,
-    SchoolRegistration,
     SchoolSubject,
     SMSLog,
     SMSSettings,

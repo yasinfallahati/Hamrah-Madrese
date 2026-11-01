@@ -1,9 +1,0 @@
-{% extends "deputy/base.html" %}{% block title %}مدرسه تأیید شد{% endblock %}{% block crumb %}صدور دسترسی مدرسه{% endblock %}{% block content %}
-<section class="card narrow registration-result">
- <div class="st-ic emerald"><svg><use href="#i-check"/></svg></div>
- <h1>مدرسه تأیید شد</h1>
- <p class="muted">حساب مدرسه ساخته شد. این رمز فقط همین‌بار نمایش داده می‌شود؛ آن را از راه امن به مسئول مدرسه برسانید.</p>
- <div class="credential-box"><p><strong>مدرسه</strong><span>{{ school.name }}</span></p><p><strong>نام کاربری</strong><code dir="ltr">{{ username }}</code></p><p><strong>رمز موقت</strong><code dir="ltr">{{ password }}</code></p></div>
- <p class="muted sm">رمز خام در سامانه ذخیره نمی‌شود. پس از بستن این صفحه امکان نمایش دوبارهٔ آن وجود ندارد.</p>
- <a class="btn primary" href="{% url 'school_management' %}">بازگشت به پیشخوان</a>
-</section>{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}پرداخت‌ها{% endblock %}{% block crumb %}پرداخت‌ها{% endblock %}{% block content %}
+<div class="page-head"><div><h1>پرداخت‌ها</h1><p class="muted">مدارس بعد از واریز، «واریز کردم» را می‌زنند و درخواستشان اینجا می‌آید. با تأیید، اشتراک مدرسه خودکار تمدید می‌شود.</p></div></div>
+<div class="chips scroll-chips">{% for key, label, n in chips %}<a class="chip{% if key == status %} on{% endif %}" href="?status={{ key }}">{{ label }} <i>{{ n|fa }}</i></a>{% endfor %}</div>
+<section class="card">
+ {% if payments %}<div class="pay-list">{% for p in payments %}{% include "deputy/platform/_payment_item.html" %}{% endfor %}</div>
+ {% include "deputy/_pager.html" with page=payments %}
+ {% else %}<div class="chart-empty">{% if status == 'pending' %}پرداختی در انتظار تأیید نیست.{% else %}موردی پیدا نشد.{% endif %}</div>{% endif %}
+</section>
+{% endblock %}

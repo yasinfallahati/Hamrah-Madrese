@@ -1,0 +1,45 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}پلن‌ها و قیمت‌ها{% endblock %}{% block crumb %}پلن‌ها و قیمت‌ها{% endblock %}{% block content %}
+<div class="page-head"><div><h1>پلن‌ها و قیمت‌ها</h1><p class="muted">قیمت‌ها به تومان است. هر تغییری بلافاصله به مدارس نمایش داده می‌شود؛ درخواست‌های قبلی با قیمت زمان خودشان می‌مانند.</p></div></div>
+
+<section class="card">
+ <div class="card-h"><div><h3>پیش‌نمایش برای مدارس</h3><span class="muted sm">فقط پلن‌هایی که «نمایش به مدارس» دارند دیده می‌شوند.</span></div></div>
+ {% include "deputy/_plan_cards.html" with plans=preview_plans %}
+</section>
+
+<div class="plan-edit-grid">
+{% for plan, form in plan_forms %}
+ <section class="card">
+  <div class="card-h"><h3>{{ plan.name }}</h3>{% if plan.is_active %}<span class="badge present">نمایش به مدارس</span>{% else %}<span class="badge neutral">پنهان</span>{% endif %}</div>
+  <form method="post" class="nice-form">{% csrf_token %}<input type="hidden" name="plan_id" value="{{ plan.pk }}">
+   {% if form.non_field_errors %}<div class="inline-err">{{ form.non_field_errors }}</div>{% endif %}
+   <div class="form-grid">
+    {% include "deputy/_field.html" with field=form.name wide=True %}
+    {% include "deputy/_field.html" with field=form.price %}
+    {% include "deputy/_field.html" with field=form.original_price %}
+    {% include "deputy/_field.html" with field=form.duration_days %}
+    {% include "deputy/_field.html" with field=form.order %}
+    {% include "deputy/_field.html" with field=form.description wide=True %}
+    {% include "deputy/_field.html" with field=form.is_active wide=True %}
+   </div>
+   <button class="btn primary" type="submit">ذخیرهٔ {{ plan.name }}</button>
+  </form>
+ </section>
+{% endfor %}
+</div>
+
+<details class="card fold"{% if new_form.is_bound %} open{% endif %}>
+ <summary><h3><svg class="ic-s"><use href="#i-plus"/></svg> افزودن پلن تازه</h3><span class="muted sm">مثلاً پلن سه‌ماهه</span></summary>
+ <form method="post" class="nice-form">{% csrf_token %}
+  <div class="form-grid">
+   {% include "deputy/_field.html" with field=new_form.name wide=True %}
+   {% include "deputy/_field.html" with field=new_form.price %}
+   {% include "deputy/_field.html" with field=new_form.original_price %}
+   {% include "deputy/_field.html" with field=new_form.duration_days %}
+   {% include "deputy/_field.html" with field=new_form.order %}
+   {% include "deputy/_field.html" with field=new_form.description wide=True %}
+   {% include "deputy/_field.html" with field=new_form.is_active wide=True %}
+  </div>
+  <button class="btn primary" type="submit">افزودن پلن</button>
+ </form>
+</details>
+{% endblock %}

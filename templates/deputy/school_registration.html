@@ -1,12 +1,27 @@
-{% extends "deputy/base.html" %}{% block title %}درخواست ثبت‌نام مدرسه{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}ثبت‌نام مدرسه{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
 <div class="registration-page">
- <div class="page-head"><div><h1>درخواست ثبت‌نام مدرسه</h1><p class="muted">مشخصات را وارد کنید؛ پس از بررسی، مدیر سامانه برای تحویل امن اطلاعات ورود با شما تماس می‌گیرد.</p></div><a class="btn ghost" href="{% url 'login' %}">بازگشت به ورود</a></div>
- <section class="card registration-card"><form method="post" class="nice-form">{% csrf_token %}
-  {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-  <div class="registration-fields">
-   {% for field in form %}<p class="{% if field.name == 'address' or field.name == 'note' %}registration-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</p>{% endfor %}
-  </div>
-  <div class="registration-notice">ثبت این فرم به‌معنی ایجاد حساب نیست. مدیر سامانه ابتدا درخواست و اطلاعات تماس را بررسی می‌کند.</div>
-  <div class="actions"><button class="btn primary" type="submit">ارسال درخواست برای بررسی</button><a class="btn ghost" href="{% url 'login' %}">انصراف</a></div>
- </form></section>
+ <div class="page-head"><div><h1>ثبت‌نام مدرسه</h1><p class="muted">حساب معاون مدرسه را بسازید و همین حالا وارد پنل شوید.</p></div><a class="btn ghost" href="{% url 'login' %}">قبلاً ثبت‌نام کرده‌ام</a></div>
+ {% if not site.registration_open %}
+ <section class="card registration-card"><p class="banner warn">ثبت‌نام مدرسهٔ تازه در حال حاضر بسته است.{% if site.support_phone %} برای هماهنگی تماس بگیرید: <bdi dir="ltr">{{ site.support_phone }}</bdi>{% endif %}</p></section>
+ {% else %}
+ <div class="signup-layout">
+  <section class="card registration-card"><form method="post" class="nice-form" novalidate>{% csrf_token %}
+   {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+   <div class="form-grid">
+    {% include "deputy/_field.html" with field=form.school_name wide=True %}
+    {% include "deputy/_field.html" with field=form.username wide=True %}
+    {% include "deputy/_field.html" with field=form.password1 %}
+    {% include "deputy/_field.html" with field=form.password2 %}
+   </div>
+   <div class="registration-notice">این حساب، حساب <b>معاون مدرسه</b> است. بعد از ورود، از بخش «دبیران» برای دبیرها حساب می‌سازید. نام کاربری و رمز فقط در اختیار خود مدرسه است.</div>
+   <button class="btn primary wide lg" type="submit">ساخت حساب و شروع {{ site.trial_days|fa }} روز رایگان</button>
+  </form></section>
+  <aside class="signup-aside">
+   {% if site.trial_days %}<div class="trial-hero"><span class="trial-days">{{ site.trial_days|fa }}</span><div><b>روز استفادهٔ رایگان</b><small>بدون پرداخت، با همهٔ امکانات</small></div></div>{% endif %}
+   <h3>بعد از دورهٔ رایگان</h3>
+   {% include "deputy/_plan_cards.html" %}
+   <p class="muted sm">پس از پایان اشتراک اطلاعات مدرسه پاک نمی‌شود؛ پنل تا تمدید بسته می‌ماند.</p>
+  </aside>
+ </div>
+ {% endif %}
 </div>{% endblock %}

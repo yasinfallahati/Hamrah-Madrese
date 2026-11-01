@@ -1,21 +1,21 @@
+import hashlib
 import json
 from collections import Counter
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from functools import wraps
-import secrets
 from zipfile import BadZipFile
 
 import jdatetime
 from openpyxl.utils.exceptions import InvalidFileException
 from django.contrib import messages
-from django.contrib.auth import logout, update_session_auth_hash
+from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import get_user_model
 from django.contrib.auth.views import LoginView
+from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Avg, Count, Q
-from django.http import HttpResponse, HttpResponseForbidden
+from django.db.models import Count, Q
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -28,16 +28,15 @@ from .forms import (
     AccountCredentialsForm,
     AnnouncementForm,
     ClassForm,
-    GradeScoreEditForm,
     GradeAssessmentForm,
     ImportForm,
+    PaymentRequestForm,
     ReportCardIssueForm,
     ReportCardPeriodForm,
-    ReportCardScoreEditForm,
     SMSGatewayForm,
     SMSSettingsForm,
     SMSTestForm,
-    SchoolRegistrationForm,
+    SchoolSignupForm,
     SchoolSubjectForm,
     SchoolAuthenticationForm,
     StudentForm,
@@ -50,12 +49,13 @@ from .models import (
     Attendance,
     AttendanceSubmission,
     GradeAssessment,
+    PaymentRequest,
+    Plan,
+    PlatformSettings,
     ReportCard,
     ReportCardItem,
-    School,
     SchoolAccount,
     SchoolClass,
-    SchoolRegistration,
     SchoolSubject,
     SMSLog,
     SMSSettings,
@@ -82,19 +82,40 @@ class SchoolLoginView(LoginView):
         return super().get_success_url()
 
 
+SIGNUPS_PER_IP_PER_HOUR = 3
+
+
+@never_cache
 def school_registration(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
-    form = SchoolRegistrationForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        registration = form.save()
-        return render(
-            request,
-            "deputy/school_registration_submitted.html",
-            {"registration": registration},
-        )
-    return render(request, "deputy/school_registration.html", {"form": form})
+    site = PlatformSettings.get()
+    form = SchoolSignupForm(request.POST or None)
+    if request.method == "POST" and site.registration_open and form.is_valid():
+        ip = request.META.get("REMOTE_ADDR", "")
+        key = "signup:" + hashlib.sha256(ip.encode()).hexdigest()
+        if cache.get(key, 0) >= SIGNUPS_PER_IP_PER_HOUR:
+            form.add_error(None, "از این اتصال ثبت‌نام زیادی انجام شده است؛ یک ساعت دیگر دوباره امتحان کنید.")
+        else:
+            cache.set(key, cache.get(key, 0) + 1, 60 * 60)
+            school, user = form.save(trial_days=site.trial_days)
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            messages.success(
+                request,
+                f"مدرسهٔ «{school.name}» ساخته شد. {site.trial_days} روز استفادهٔ رایگان برای شما فعال است.",
+            )
+            return redirect("dashboard")
+    return render(request, "deputy/school_registration.html", {
+        "form": form,
+        "site": site,
+        "plans": Plan.objects.filter(is_active=True),
+    })
 
+
+def allow_expired(view):
+    """Mark a school view as usable after the school's subscription has ended."""
+    view.allow_expired = True
+    return view
 
 
 def school_required(view):
@@ -112,6 +133,14 @@ def school_required(view):
             return redirect("login")
         request.school = account.school
         request.school_account = account
+        if account.school.is_expired():
+            if account.role != SchoolAccount.DEPUTY:
+                logout(request)
+                messages.error(request, "اشتراک مدرسه به پایان رسیده است؛ برای تمدید با معاون مدرسه هماهنگ کنید.")
+                return redirect("login")
+            if not getattr(view, "allow_expired", False):
+                messages.warning(request, "اشتراک مدرسه به پایان رسیده است؛ برای ادامهٔ کار یک پلن را تمدید کنید.")
+                return redirect("subscription")
         return view(request, *args, **kwargs)
 
     return wrapped
@@ -150,6 +179,7 @@ def platform_admin_required(view):
 
 
 @school_required
+@allow_expired
 def account_settings(request):
     form = AccountCredentialsForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
@@ -160,223 +190,62 @@ def account_settings(request):
     return render(request, "deputy/account_settings.html", {"form": form})
 
 
-@platform_admin_required
-def school_management(request):
-    schools = School.objects.annotate(
-        account_count=Count("accounts", distinct=True),
-        class_count=Count("classes", distinct=True),
-        student_count=Count("students", distinct=True),
-        grade_count=Count(
-            "accounts__teaching_assignments__assessments__grades",
-            distinct=True,
-        ),
-    ).prefetch_related(
-        "accounts__user",
-    )
-    registrations = SchoolRegistration.objects.select_related(
-        "reviewed_by", "school",
-    )
-    return render(request, "deputy/school_management.html", {
-        "schools": schools,
-        "pending_registrations": registrations.filter(
-            status=SchoolRegistration.PENDING,
-        ),
-        "recent_registrations": registrations.exclude(
-            status=SchoolRegistration.PENDING,
-        )[:20],
-        "pending_count": registrations.filter(
-            status=SchoolRegistration.PENDING,
-        ).count(),
-        "student_count": Student.objects.count(),
-        "grade_count": StudentGrade.objects.count(),
-    })
-
-
-def _available_school_username(preferred):
-    User = get_user_model()
-    candidate = preferred
-    suffix = 2
-    while User.objects.filter(username__iexact=candidate).exists():
-        ending = f"-{suffix}"
-        candidate = f"{preferred[:150 - len(ending)]}{ending}"
-        suffix += 1
-    return candidate
-
-
-@platform_admin_required
-@require_POST
 @never_cache
-def review_school_registration(request, pk, action):
-    if action not in {"approve", "reject"}:
-        return HttpResponseForbidden("عملیات درخواست نامعتبر است.")
-
-    with transaction.atomic():
-        registration = get_object_or_404(
-            SchoolRegistration.objects.select_for_update(),
-            pk=pk,
-            status=SchoolRegistration.PENDING,
-        )
-        if action == "reject":
-            registration.status = SchoolRegistration.REJECTED
-            registration.reviewed_by = request.user
-            registration.reviewed_at = timezone.now()
-            registration.save(update_fields=[
-                "status", "reviewed_by", "reviewed_at",
-            ])
-            messages.success(request, "درخواست ثبت‌نام مدرسه رد شد.")
-            return redirect("school_management")
-
-        requested_username = (request.POST.get("username") or registration.username).strip()
-        if not requested_username:
-            messages.error(request, "نام کاربری برای حساب مدرسه الزامی است.")
-            return redirect("school_management")
-        password = request.POST.get("password1") or ""
-        password2 = request.POST.get("password2") or ""
-        if password or password2:
-            if password != password2:
-                messages.error(request, "تکرار رمز عبور با رمز عبور یکسان نیست.")
-                return redirect("school_management")
-            if len(password) < 4:
-                messages.error(request, "رمز عبور باید حداقل ۴ نویسه باشد.")
-                return redirect("school_management")
-        else:
-            password = secrets.token_urlsafe(15)
-        username = _available_school_username(requested_username)
-        school = School.objects.create(name=registration.school_name)
-        user = get_user_model().objects.create_user(
-            username=username,
-            email=registration.email,
-            first_name=registration.principal_first_name,
-            last_name=registration.principal_last_name,
-            password=password,
-        )
-        SchoolAccount.objects.create(
-            user=user,
-            school=school,
-            role=SchoolAccount.DEPUTY,
-        )
-        registration.status = SchoolRegistration.APPROVED
-        registration.school = school
-        registration.reviewed_by = request.user
-        registration.reviewed_at = timezone.now()
-        registration.save(update_fields=[
-            "status", "school", "reviewed_by", "reviewed_at",
-        ])
-
-    return render(request, "deputy/school_registration_approved.html", {
-        "registration": registration,
-        "school": school,
-        "username": username,
-        "password": password,
+@school_required
+@deputy_only
+@allow_expired
+def subscription(request):
+    school = request.school
+    pending = school.payment_requests.filter(status=PaymentRequest.PENDING).first()
+    form = PaymentRequestForm(request.POST or None, initial={"plan": Plan.objects.filter(is_active=True).last()})
+    if request.method == "POST":
+        if pending:
+            messages.error(request, "یک درخواست پرداخت در انتظار تأیید دارید؛ تا بررسی آن صبر کنید.")
+            return redirect("subscription")
+        if form.is_valid():
+            plan = form.cleaned_data["plan"]
+            PaymentRequest.objects.create(
+                school=school,
+                plan=plan,
+                plan_name=plan.name,
+                duration_days=plan.duration_days,
+                amount=plan.price,
+                reference=form.cleaned_data["reference"],
+            )
+            messages.success(request, "درخواست پرداخت ثبت شد؛ پس از تأیید مدیر سامانه، اشتراک مدرسه تمدید می‌شود.")
+            return redirect("subscription")
+    return render(request, "deputy/subscription.html", {
+        "form": form,
+        "site": PlatformSettings.get(),
+        "pending": pending,
+        "history": school.payment_requests.exclude(status=PaymentRequest.PENDING)[:12],
+        "days_left": school.days_left(),
     })
 
 
-@platform_admin_required
-def platform_school_detail(request, pk):
-    school = get_object_or_404(School, pk=pk)
-    classes = school.classes.annotate(student_count=Count("students")).order_by(
-        "order", "name",
-    )
-    accounts = school.accounts.select_related("user").order_by(
-        "role", "user__last_name", "user__first_name",
-    )
-    students = school.students.select_related("school_class").order_by(
-        "school_class__order", "last_name", "first_name",
-    )[:100]
-    grades = StudentGrade.objects.filter(
-        assessment__assignment__school_account__school=school,
-    ).select_related(
-        "student", "student__school_class", "assessment",
-        "assessment__assignment__subject",
-        "assessment__assignment__school_class",
-        "assessment__assignment__school_account__user",
-    )[:100]
-    report_items = ReportCardItem.objects.filter(
-        report_card__school=school,
-    ).select_related("report_card", "report_card__student")[:100]
-    return render(request, "deputy/platform_school_detail.html", {
-        "school": school,
-        "classes": classes,
-        "accounts": accounts,
-        "students": students,
-        "grades": grades,
-        "report_items": report_items,
-        "total_students": school.students.count(),
-        "total_grades": StudentGrade.objects.filter(
-            assessment__assignment__school_account__school=school,
-        ).count(),
-        "attendance_count": school.attendance_records.count(),
-        "announcement_count": school.announcements.count(),
-        "sms_count": school.sms_logs.count(),
-    })
-
-
-@platform_admin_required
+@school_required
+@deputy_only
+@allow_expired
 @require_POST
-def platform_grade_edit(request, pk):
-    grade = get_object_or_404(
-        StudentGrade.objects.select_related(
-            "student", "assessment", "assessment__assignment__school_class",
-        ),
-        pk=pk,
+def cancel_payment_request(request, pk):
+    payment = get_object_or_404(
+        PaymentRequest, pk=pk, school=request.school, status=PaymentRequest.PENDING,
     )
-    form = GradeScoreEditForm(request.POST, instance=grade)
-    if form.is_valid():
-        form.save()
-        messages.success(request, "نمرهٔ دانش‌آموز به‌روزرسانی شد.")
-    else:
-        messages.error(request, "نمره باید عددی بین صفر تا ۲۰ باشد.")
-    return redirect("platform_school_detail", pk=grade.student.school_id)
+    payment.delete()
+    messages.success(request, "درخواست پرداخت لغو شد.")
+    return redirect("subscription")
 
 
-@platform_admin_required
-@require_POST
-def platform_report_card_score_edit(request, pk):
-    item = get_object_or_404(
-        ReportCardItem.objects.select_related("report_card"),
-        pk=pk,
-    )
-    form = ReportCardScoreEditForm(request.POST, instance=item)
-    if form.is_valid():
-        with transaction.atomic():
-            form.save()
-            report_card = item.report_card
-            average = report_card.items.aggregate(value=Avg("score"))["value"]
-            report_card.overall_average = average or Decimal("0")
-            report_card.save(update_fields=["overall_average"])
-        messages.success(request, "نمرهٔ کارنامه و میانگین کل به‌روزرسانی شد.")
-    else:
-        messages.error(request, "نمرهٔ کارنامه باید عددی بین صفر تا ۲۰ باشد.")
-    return redirect(
-        "platform_school_detail",
-        pk=item.report_card.school_id,
-    )
-
-
-@platform_admin_required
-@require_POST
-def toggle_school(request, pk):
-    school = get_object_or_404(School, pk=pk)
-    school.is_active = not school.is_active
-    school.save(update_fields=["is_active"])
-    messages.success(request, f"دسترسی مدرسه «{school.name}» {'فعال' if school.is_active else 'غیرفعال'} شد.")
-    return redirect("school_management")
-
-
-@platform_admin_required
-@require_POST
-def toggle_school_account(request, pk):
-    account = get_object_or_404(SchoolAccount.objects.select_related("school", "user"), pk=pk)
-    account.is_active = not account.is_active
-    account.save(update_fields=["is_active"])
-    account.user.is_active = account.is_active
-    account.user.save(update_fields=["is_active"])
-    if account.role == SchoolAccount.TEACHER:
-        label = account.user.get_full_name() or account.user.username
-    else:
-        label = account.user.get_full_name() or f"معاون {account.school.name}"
-    messages.success(request, f"حساب «{label}» {'فعال' if account.is_active else 'غیرفعال'} شد.")
-    return redirect("school_management")
+@login_required
+def payment_card_image(request):
+    site = PlatformSettings.get()
+    if not site.card_image:
+        raise Http404
+    response = HttpResponse(bytes(site.card_image), content_type=site.card_image_type)
+    # The URL carries ?v=<version>, so a changed image gets a new URL.
+    response["Cache-Control"] = "private, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @school_required

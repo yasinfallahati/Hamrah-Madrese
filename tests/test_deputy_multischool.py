@@ -21,7 +21,6 @@ from deputy.models import (
     School,
     SchoolAccount,
     SchoolClass,
-    SchoolRegistration,
     SchoolSubject,
     SMSLog,
     Student,
@@ -82,98 +81,6 @@ class MultiSchoolPanelTests(TestCase):
             404,
         )
         self.assertEqual(self.client.get(reverse("school_management")).status_code, 403)
-
-    def test_public_school_registration_waits_for_admin_approval_and_issues_credentials(self):
-        registration_data = {
-            "school_name": "مدرسه تازه",
-            "principal_first_name": "مدیر",
-            "principal_last_name": "تازه",
-            "username": "fresh-school",
-            "contact_phone": "09121112222",
-            "email": "fresh@example.test",
-            "city": "تهران",
-            "address": "خیابان نمونه",
-            "note": "درخواست آزمایشی",
-        }
-        response = self.client.get(reverse("login"))
-        self.assertContains(response, "پنل ثبت‌نام مدارس")
-
-        response = self.client.post(reverse("school_registration"), registration_data)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "درخواست مدرسه ثبت شد")
-        registration = SchoolRegistration.objects.get(username="fresh-school")
-        self.assertEqual(registration.status, SchoolRegistration.PENDING)
-        self.assertFalse(School.objects.filter(name="مدرسه تازه").exists())
-        self.assertFalse(get_user_model().objects.filter(username="fresh-school").exists())
-
-        self.client.force_login(self.platform_admin)
-        response = self.client.get(reverse("school_management"))
-        self.assertContains(response, "مدرسه تازه")
-        self.assertContains(response, "درخواست‌های ثبت‌نام مدرسه")
-        response = self.client.post(
-            reverse(
-                "review_school_registration",
-                args=[registration.pk, "approve"],
-            ),
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "رمز موقت")
-        account = SchoolAccount.objects.select_related("school", "user").get(
-            user__username="fresh-school",
-        )
-        self.assertEqual(account.school.name, "مدرسه تازه")
-        self.assertTrue(account.user.check_password(response.context["password"]))
-        self.assertFalse(account.user.is_superuser)
-        self.assertEqual(account.role, SchoolAccount.DEPUTY)
-        registration.refresh_from_db()
-        self.assertEqual(registration.status, SchoolRegistration.APPROVED)
-        self.assertEqual(registration.school, account.school)
-        self.assertNotIn("password", {field.name for field in registration._meta.fields})
-
-    def test_school_registration_rejects_duplicate_username_and_admin_can_reject(self):
-        registration_data = {
-            "school_name": "مدرسه در انتظار",
-            "principal_first_name": "مدیر",
-            "principal_last_name": "مدرسه",
-            "username": "school-one",
-            "contact_phone": "09121112222",
-        }
-        response = self.client.post(reverse("school_registration"), registration_data)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "قبلاً استفاده شده است")
-        self.assertFalse(SchoolRegistration.objects.exists())
-
-        registration_data["username"] = "pending-school"
-        response = self.client.post(reverse("school_registration"), registration_data)
-        registration = SchoolRegistration.objects.get(username="pending-school")
-        school_count = School.objects.count()
-        self.client.force_login(self.platform_admin)
-        response = self.client.post(
-            reverse("review_school_registration", args=[registration.pk, "reject"]),
-        )
-        self.assertEqual(response.status_code, 302)
-        registration.refresh_from_db()
-        self.assertEqual(registration.status, SchoolRegistration.REJECTED)
-        self.assertEqual(School.objects.count(), school_count)
-
-    def test_non_admin_cannot_review_school_registration(self):
-        registration = SchoolRegistration.objects.create(
-            school_name="مدرسه خصوصی",
-            principal_first_name="مدیر",
-            principal_last_name="مدرسه",
-            username="private-school",
-            contact_phone="09121112222",
-        )
-        self.client.force_login(self.school_user_one)
-
-        response = self.client.post(
-            reverse("review_school_registration", args=[registration.pk, "approve"]),
-        )
-
-        self.assertEqual(response.status_code, 403)
-        registration.refresh_from_db()
-        self.assertEqual(registration.status, SchoolRegistration.PENDING)
-        self.assertFalse(School.objects.filter(name="مدرسه خصوصی").exists())
 
     def test_platform_admin_login_redirects_to_school_management(self):
         response = self.client.post(
@@ -773,23 +680,6 @@ class MultiSchoolPanelTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "برای دست‌کم یک دانش‌آموز نمره وارد کنید")
         self.assertFalse(StudentGrade.objects.exists())
-
-    def test_school_registration_validates_contact_phone(self):
-        data = {
-            "school_name": "مدرسه تازه",
-            "principal_first_name": "مدیر",
-            "principal_last_name": "تازه",
-            "username": "fresh-school",
-            "contact_phone": "0912",
-        }
-
-        response = self.client.post(reverse("school_registration"), data)
-        self.assertContains(response, "شماره تماس معتبر نیست")
-        self.assertFalse(SchoolRegistration.objects.exists())
-
-        data["contact_phone"] = "+98 21 1234 5678"
-        self.client.post(reverse("school_registration"), data)
-        self.assertEqual(SchoolRegistration.objects.get().contact_phone, "02112345678")
 
     def test_login_is_locked_after_repeated_wrong_passwords(self):
         cache.clear()

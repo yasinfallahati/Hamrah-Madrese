@@ -1,0 +1,22 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}مدارس{% endblock %}{% block crumb %}مدارس{% endblock %}{% block content %}
+<div class="page-head"><div><h1>مدارس</h1><p class="muted">روی هر مدرسه بزنید تا اشتراک، دانش‌آموزان و نمره‌هایش را ببینید.</p></div>
+ <form class="search" method="get">{% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}<svg><use href="#i-search"/></svg><input type="search" name="q" value="{{ query }}" placeholder="جست‌وجوی نام مدرسه…" aria-label="جست‌وجوی نام مدرسه"></form></div>
+<div class="chips scroll-chips">{% for key, label, n in chips %}<a class="chip{% if key == state %} on{% endif %}" href="?{% if key %}state={{ key }}{% endif %}{% if query %}{% if key %}&{% endif %}q={{ query|urlencode }}{% endif %}">{{ label }} <i>{{ n|fa }}</i></a>{% endfor %}</div>
+<section class="card">
+ {% if schools %}<div class="school-list">{% for school in schools %}
+  <article class="school-row">
+   <a class="school-row-main" href="{% url 'platform_school_detail' school.pk %}"><span class="rail-list-icon"><svg><use href="#i-school"/></svg></span><span><b>{{ school.name }}</b><small class="muted">ثبت: {{ school.created_at|jdate:"%Y/%m/%d" }}</small></span></a>
+   <div class="school-row-facts">
+    {% include "deputy/_state_badge.html" %}
+    <span class="sm">{% if school.access_until %}تا {{ school.access_until|jdate }}{% if not school.is_expired %} · {{ school.days_left|fa }} روز{% endif %}{% else %}بدون محدودیت زمانی{% endif %}</span>
+    <span class="sm muted">{{ school.student_count|fa }} دانش‌آموز · {{ school.teacher_count|fa }} دبیر</span>
+   </div>
+   <div class="school-row-actions">
+    <a class="btn primary sm" href="{% url 'platform_school_detail' school.pk %}">مدیریت</a>
+    <form method="post" action="{% url 'toggle_school' school.pk %}"{% if school.is_active %} onsubmit="return confirm('مدرسهٔ «{{ school.name|escapejs }}» غیرفعال شود؟ هیچ اطلاعاتی پاک نمی‌شود.')"{% endif %}>{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn {% if school.is_active %}ghost{% else %}success{% endif %} sm" type="submit">{% if school.is_active %}غیرفعال کردن{% else %}فعال کردن{% endif %}</button></form>
+   </div>
+  </article>{% endfor %}</div>
+  {% include "deputy/_pager.html" with page=schools %}
+ {% else %}<div class="chart-empty">مدرسه‌ای با این مشخصات پیدا نشد.</div>{% endif %}
+</section>
+{% endblock %}

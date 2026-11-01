@@ -17,8 +17,12 @@
 
  {% if panel_sidebar_is_admin %}
  <section class="rail-card">
-  <div class="rail-card-head"><div><span class="rail-eyebrow">مدیریت سامانه</span><h2>مدارس فعال</h2></div><span class="rail-count">{{ panel_sidebar_school_count }}</span></div>
-  {% for school in panel_sidebar_schools %}<a class="rail-list-item" href="{{ panel_sidebar_school_management_url }}"><span class="rail-list-icon"><svg><use href="#i-school"/></svg></span><span>{{ school.name }}</span><svg class="rail-arrow"><use href="#i-chev-l"/></svg></a>
+  <div class="rail-card-head"><div><span class="rail-eyebrow">کار فوری</span><h2>پرداخت‌های در انتظار</h2></div>{% if panel_sidebar_pending_payments %}<span class="rail-count">{{ panel_sidebar_pending_payments }}</span>{% endif %}</div>
+  {% if panel_sidebar_pending_payments %}<a class="rail-card-link" href="{% url 'platform_payments' %}">بررسی پرداخت‌ها <svg><use href="#i-chev-l"/></svg></a>{% else %}<p class="rail-empty">پرداختی در انتظار تأیید نیست.</p>{% endif %}
+ </section>
+ <section class="rail-card">
+  <div class="rail-card-head"><div><span class="rail-eyebrow">تازه‌ترین‌ها</span><h2>مدارس فعال</h2></div><span class="rail-count">{{ panel_sidebar_school_count }}</span></div>
+  {% for school in panel_sidebar_schools %}<a class="rail-list-item" href="{% url 'platform_school_detail' school.pk %}"><span class="rail-list-icon"><svg><use href="#i-school"/></svg></span><span>{{ school.name }}</span><svg class="rail-arrow"><use href="#i-chev-l"/></svg></a>
   {% empty %}<p class="rail-empty">مدرسه‌ی فعالی ثبت نشده است.</p>{% endfor %}
  </section>
  {% else %}
