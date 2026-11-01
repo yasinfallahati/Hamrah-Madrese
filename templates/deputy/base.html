@@ -2,6 +2,7 @@
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}همراه مدرسه{% endblock %} | پنل معاون</title>
 <link rel="preload" href="{% static 'fonts/Vazirmatn-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f9e8f'/%3E%3Cpath d='M16 8 4 14l12 6 12-6zM9 17v5c2 2 4.5 3 7 3s5-1 7-3v-5l-7 3.5z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="{% static 'css/deputy.css' %}"></head>
 <body class="{% if user.is_authenticated %}app{% else %}guest{% endif %} {% block body_class %}{% endblock %}">{% include "deputy/icons.html" %}
 {% if user.is_authenticated %}{% with u=request.resolver_match.url_name %}

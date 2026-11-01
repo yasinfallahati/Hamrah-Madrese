@@ -2,6 +2,7 @@ from io import BytesIO
 import json
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -622,3 +623,101 @@ class MultiSchoolPanelTests(TestCase):
             ).status_code,
             200,
         )
+
+    def test_report_card_print_shows_issue_time_once(self):
+        report_card = ReportCard.objects.create(
+            school=self.school_one, student=self.student_one, title="کارنامه", overall_average=15,
+        )
+        self.client.force_login(self.school_user_one)
+
+        response = self.client.get(reverse("report_card_print", args=[report_card.pk]))
+
+        issued = timezone.localtime(report_card.created_at)
+        self.assertContains(response, f"{jalali(issued.date())} {issued:%H:%M}<")
+
+    def test_non_numeric_class_filter_does_not_crash(self):
+        self.client.force_login(self.school_user_one)
+
+        self.assertEqual(self.client.get(reverse("students"), {"class": "abc"}).status_code, 200)
+        self.assertEqual(self.client.get(reverse("records"), {"class": "abc"}).status_code, 200)
+        self.assertEqual(self.client.get(reverse("attendance"), {"class": "abc"}).status_code, 404)
+
+        teacher, _, _ = self.create_teacher()
+        self.client.force_login(teacher)
+        self.assertEqual(self.client.get(reverse("teacher_attendance"), {"class": "abc"}).status_code, 404)
+
+    def test_dashboard_chart_includes_today_totals(self):
+        today = timezone.localdate()
+        Attendance.objects.create(school=self.school_one, student=self.student_one, date=today, status="absent")
+        self.client.force_login(self.school_user_one)
+
+        chart = json.loads(self.client.get(reverse("dashboard")).context["chart_json"])
+
+        self.assertEqual((chart["today_abs"], chart["today_late"]), (1, 0))
+
+    def test_backup_skips_attendance_waiting_for_approval(self):
+        _, account, _ = self.create_teacher()
+        submission = AttendanceSubmission.objects.create(
+            school=self.school_one, school_class=self.class_one, teacher=account, date=timezone.localdate(),
+        )
+        Attendance.objects.create(
+            school=self.school_one, student=self.student_one, submission=submission,
+            date=submission.date, status="absent", approved=False,
+        )
+        self.client.force_login(self.school_user_one)
+
+        response = self.client.get(reverse("backup"))
+
+        workbook = load_workbook(BytesIO(response.content), read_only=True)
+        rows = list(workbook["همه غیبت و تأخیرها"].iter_rows(min_row=2, values_only=True))
+        workbook.close()
+        self.assertEqual(rows, [])
+
+    def test_out_of_range_grade_shows_only_the_range_error(self):
+        teacher, _, assignment = self.create_teacher()
+        self.client.force_login(teacher)
+
+        response = self.client.post(
+            reverse("teacher_grades", args=[assignment.pk]),
+            {"title": "آزمون", f"score_{self.student_one.pk}": "25"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "برای دست‌کم یک دانش‌آموز نمره وارد کنید")
+        self.assertFalse(StudentGrade.objects.exists())
+
+    def test_school_registration_validates_contact_phone(self):
+        data = {
+            "school_name": "مدرسه تازه",
+            "principal_first_name": "مدیر",
+            "principal_last_name": "تازه",
+            "username": "fresh-school",
+            "contact_phone": "0912",
+        }
+
+        response = self.client.post(reverse("school_registration"), data)
+        self.assertContains(response, "شماره تماس معتبر نیست")
+        self.assertFalse(SchoolRegistration.objects.exists())
+
+        data["contact_phone"] = "+98 21 1234 5678"
+        self.client.post(reverse("school_registration"), data)
+        self.assertEqual(SchoolRegistration.objects.get().contact_phone, "02112345678")
+
+    def test_login_is_locked_after_repeated_wrong_passwords(self):
+        cache.clear()
+        for _ in range(5):
+            self.client.post(reverse("login"), {"username": "school-one", "password": "wrong"})
+
+        response = self.client.post(
+            reverse("login"),
+            {"username": "school-one", "password": "SafeSchoolPassword123!"},
+        )
+
+        self.assertContains(response, "تلاش ناموفق بیش از حد مجاز")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        cache.clear()
+        response = self.client.post(
+            reverse("login"),
+            {"username": "school-one", "password": "SafeSchoolPassword123!"},
+        )
+        self.assertEqual(response.status_code, 302)

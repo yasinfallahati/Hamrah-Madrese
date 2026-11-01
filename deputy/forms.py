@@ -1,9 +1,12 @@
+import hashlib
+import re
 from urllib.parse import urlsplit
 
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.html import format_html
@@ -175,6 +178,34 @@ class AnnouncementForm(forms.Form):
 
 
 class SchoolAuthenticationForm(AuthenticationForm):
+    """Login form that also locks a username+IP pair after repeated wrong passwords."""
+
+    MAX_FAILED_ATTEMPTS = 5
+    LOCKOUT_SECONDS = 15 * 60
+
+    def _throttle_key(self):
+        username = (self.data.get("username") or "").strip().lower()
+        ip = self.request.META.get("REMOTE_ADDR", "") if self.request else ""
+        digest = hashlib.sha256(f"{username}|{ip}".encode()).hexdigest()
+        return f"login-fail:{digest}"
+
+    def clean(self):
+        key = self._throttle_key()
+        if cache.get(key, 0) >= self.MAX_FAILED_ATTEMPTS:
+            raise ValidationError("تلاش ناموفق بیش از حد مجاز بود؛ ۱۵ دقیقه دیگر دوباره امتحان کنید.")
+        try:
+            cleaned = super().clean()
+        except ValidationError:
+            if self.user_cache is None:
+                cache.add(key, 0, self.LOCKOUT_SECONDS)
+                try:
+                    cache.incr(key)
+                except ValueError:
+                    cache.set(key, 1, self.LOCKOUT_SECONDS)
+            raise
+        cache.delete(key)
+        return cleaned
+
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
         if user.is_superuser:
@@ -210,6 +241,16 @@ class SchoolRegistrationForm(forms.ModelForm):
         if not name:
             raise forms.ValidationError("نام مدرسه الزامی است.")
         return name
+
+    def clean_contact_phone(self):
+        phone = re.sub(r"\D", "", to_en_digits(self.cleaned_data["contact_phone"]))
+        if phone.startswith("0098"):
+            phone = "0" + phone[4:]
+        elif phone.startswith("98") and len(phone) == 12:
+            phone = "0" + phone[2:]
+        if not re.fullmatch(r"0\d{10}", phone):
+            raise forms.ValidationError("شماره تماس معتبر نیست (موبایل یا تلفن ثابت با پیش‌شماره، مثال: 09121234567).")
+        return phone
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
@@ -468,10 +509,10 @@ class GradeAssessmentForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if not any(
-            cleaned.get(f"score_{student.pk}") is not None
-            for student in self.students
-        ):
+        score_fields = [f"score_{student.pk}" for student in self.students]
+        if any(name in self.errors for name in score_fields):
+            return cleaned
+        if not any(cleaned.get(name) is not None for name in score_fields):
             raise forms.ValidationError("برای دست‌کم یک دانش‌آموز نمره وارد کنید.")
         return cleaned
 

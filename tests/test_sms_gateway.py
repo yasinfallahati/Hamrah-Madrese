@@ -6,8 +6,11 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from urllib.request import Request
+
+from deputy import sms
 from deputy.models import School, SchoolAccount, SMSLog, SMSSettings
-from deputy.sms import provider_name, send_sms
+from deputy.sms import SMSError, provider_name, send_sms
 
 PUBLIC_ADDR = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
 PRIVATE_ADDR = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", 443))]
@@ -120,6 +123,16 @@ class SMSGatewaySettingsTests(TestCase):
 
         self.assertEqual(log.status, "failed")
         mocked_open.assert_not_called()
+
+    @mock.patch("deputy.sms.socket.create_connection")
+    @mock.patch("deputy.sms.socket.getaddrinfo", return_value=PRIVATE_ADDR)
+    def test_connection_refuses_host_that_resolves_to_internal_ip(self, _dns, mocked_connect):
+        # The check runs on the lookup used to connect, so a DNS answer that changes
+        # after the form/URL check cannot redirect the request to an internal server.
+        with self.assertRaises(SMSError):
+            sms._open(Request("https://rebind.example/send"))
+
+        mocked_connect.assert_not_called()
 
     @mock.patch("deputy.sms._open", return_value=(200, b'{"return":{"status":200},"entries":[{"messageid":42}]}'))
     def test_test_sms_button_uses_school_gateway(self, mocked_open):

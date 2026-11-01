@@ -10,9 +10,10 @@ import json
 import logging
 import socket
 from dataclasses import dataclass
+from http.client import HTTPSConnection
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 from django.conf import settings
 
@@ -50,7 +51,33 @@ class _NoRedirect(HTTPRedirectHandler):
         raise HTTPError(req.full_url, code, "تغییر مسیر (redirect) از سوی درگاه پیامک مجاز نیست.", headers, fp)
 
 
-_opener = build_opener(_NoRedirect)
+def _public_addresses(hostname, port):
+    """Resolve once and return the socket addresses, or raise if any of them is not public."""
+    try:
+        infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError, OSError) as exc:
+        raise SMSError("نشانی وب‌سرویس پیامک قابل شناسایی نیست.") from exc
+    addresses = [info[4] for info in infos]
+    if not addresses or not all(ipaddress.ip_address(a[0].split("%")[0]).is_global for a in addresses):
+        raise SMSError("نشانی وب‌سرویس پیامک به یک سرور عمومی اشاره نمی‌کند.")
+    return addresses
+
+
+class _PublicHTTPSConnection(HTTPSConnection):
+    """Connects to the exact address that passed the public-IP check, so DNS cannot change in between."""
+
+    def connect(self):
+        address = _public_addresses(self.host, self.port)[0]
+        sock = socket.create_connection(address[:2], self.timeout, self.source_address)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PublicHTTPSHandler(HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPSConnection, req, context=self._context)
+
+
+_opener = build_opener(_NoRedirect, _PublicHTTPSHandler)
 
 
 def _open(request):

@@ -1,3 +1,4 @@
+import jdatetime
 from django import template
 from django.utils import timezone
 
@@ -12,6 +13,8 @@ def jdate(value, fmt="%Y/%m/%d"):
         return ""
     if hasattr(value, "hour"):
         value = timezone.localtime(value)
+        if "%H" in fmt or "%M" in fmt:
+            return jdatetime.datetime.fromgregorian(datetime=value, locale="fa_IR").strftime(fmt)
         return jalali(value.date(), fmt) + " " + value.strftime("%H:%M")
     return jalali(value, fmt)
 

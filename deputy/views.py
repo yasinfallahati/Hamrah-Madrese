@@ -572,6 +572,12 @@ def attendance_approval_action(request, pk, action):
     return redirect("attendance_approvals")
 
 
+def _int_param(value):
+    """Query-string id as int, or None when missing or not a number."""
+    value = (value or "").strip()
+    return int(value) if value.isdigit() else None
+
+
 def _xlsx(data, name):
     r = HttpResponse(data, content_type=XLSX)
     r["Content-Disposition"] = f'attachment; filename="{name}"'
@@ -644,12 +650,15 @@ def dashboard(request):
         "months": mkeys, "m_abs": [months[k][0] for k in mkeys], "m_late": [months[k][1] for k in mkeys],
         "top": [s.full_name for s in top], "top_n": [s.n for s in top],
     }
+    n_today_abs = today_abs.count()
+    n_today_late = qs.filter(date=today, status="late").count()
+    chart["today_abs"], chart["today_late"] = n_today_abs, n_today_late
     ctx = {
         "today_j": jalali(today, "%A %d %B %Y"),
         "n_students": Student.objects.filter(school=school, is_active=True).count(),
         "n_classes": SchoolClass.objects.filter(school=school).count(),
-        "n_today_abs": today_abs.count(),
-        "n_today_late": qs.filter(date=today, status="late").count(),
+        "n_today_abs": n_today_abs,
+        "n_today_late": n_today_late,
         "n_sms": SMSLog.objects.filter(school=school).count(),
         "trend_abs": _trend(qs.filter(date=today, status="absent").count(), qs.filter(date=today - timedelta(days=1), status="absent").count()),
         "trend_late": _trend(qs.filter(date=today, status="late").count(), qs.filter(date=today - timedelta(days=1), status="late").count()),
@@ -673,10 +682,12 @@ def dashboard(request):
 @deputy_only
 def students(request):
     klass = request.GET.get("class")
+    if not _int_param(klass):
+        klass = None
     q = request.GET.get("q", "").strip()
     qs = Student.objects.filter(school=request.school).select_related("school_class")
     if klass:
-        qs = qs.filter(school_class_id=klass)
+        qs = qs.filter(school_class_id=_int_param(klass))
     if q:
         qs = qs.filter(Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(parent_mobile__icontains=q))
     return render(request, "deputy/students.html", {
@@ -781,7 +792,7 @@ def teacher_attendance(request):
 
     class_id = request.POST.get("class") or request.GET.get("class")
     if class_id:
-        klass = get_object_or_404(classes, pk=class_id)
+        klass = get_object_or_404(classes, pk=_int_param(class_id))
     else:
         klass = classes.first()
     if not klass:
@@ -952,7 +963,7 @@ def attendance(request):
     klass = None
     cid = request.POST.get("class") or request.GET.get("class")
     if cid:
-        klass = get_object_or_404(SchoolClass, pk=cid, school=school)
+        klass = get_object_or_404(SchoolClass, pk=_int_param(cid), school=school)
     elif classes:
         klass = classes[0]
     studs = list(klass.students.filter(is_active=True)) if klass else []
@@ -1023,8 +1034,10 @@ def records(request):
         school=request.school, approved=True,
     ).select_related("student__school_class")
     klass, status = request.GET.get("class"), request.GET.get("status")
+    if not _int_param(klass):
+        klass = None
     if klass:
-        qs = qs.filter(student__school_class_id=klass)
+        qs = qs.filter(student__school_class_id=_int_param(klass))
     if status in ("absent", "late"):
         qs = qs.filter(status=status)
     return render(request, "deputy/records.html", {"records": qs[:500], "classes": SchoolClass.objects.filter(school=request.school),

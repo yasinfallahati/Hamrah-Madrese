@@ -105,7 +105,7 @@ def backup_xlsx(school):
     wb = Workbook()
     wb.remove(wb.active)
     students = list(Student.objects.filter(school=school).select_related("school_class"))
-    records = list(Attendance.objects.filter(school=school).select_related("student__school_class").order_by("date"))
+    records = list(Attendance.objects.filter(school=school, approved=True).select_related("student__school_class").order_by("date"))
 
     _sheet(wb, "دانش‌آموزان", ["ردیف", "کلاس", "نام", "نام خانوادگی", "موبایل ولی", "فعال"],
            [[i, s.school_class.name, s.first_name, s.last_name, s.parent_mobile, "بله" if s.is_active else "خیر"]
