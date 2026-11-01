@@ -19,6 +19,7 @@ from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -31,6 +32,7 @@ from .forms import (
     GradeAssessmentForm,
     ImportForm,
     ReportCardIssueForm,
+    ReportCardPeriodForm,
     ReportCardScoreEditForm,
     SMSGatewayForm,
     SMSSettingsForm,
@@ -63,9 +65,11 @@ from .models import (
 )
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import provider_label, provider_name, send_sms
-from .utils import jalali, parse_jalali
+from .utils import jalali, parse_jalali, report_period, score_text
+from .word import report_card_docx as report_card_docx_bytes
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class SchoolLoginView(LoginView):
@@ -1157,40 +1161,39 @@ def report_card_issue(request, student_id):
         pk=student_id,
         school=request.school,
     )
-    subject_averages = list(
-        StudentGrade.objects.filter(student=student)
-        .values("assessment__assignment__subject__name")
-        .annotate(average=Avg("score"))
-        .order_by("assessment__assignment__subject__name")
+    period_source = request.POST if request.method == "POST" else request.GET
+    period_form = ReportCardPeriodForm(
+        period_source if "period" in period_source else None,
+        today=timezone.localdate(),
     )
-    subject_scores = [
-        (
-            item["assessment__assignment__subject__name"],
-            item["average"].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-        )
-        for item in subject_averages
-    ]
-    if not subject_scores:
-        messages.error(request, "برای این دانش‌آموز هنوز نمره‌ای ثبت نشده است.")
-        return redirect("students")
-
+    period, school_year, month = period_form.period_values()
+    start, end, period_label = report_period(period, school_year, month)
+    subject_grades = _period_grades(student, start, end)
     form = ReportCardIssueForm(
-        request.POST or None,
-        subject_scores=subject_scores,
+        request.POST if request.method == "POST" else None,
+        subject_scores=[(subject, average) for subject, _, average in subject_grades],
     )
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and not subject_grades:
+        messages.error(request, "در این بازه برای این دانش‌آموز نمره‌ای ثبت نشده است.")
+    elif request.method == "POST" and form.is_valid():
         final_scores = [
             form.cleaned_data[f"score_{index}"]
-            for index in range(len(subject_scores))
+            for index in range(len(subject_grades))
         ]
         overall_average = (
             sum(final_scores, Decimal("0")) / len(final_scores)
         ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        title = (
+            f"کارنامهٔ ماهانهٔ {period_label}" if period == ReportCard.MONTHLY
+            else f"کارنامهٔ {period_label}"
+        )
         with transaction.atomic():
             report_card = ReportCard.objects.create(
                 school=request.school,
                 student=student,
-                title=form.cleaned_data["title"].strip(),
+                title=title,
+                period=period,
+                period_label=period_label,
                 overall_average=overall_average,
                 created_by=request.user,
             )
@@ -1198,27 +1201,50 @@ def report_card_issue(request, student_id):
                 ReportCardItem(
                     report_card=report_card,
                     subject=subject,
+                    grades=[score_text(score) for score in scores],
                     calculated_score=calculated,
                     score=form.cleaned_data[f"score_{index}"],
                 )
-                for index, (subject, calculated) in enumerate(subject_scores)
+                for index, (subject, scores, calculated) in enumerate(subject_grades)
             ])
-        messages.success(request, "کارنامه بر اساس میانگین نمره‌های دبیران صادر شد.")
-        return redirect("report_card_print", report_card_id=report_card.pk)
+        messages.success(request, "کارنامه صادر شد؛ فایل Word آن دانلود می‌شود.")
+        return redirect(f"{reverse('report_card_print', args=[report_card.pk])}?download=word")
 
     cards = ReportCard.objects.filter(
         school=request.school, student=student,
     ).order_by("-created_at")
     return render(request, "deputy/report_card_issue.html", {
         "student": student,
+        "period_form": period_form,
+        "period_label": period_label,
         "form": form,
-        "subject_scores": subject_scores,
         "score_fields": [
-            (subject, score, form[f"score_{index}"])
-            for index, (subject, score) in enumerate(subject_scores)
+            (subject, [score_text(score) for score in scores], average, form[f"score_{index}"])
+            for index, (subject, scores, average) in enumerate(subject_grades)
         ],
         "cards": cards,
     })
+
+
+def _period_grades(student, start, end):
+    """[(subject, [scores...], average)] for assessments recorded between start and end."""
+    grades = StudentGrade.objects.filter(
+        student=student,
+        assessment__created_at__date__range=(start, end),
+    ).select_related("assessment__assignment__subject").order_by(
+        "assessment__assignment__subject__name", "assessment__created_at", "pk",
+    )
+    by_subject = {}
+    for grade in grades:
+        by_subject.setdefault(grade.assessment.assignment.subject.name, []).append(grade.score)
+    return [
+        (
+            subject,
+            scores,
+            (sum(scores, Decimal("0")) / len(scores)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        )
+        for subject, scores in by_subject.items()
+    ]
 
 
 @school_required
@@ -1230,9 +1256,29 @@ def report_card_print(request, report_card_id):
         pk=report_card_id,
         school=request.school,
     )
+    grade_columns, rows = report_card.grade_table()
     return render(request, "deputy/report_card_print.html", {
         "report_card": report_card,
+        "grade_columns": range(1, grade_columns + 1),
+        "rows": rows,
+        "auto_download": request.GET.get("download") == "word",
     })
+
+
+@school_required
+@deputy_only
+def report_card_docx(request, report_card_id):
+    report_card = get_object_or_404(
+        ReportCard.objects.select_related("student", "student__school_class", "school")
+        .prefetch_related("items"),
+        pk=report_card_id,
+        school=request.school,
+    )
+    response = HttpResponse(report_card_docx_bytes(report_card), content_type=DOCX)
+    response["Content-Disposition"] = content_disposition_header(
+        True, f"کارنامه {report_card.student.full_name}.docx",
+    )
+    return response
 
 
 # ---------- backup

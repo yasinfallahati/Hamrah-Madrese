@@ -2,6 +2,7 @@ import hashlib
 import re
 from urllib.parse import urlsplit
 
+import jdatetime
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm
@@ -13,6 +14,7 @@ from django.utils.html import format_html
 
 from .models import (
     GradeAssessment,
+    ReportCard,
     ReportCardItem,
     School,
     SchoolAccount,
@@ -24,7 +26,7 @@ from .models import (
     StudentGrade,
     TeachingAssignment,
 )
-from .utils import normalize_mobile, to_en_digits
+from .utils import JMONTHS, SCHOOL_MONTHS, current_school_year, normalize_mobile, to_en_digits
 
 
 class StudentForm(forms.ModelForm):
@@ -517,9 +519,32 @@ class GradeAssessmentForm(forms.Form):
         return cleaned
 
 
-class ReportCardIssueForm(forms.Form):
-    title = forms.CharField(label="عنوان کارنامه", max_length=120)
+class ReportCardPeriodForm(forms.Form):
+    period = forms.ChoiceField(label="نوع کارنامه", choices=ReportCard.PERIOD_CHOICES)
+    school_year = forms.TypedChoiceField(label="سال تحصیلی", coerce=int)
+    month = forms.TypedChoiceField(
+        label="ماه (برای کارنامهٔ ماهانه)", coerce=int,
+        choices=[(m, JMONTHS[m - 1]) for m in SCHOOL_MONTHS],
+    )
 
+    def __init__(self, *args, today, **kwargs):
+        super().__init__(*args, **kwargs)
+        year = current_school_year(today)
+        self.fields["school_year"].choices = [(y, f"{y}-{y + 1}") for y in range(year, year - 4, -1)]
+        self.fields["period"].initial = ReportCard.MONTHLY
+        self.fields["school_year"].initial = year
+        self.fields["month"].initial = jdatetime.date.fromgregorian(date=today).month
+
+    def period_values(self):
+        """(period, school_year, month) from valid data, else the defaults (this month)."""
+        if self.is_bound and self.is_valid():
+            data = self.cleaned_data
+        else:
+            data = {name: field.initial for name, field in self.fields.items()}
+        return data["period"], int(data["school_year"]), int(data["month"])
+
+
+class ReportCardIssueForm(forms.Form):
     def __init__(self, *args, subject_scores, **kwargs):
         super().__init__(*args, **kwargs)
         self.subject_scores = subject_scores

@@ -56,5 +56,6 @@ urlpatterns = [
     path("announcements/", views.announcements, name="announcements"),
     path("students/<int:student_id>/report-card/", views.report_card_issue, name="report_card_issue"),
     path("report-cards/<int:report_card_id>/", views.report_card_print, name="report_card_print"),
+    path("report-cards/<int:report_card_id>/word/", views.report_card_docx, name="report_card_docx"),
     path("backup/", views.backup, name="backup"),
 ]

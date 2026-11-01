@@ -1,4 +1,7 @@
 import re
+from datetime import timedelta
+from decimal import Decimal
+
 import jdatetime
 
 _FA = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -53,3 +56,40 @@ def jalali_display(d, include_weekday=False):
 def jalali_month_label(d):
     j = jdatetime.date.fromgregorian(date=d)
     return f"{JMONTHS[j.month - 1]} {j.year}"
+
+
+# The Iranian school year runs from Mehr (month 7) to Shahrivar (month 6) of the next year.
+SCHOOL_MONTHS = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6]
+TERM_LABELS = {"term1": "نوبت اول", "term2": "نوبت دوم"}
+
+
+def current_school_year(d):
+    j = jdatetime.date.fromgregorian(date=d)
+    return j.year if j.month >= 7 else j.year - 1
+
+
+def _month_bounds(jy, jm):
+    start = jdatetime.date(jy, jm, 1)
+    next_start = jdatetime.date(jy + 1, 1, 1) if jm == 12 else jdatetime.date(jy, jm + 1, 1)
+    return start.togregorian(), next_start.togregorian() - timedelta(days=1)
+
+
+def report_period(period, school_year, month=None):
+    """(start, end, label) of a report card period, as gregorian dates and a Persian label."""
+    if period == "monthly":
+        jy = school_year if month >= 7 else school_year + 1
+        start, end = _month_bounds(jy, month)
+        return start, end, f"{JMONTHS[month - 1]} {jy}"
+    if period == "term1":
+        start, end = _month_bounds(school_year, 7)[0], _month_bounds(school_year, 10)[1]
+    else:
+        start, end = _month_bounds(school_year, 11)[0], _month_bounds(school_year + 1, 3)[1]
+    return start, end, f"{TERM_LABELS[period]} {school_year}-{school_year + 1}"
+
+
+def score_text(value):
+    """Decimal score without trailing zeros: 19.50 -> '19.5', 20.00 -> '20'."""
+    if value in (None, ""):
+        return ""
+    text = f"{Decimal(str(value)):f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text

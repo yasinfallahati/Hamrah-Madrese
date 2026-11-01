@@ -296,9 +296,13 @@ class StudentGrade(models.Model):
 
 
 class ReportCard(models.Model):
+    MONTHLY, TERM1, TERM2 = "monthly", "term1", "term2"
+    PERIOD_CHOICES = [(MONTHLY, "ماهانه"), (TERM1, "نوبت اول"), (TERM2, "نوبت دوم")]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="report_cards")
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="report_cards")
     title = models.CharField("عنوان کارنامه", max_length=120)
+    period = models.CharField("نوع کارنامه", max_length=10, choices=PERIOD_CHOICES, blank=True)
+    period_label = models.CharField("ماه یا نوبت", max_length=60, blank=True)
     overall_average = models.DecimalField("میانگین کل", max_digits=5, decimal_places=2)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="created_report_cards",
@@ -314,10 +318,18 @@ class ReportCard(models.Model):
         if self.student_id and self.school_id != self.student.school_id:
             raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
 
+    def grade_table(self):
+        """(number of grade columns, [(item, grades padded to that width)]) for printing."""
+        items = list(self.items.all())
+        width = max((len(item.grades) for item in items), default=0)
+        return width, [(item, item.grades + [""] * (width - len(item.grades))) for item in items]
+
 
 class ReportCardItem(models.Model):
     report_card = models.ForeignKey(ReportCard, on_delete=models.CASCADE, related_name="items")
     subject = models.CharField("درس", max_length=100)
+    # Snapshot of the individual grades (as text) the average was computed from.
+    grades = models.JSONField("نمره‌ها", default=list, blank=True)
     calculated_score = models.DecimalField("میانگین دبیران", max_digits=5, decimal_places=2)
     score = models.DecimalField(
         "نمره کارنامه", max_digits=5, decimal_places=2,

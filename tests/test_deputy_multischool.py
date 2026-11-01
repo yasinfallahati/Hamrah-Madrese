@@ -1,11 +1,15 @@
+from datetime import timedelta
+from decimal import Decimal
 from io import BytesIO
 import json
 
+import jdatetime
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from docx import Document
 from openpyxl import load_workbook
 
 from deputy.models import (
@@ -25,7 +29,7 @@ from deputy.models import (
     TeachingAssignment,
 )
 from deputy.excel import import_students, template_xlsx
-from deputy.utils import jalali
+from deputy.utils import JMONTHS, current_school_year, jalali, report_period
 
 
 class MultiSchoolPanelTests(TestCase):
@@ -600,7 +604,7 @@ class MultiSchoolPanelTests(TestCase):
             reverse("report_card_issue", args=[self.student_one.pk]),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "میانگین ثبت‌شده")
+        self.assertContains(response, "نمره‌های ثبت‌شده")
 
         response = self.client.post(
             reverse("report_card_issue", args=[self.student_one.pk]),
@@ -611,7 +615,7 @@ class MultiSchoolPanelTests(TestCase):
         item = ReportCardItem.objects.get(report_card=report_card)
         self.assertRedirects(
             response,
-            reverse("report_card_print", args=[report_card.pk]),
+            reverse("report_card_print", args=[report_card.pk]) + "?download=word",
         )
         self.assertEqual(item.subject, "طراحی سایت با دانش فنی")
         self.assertEqual(item.calculated_score, 16)
@@ -623,6 +627,90 @@ class MultiSchoolPanelTests(TestCase):
             ).status_code,
             200,
         )
+
+    def test_report_card_downloads_as_rtl_word_file(self):
+        report_card = ReportCard.objects.create(
+            school=self.school_one, student=self.student_one, title="کارنامهٔ نوبت اول", overall_average="15.63",
+        )
+        ReportCardItem.objects.create(report_card=report_card, subject="ریاضی", calculated_score="17.25", score="17.25")
+        ReportCardItem.objects.create(report_card=report_card, subject="علوم", calculated_score="14", score="14")
+        self.client.force_login(self.school_user_one)
+
+        page = self.client.get(reverse("report_card_print", args=[report_card.pk]), {"download": "word"})
+        self.assertContains(page, reverse("report_card_docx", args=[report_card.pk]))
+        self.assertContains(page, "window.location.href")
+        response = self.client.get(reverse("report_card_docx", args=[report_card.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("wordprocessingml", response["Content-Type"])
+        self.assertIn("attachment;", response["Content-Disposition"])
+        document = Document(BytesIO(response.content))
+        text = "\n".join(p.text for p in document.paragraphs)
+        cells = [cell.text for table in document.tables for row in table.rows for cell in row.cells]
+        self.assertIn("مدرسه یک", text)
+        self.assertIn("کارنامهٔ نوبت اول", text)
+        self.assertIn("نام دانش‌آموز: آرمان یک", cells)
+        self.assertIn("ریاضی", cells)
+        self.assertIn("۱۷٫۲۵", cells)
+        self.assertIn("۱۵٫۶۳", cells)
+        xml = document.element.xml
+        self.assertIn("<w:bidi/>", xml)
+        self.assertIn("<w:bidiVisual/>", xml)
+
+        self.client.force_login(self.school_user_two)
+        self.assertEqual(self.client.get(reverse("report_card_docx", args=[report_card.pk])).status_code, 404)
+
+    def test_monthly_report_card_uses_only_that_months_grades(self):
+        _, _, assignment = self.create_teacher()
+        this_month = GradeAssessment.objects.create(assignment=assignment, title="کوییز این ماه")
+        last_month = GradeAssessment.objects.create(assignment=assignment, title="کوییز ماه قبل")
+        GradeAssessment.objects.filter(pk=last_month.pk).update(
+            created_at=timezone.now() - timedelta(days=40),
+        )
+        StudentGrade.objects.create(assessment=this_month, student=self.student_one, score="19.5")
+        StudentGrade.objects.create(assessment=last_month, student=self.student_one, score=10)
+        today = timezone.localdate()
+        period = {
+            "period": "monthly",
+            "school_year": current_school_year(today),
+            "month": jdatetime.date.fromgregorian(date=today).month,
+        }
+        self.client.force_login(self.school_user_one)
+
+        response = self.client.post(
+            reverse("report_card_issue", args=[self.student_one.pk]), {**period, "score_0": "19.5"},
+        )
+
+        report_card = ReportCard.objects.get(student=self.student_one)
+        item = report_card.items.get()
+        self.assertEqual(report_card.period, "monthly")
+        self.assertIn(report_card.period_label.split()[0], JMONTHS)
+        self.assertEqual(item.grades, ["19.5"])
+        self.assertEqual(report_card.overall_average, Decimal("19.5"))
+        page = self.client.get(response.url)
+        self.assertContains(page, "نمرهٔ 1")
+        self.assertContains(page, "معدل کل")
+        self.assertContains(page, "ماه کارنامه")
+
+    def test_report_card_without_grades_in_period_is_not_issued(self):
+        _, _, assignment = self.create_teacher()
+        old = GradeAssessment.objects.create(assignment=assignment, title="قدیمی")
+        GradeAssessment.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=400))
+        StudentGrade.objects.create(assessment=old, student=self.student_one, score=15)
+        self.client.force_login(self.school_user_one)
+
+        response = self.client.get(reverse("report_card_issue", args=[self.student_one.pk]))
+
+        self.assertContains(response, "در این بازه برای این دانش‌آموز نمره‌ای ثبت نشده است")
+        self.assertFalse(ReportCard.objects.exists())
+
+    def test_report_periods_follow_the_school_year(self):
+        start, end, label = report_period("term1", 1405)
+        self.assertEqual((jalali(start), jalali(end), label), ("1405/07/01", "1405/10/30", "نوبت اول 1405-1406"))
+        start, end, label = report_period("term2", 1405)
+        self.assertEqual((jalali(start), jalali(end)), ("1405/11/01", "1406/03/31"))
+        start, end, label = report_period("monthly", 1405, 2)
+        self.assertEqual((jalali(start), label), ("1406/02/01", "اردیبهشت 1406"))
 
     def test_report_card_print_shows_issue_time_once(self):
         report_card = ReportCard.objects.create(
