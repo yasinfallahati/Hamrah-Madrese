@@ -38,7 +38,7 @@ Each school can plug in the SMS panel it bought (Kavenegar, SMS.ir, or any HTTP 
 | 🏫 **Multi-school** | Strict per-school data isolation, public school registration with super-admin approval, enable/disable schools and accounts |
 | ✅ **Attendance** | One-tap present / absent / late per class, Jalali date navigation, teacher submissions with deputy approval before any SMS goes out |
 | 📲 **Parent SMS** | Editable absence/late templates with `{name}`, `{klass}`, `{date}`, delivery log with status and errors, bulk announcements by class |
-| ⚙️ **SMS panel settings** | Per-school gateway: Kavenegar, SMS.ir or a custom URL with `{to}`, `{message}`, `{sender}`, `{api_key}` placeholders, plus a one-click test SMS |
+| ⚙️ **SMS panel settings** | Per-school gateway: Kavenegar, SMS.ir, ParsGreen or a custom URL with `{to}`, `{message}`, `{sender}`, `{api_key}` placeholders, plus a one-click test SMS |
 | 👩‍🏫 **Teachers & grades** | Teacher accounts, class/subject assignments, assessments out of 20, printable report cards |
 | 📊 **Dashboard** | Today's absences and lateness, 7-day trend, per-class charts, daily to-do list |
 | 📥 **Excel** | Import students from `.xlsx` (Persian digits and `+98` numbers normalised), full Excel backup per school |
@@ -83,8 +83,8 @@ Open <http://127.0.0.1:8000/login/>. Log in as the super-admin, then create or a
 
 | Role | Lands on | Can do |
 |---|---|---|
-| Super-admin | `/management/` | Approve school sign-ups, view any school, edit grades, enable/disable schools and accounts |
-| Deputy | `/` | Everything inside one school: students, classes, attendance, approvals, SMS, announcements, teachers, report cards, backups |
+| Super-admin | `/management/` | Approve school sign-ups, view any school's students (not grades), enable/disable schools and accounts |
+| Deputy | `/` | Everything inside one school: students, classes, attendance, approvals, SMS, announcements, teachers, viewing and editing grades, report cards, backups |
 | Teacher | `/` | Submit attendance for assigned classes and enter grades |
 
 ### SMS configuration
@@ -180,7 +180,7 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 | 🏫 **چندمدرسه‌ای** | جداسازی کامل داده‌های هر مدرسه، ثبت‌نام عمومی مدرسه با تأیید سوپرادمین، فعال و غیرفعال کردن مدرسه و حساب |
 | ✅ **حضور و غیاب** | ثبت حاضر، غایب و تأخیر با یک کلیک، جابه‌جایی بین روزها با تاریخ شمسی، ارسال برگه توسط دبیر و تأیید معاون پیش از ارسال پیامک |
 | 📲 **پیامک اولیا** | متن قابل ویرایش برای غیبت و تأخیر، گزارش ارسال با وضعیت و خطا، اطلاع‌رسانی گروهی به تفکیک کلاس |
-| ⚙️ **تنظیمات پنل پیامکی** | اتصال جداگانهٔ هر مدرسه به کاوه‌نگار، SMS.ir یا هر نشانی دلخواه، همراه با ارسال پیامک آزمایشی |
+| ⚙️ **تنظیمات پنل پیامکی** | اتصال جداگانهٔ هر مدرسه به کاوه‌نگار، SMS.ir، پارس‌گرین یا هر نشانی دلخواه، همراه با ارسال پیامک آزمایشی |
 | 👩‍🏫 **دبیران و نمره** | حساب دبیر، تخصیص کلاس و درس، ارزیابی از ۲۰ و کارنامهٔ قابل چاپ |
 | 📊 **داشبورد** | غیبت و تأخیر امروز، روند هفت روز اخیر، نمودار کلاس‌ها و فهرست کارهای روز |
 | 📥 **اکسل** | ورود دانش‌آموزان از فایل اکسل و پشتیبان کامل اکسل برای هر مدرسه |
@@ -213,8 +213,8 @@ python manage.py runserver
 
 | نقش | صفحهٔ اول | دسترسی |
 |---|---|---|
-| سوپرادمین | پیشخوان سوپرادمین | تأیید مدرسه‌ها، دیدن همهٔ مدرسه‌ها، ویرایش نمره، فعال و غیرفعال کردن حساب‌ها |
-| معاون | داشبورد مدرسه | همهٔ بخش‌های یک مدرسه: دانش‌آموزان، حضور و غیاب، تأیید، پیامک، اطلاع‌رسانی، دبیران، کارنامه و پشتیبان |
+| سوپرادمین | پیشخوان سوپرادمین | تأیید مدرسه‌ها، دیدن دانش‌آموزان همهٔ مدرسه‌ها (بدون نمره)، فعال و غیرفعال کردن حساب‌ها |
+| معاون | داشبورد مدرسه | همهٔ بخش‌های یک مدرسه: دانش‌آموزان، حضور و غیاب، تأیید، پیامک، اطلاع‌رسانی، دبیران، دیدن و ویرایش نمره‌ها، کارنامه و پشتیبان |
 | دبیر | داشبورد دبیر | ثبت حضور و غیاب کلاس‌های خودش و ثبت نمره |
 
 ### راه‌اندازی پنل پیامکی

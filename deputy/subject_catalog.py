@@ -1,3 +1,27 @@
+# Report card order of the general subjects, as words found in a school's own subject
+# names. The first match wins, so "عربی" must stay above "زبان" ("عربی، زبان قرآن").
+# Anything else (the vocational subjects) follows them alphabetically.
+SUBJECT_ORDER = (
+    ("فارسی",),
+    ("نگارش",),
+    ("دین",),
+    ("عربی",),
+    ("قرآن", "قران"),
+    ("زبان",),
+    ("تربیت بدنی", "ورزش"),
+    ("الزامات",),
+    ("ریاضی",),
+    ("فیزیک",),
+    ("شیمی",),
+    ("جغرافی",),
+    ("آمادگی",),
+    ("تاریخ",),
+    ("محیط زیست",),
+    ("سلامت",),
+    ("مدیریت خانواده",),
+    ("اخلاق",),
+)
+
 SUGGESTED_SUBJECTS = {
     "10": {
         "label": "پایه دهم",
@@ -59,3 +83,12 @@ SUGGESTED_SUBJECTS = {
         "optional": [],
     },
 }
+
+
+def subject_sort_key(name):
+    """Sort key placing a subject in report card order, whatever spelling the school uses."""
+    text = name.replace("ي", "ی").replace("ك", "ک")
+    for rank, words in enumerate(SUBJECT_ORDER):
+        if any(word in text for word in words):
+            return rank, text
+    return len(SUBJECT_ORDER), text

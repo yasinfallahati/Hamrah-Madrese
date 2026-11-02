@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from unittest import mock
 
@@ -10,6 +11,12 @@ from deputy.models import PlatformSettings, School, SchoolAccount, SMSLog, SMSSe
 from deputy.sms import SMSError, gateway_config, provider_label, provider_name, send_sms
 
 KAVENEGAR_OK = (200, b'{"return":{"status":200},"entries":[{"messageid":42}]}')
+# Sample response from ParsGreen's API documentation.
+PARSGREEN_OK = (200, json.dumps({
+    "SuccessCount": 1,
+    "DataList": [{"SendStatus": 0, "Mobile": "09121110000", "ReqID": "146205132118171224"}],
+    "R_Success": True, "R_Code": 0, "R_Error": None, "R_Message": "پیام شما در لیست ارسال قرار گرفت",
+}, ensure_ascii=False).encode())
 
 
 @override_settings(SMS_PROVIDER="mock", SMS_API_KEY="", SMS_LINE_NUMBER="")
@@ -168,6 +175,69 @@ class PlatformSMSPanelTests(TestCase):
         })
 
         self.assertFalse(SMSSettings.objects.filter(school=self.school, gateway_enabled=True).exists())
+
+    def configure_parsgreen(self, line_number=""):
+        self.configure_panel(self.school)
+        site = PlatformSettings.get()
+        site.sms_gateway, site.sms_api_key, site.sms_line_number = "parsgreen", "PG-KEY", line_number
+        site.save()
+
+    @mock.patch("deputy.sms._open", return_value=PARSGREEN_OK)
+    def test_parsgreen_sends_documented_request(self, mocked_open):
+        self.configure_parsgreen(line_number="10009099")
+
+        log = send_sms("09121110000", "سلام", "absent", school=self.school)
+
+        self.assertEqual((log.status, log.provider, log.provider_ref), ("sent", "parsgreen", "146205132118171224"))
+        request = mocked_open.call_args.args[0]
+        self.assertEqual(request.full_url, "https://sms.parsgreen.ir/Apiv2/Message/SendSms")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Authorization"), "basic apikey:PG-KEY")
+        self.assertEqual(
+            json.loads(request.data),
+            {"SmsBody": "سلام", "Mobiles": ["09121110000"], "SmsNumber": "10009099"},
+        )
+
+    @mock.patch("deputy.sms._open", return_value=(200, json.dumps({
+        "SuccessCount": 0, "DataList": None, "R_Success": False, "R_Code": 12, "R_Error": None, "R_Message": "اعتبار کافی نیست",
+    }, ensure_ascii=False).encode()))
+    def test_parsgreen_rejection_reports_provider_message(self, _open):
+        self.configure_parsgreen()
+        self.client.force_login(self.admin)
+
+        response = self.client.post(self.url, {"action": "test", "phone": "09121110000"}, follow=True)
+
+        self.assertContains(response, "اعتبار کافی نیست")
+
+    @mock.patch("deputy.sms._open", return_value=(200, json.dumps({
+        "SuccessCount": 0, "DataList": [], "R_Success": True, "R_Code": 0, "R_Error": None, "R_Message": None,
+    }).encode()))
+    def test_parsgreen_nothing_queued_counts_as_failure(self, _open):
+        self.configure_parsgreen()
+
+        log = send_sms("09121110000", "سلام", "absent", school=self.school)
+
+        self.assertEqual(log.status, "failed")
+
+    def test_parsgreen_can_be_chosen_and_requires_key(self):
+        self.client.force_login(self.admin)
+
+        rejected = self.save(schools=[self.school], sms_gateway="parsgreen")
+        self.assertEqual(rejected.status_code, 200)
+        self.assertNotEqual(PlatformSettings.get().sms_gateway, "parsgreen")
+
+        self.assertRedirects(self.save(schools=[self.school], sms_gateway="parsgreen", sms_api_key="PG-KEY"), self.url)
+        self.school.refresh_from_db()
+        self.assertEqual(provider_name(self.school), "parsgreen")
+
+    def test_school_can_choose_parsgreen_for_own_panel(self):
+        self.client.force_login(self.deputy)
+
+        self.client.post(reverse("sms_gateway"), {
+            "action": "save", "gateway_enabled": "on", "gateway": "parsgreen", "api_key": "OWN-KEY", "http_method": "GET",
+        })
+
+        self.assertEqual(provider_label(self.school), "پارس‌گرین")
 
     @mock.patch("deputy.sms._open", return_value=KAVENEGAR_OK)
     def test_expired_school_cannot_spend_platform_panel(self, mocked_open):

@@ -2,7 +2,7 @@
 
 The platform admin can enter one SMS panel and pick the schools that use it;
 for those schools it takes priority. Any other school can configure its own
-gateway (Kavenegar, SMS.ir or any HTTP web service) from the deputy panel. If
+gateway (Kavenegar, SMS.ir, ParsGreen or any HTTP web service) from the deputy panel. If
 a school has not enabled its own gateway, the server-wide .env settings are
 used; without an API key there, messages are only simulated.
 """
@@ -26,6 +26,7 @@ PROVIDER_LABELS = {
     "mock": "شبیه‌سازی",
     "kavenegar": "کاوه‌نگار",
     "smsir": "SMS.ir",
+    "parsgreen": "پارس‌گرین",
     "custom": "سرویس اختصاصی",
 }
 CUSTOM_PLACEHOLDERS = ("to", "message", "sender", "api_key")
@@ -166,6 +167,22 @@ def _smsir(cfg, phone, text):
     return str((body.get("data") or {}).get("packId", ""))
 
 
+def _parsgreen(cfg, phone, text):
+    payload = json.dumps(
+        {"SmsBody": text, "Mobiles": [phone], "SmsNumber": cfg.line_number}, ensure_ascii=False,
+    ).encode()
+    req = Request("https://sms.parsgreen.ir/Apiv2/Message/SendSms", data=payload, method="POST", headers={
+        "Authorization": f"basic apikey:{cfg.api_key}", "Content-Type": "application/json", "Accept": "application/json"})
+    _, raw = _open(req)
+    body = json.loads(raw.decode())
+    if not body.get("R_Success"):
+        raise SMSError(str(body.get("R_Message") or body.get("R_Error") or f"کد خطای پارس‌گرین: {body.get('R_Code')}"))
+    if not body.get("SuccessCount"):
+        raise SMSError(str(body.get("R_Message") or "پارس‌گرین پیامک را برای ارسال نپذیرفت."))
+    entries = body.get("DataList") or [{}]
+    return str(entries[0].get("ReqID", ""))
+
+
 def _custom(cfg, phone, text):
     values = {"to": phone, "message": text, "sender": cfg.line_number, "api_key": cfg.api_key}
     url = cfg.api_url
@@ -201,7 +218,7 @@ def _custom(cfg, phone, text):
     return text_body[:100]
 
 
-_SENDERS = {"kavenegar": _kavenegar, "smsir": _smsir, "custom": _custom}
+_SENDERS = {"kavenegar": _kavenegar, "smsir": _smsir, "parsgreen": _parsgreen, "custom": _custom}
 
 
 def deliver(cfg, phone, text):

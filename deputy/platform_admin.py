@@ -1,30 +1,28 @@
 """Platform admin (superuser) panel: schools, subscriptions, payments, plans and settings.
 
-The platform admin sees each school's students and grades, but not who runs the
-school: account usernames, names and passwords stay with the school.
+The platform admin sees each school's students, but not their grades or who runs
+the school: grades belong to the school's deputy, and account usernames, names and
+passwords stay with the school.
 """
 from datetime import timedelta
-from decimal import Decimal
 
 import jdatetime
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Avg, Count, Q, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
+from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .excel import backup_xlsx
 from .forms import (
-    GradeScoreEditForm,
     PlanForm,
     PlatformSettingsForm,
     PlatformSMSForm,
-    ReportCardScoreEditForm,
     SchoolAccessForm,
     SMSTestForm,
 )
@@ -32,14 +30,12 @@ from .models import (
     PaymentRequest,
     Plan,
     PlatformSettings,
-    ReportCardItem,
     School,
     SchoolAccount,
-    StudentGrade,
 )
 from .sms import deliver, platform_config
 from .utils import jalali, to_en_digits
-from .views import XLSX, _int_param, platform_admin_required
+from .views import XLSX, _back, _int_param, platform_admin_required
 
 MAX_EXTEND_DAYS = 3650
 
@@ -54,13 +50,6 @@ def _state_q(state, today):
         School.TRIAL: live & Q(access_until__gte=today, on_trial=True),
         School.ACTIVE: live & Q(access_until__gte=today, on_trial=False),
     }[state]
-
-
-def _back(request, fallback, *args):
-    target = request.POST.get("next", "")
-    if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
-        return redirect(target)
-    return redirect(fallback, *args)
 
 
 @platform_admin_required
@@ -125,7 +114,6 @@ def platform_school_detail(request, pk):
         students = students.filter(Q(first_name__icontains=query) | Q(last_name__icontains=query))
     if class_id:
         students = students.filter(school_class_id=class_id)
-    grades = StudentGrade.objects.filter(assessment__assignment__school_account__school=school)
     roles = dict(school.accounts.values_list("role").annotate(n=Count("pk")))
     return render(request, "deputy/platform/school_detail.html", {
         "school": school,
@@ -138,14 +126,6 @@ def platform_school_detail(request, pk):
         "teacher_count": roles.get(SchoolAccount.TEACHER, 0),
         "access_form": SchoolAccessForm(initial={"access_until": jalali(school.access_until)}),
         "payments": school.payment_requests.all()[:20],
-        "grades": grades.select_related(
-            "student", "student__school_class", "assessment",
-            "assessment__assignment__subject",
-        )[:100],
-        "total_grades": grades.count(),
-        "report_items": ReportCardItem.objects.filter(report_card__school=school).select_related(
-            "report_card", "report_card__student",
-        )[:100],
         "attendance_count": school.attendance_records.count(),
     })
 
@@ -311,34 +291,3 @@ def platform_sms(request):
         "panel_ready": platform_config() is not None,
         "selected_count": School.objects.filter(uses_platform_sms=True).count(),
     })
-
-
-@platform_admin_required
-@require_POST
-def platform_grade_edit(request, pk):
-    grade = get_object_or_404(StudentGrade.objects.select_related("student"), pk=pk)
-    form = GradeScoreEditForm(request.POST, instance=grade)
-    if form.is_valid():
-        form.save()
-        messages.success(request, "نمرهٔ دانش‌آموز به‌روزرسانی شد.")
-    else:
-        messages.error(request, "نمره باید عددی بین صفر تا ۲۰ باشد.")
-    return redirect("platform_school_detail", pk=grade.student.school_id)
-
-
-@platform_admin_required
-@require_POST
-def platform_report_card_score_edit(request, pk):
-    item = get_object_or_404(ReportCardItem.objects.select_related("report_card"), pk=pk)
-    form = ReportCardScoreEditForm(request.POST, instance=item)
-    if form.is_valid():
-        with transaction.atomic():
-            form.save()
-            report_card = item.report_card
-            average = report_card.items.aggregate(value=Avg("score"))["value"]
-            report_card.overall_average = average or Decimal("0")
-            report_card.save(update_fields=["overall_average"])
-        messages.success(request, "نمرهٔ کارنامه و میانگین کل به‌روزرسانی شد.")
-    else:
-        messages.error(request, "نمرهٔ کارنامه باید عددی بین صفر تا ۲۰ باشد.")
-    return redirect("platform_school_detail", pk=item.report_card.school_id)

@@ -87,6 +87,18 @@ def report_period(period, school_year, month=None):
     return start, end, f"{TERM_LABELS[period]} {school_year}-{school_year + 1}"
 
 
+_FA_NUMBER = str.maketrans("0123456789.", "۰۱۲۳۴۵۶۷۸۹٫")
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def fa_number(value):
+    """Persian digits; a '.' between digits becomes the Persian decimal separator."""
+    text = str(value)
+    if text.replace(".", "", 1).isdigit():
+        return text.translate(_FA_NUMBER)
+    return text.translate(_FA_DIGITS)
+
+
 def score_text(value):
     """Decimal score without trailing zeros: 19.50 -> '19.5', 20.00 -> '20'."""
     if value in (None, ""):

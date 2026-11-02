@@ -1836,6 +1836,7 @@ details.fold[open]>summary{margin-bottom:14px}
 .rail-list-item .rail-arrow{width:15px;height:15px;color:#94a3b8}
 @media(max-width:700px){.app .workspace-rail .rail-calendar{display:none}}
 @media(max-width:1200px){.app .workspace-rail{width:auto;padding:0;background:transparent}}
+.tbl.full{max-height:none}.tbl.full+.fld-check{margin-top:14px}
 .sms-test-card{margin-top:18px}
 .sms-school-search{width:100%;margin-bottom:10px}
 .sms-school-list{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto}

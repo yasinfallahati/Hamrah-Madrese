@@ -4,9 +4,6 @@ from .models import (
     Announcement,
     Attendance,
     AttendanceSubmission,
-    GradeAssessment,
-    ReportCard,
-    ReportCardItem,
     School,
     SchoolAccount,
     SchoolClass,
@@ -14,10 +11,10 @@ from .models import (
     SMSLog,
     SMSSettings,
     Student,
-    StudentGrade,
     TeachingAssignment,
 )
 
+# Grades and report cards belong to each school's deputy, so they are not registered here.
 for m in (
     School,
     SchoolAccount,
@@ -27,10 +24,6 @@ for m in (
     Student,
     AttendanceSubmission,
     Attendance,
-    GradeAssessment,
-    StudentGrade,
-    ReportCard,
-    ReportCardItem,
     Announcement,
     SMSLog,
     SMSSettings,

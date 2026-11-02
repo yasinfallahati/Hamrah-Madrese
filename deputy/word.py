@@ -1,7 +1,6 @@
 """Printable Word (.docx) report card, right-to-left with Persian digits."""
 from io import BytesIO
 
-from django.utils import timezone
 from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -10,14 +9,12 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from .utils import jalali, score_text
+from .utils import fa_number, jalali, score_text
 
 FONT = "Tahoma"
 BRAND = RGBColor(0x0F, 0x76, 0x6E)
 MUTED = RGBColor(0x64, 0x74, 0x8B)
 HEADER_FILL = "D9F2EF"
-_FA_NUMBER = str.maketrans("0123456789.", "۰۱۲۳۴۵۶۷۸۹٫")
-_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
 # Elements that must come after the one we insert, per the OOXML schema order.
 _AFTER_BIDI = (
@@ -30,14 +27,6 @@ _AFTER_BIDI_VISUAL = (
     "w:tblInd", "w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook",
 )
 _AFTER_SHD = ("w:noWrap", "w:tcMar", "w:textDirection", "w:tcFitText", "w:vAlign", "w:hideMark")
-
-
-def fa_number(value):
-    """Persian digits; a '.' between digits becomes the Persian decimal separator."""
-    text = str(value)
-    if text.replace(".", "", 1).isdigit():
-        return text.translate(_FA_NUMBER)
-    return text.translate(_FA_DIGITS)
 
 
 def _rtl_paragraph(paragraph):
@@ -162,8 +151,7 @@ def report_card_docx(report_card):
     _cell_text(label_cell, "معدل کل", size=12, bold=True, center=True)
     _cell_text(total[-1], fa_number(score_text(report_card.overall_average)), size=12, bold=True, center=True)
 
-    issued = timezone.localtime(report_card.created_at)
-    issued_line = _paragraph(document, f"تاریخ صدور: {fa_number(jalali(issued.date()))}", size=9, color=MUTED, space_after=36)
+    issued_line = _paragraph(document, f"تاریخ صدور: {fa_number(jalali(report_card.issued_on))}", size=9, color=MUTED, space_after=36)
     issued_line.paragraph_format.space_before = Pt(6)
     signatures = document.add_table(rows=1, cols=2)
     _rtl_table(signatures, (usable / 2, usable / 2))

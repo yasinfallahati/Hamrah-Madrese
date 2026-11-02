@@ -1,0 +1,21 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}نمره‌ها{% endblock %}{% block crumb %}نمره‌ها{% endblock %}{% block content %}
+<div class="page-head"><div><h1>نمره‌ها</h1><p class="muted">{% if tab == 'report' %}تغییر نمرهٔ کارنامه، میانگین کل همان کارنامه را دوباره حساب می‌کند.{% else %}تغییر نمرهٔ دبیر روی کارنامه‌هایی که قبلاً صادر شده‌اند اثر ندارد.{% endif %}</p></div>
+ <form method="get" class="toolbar">{% if tab == 'report' %}<input type="hidden" name="tab" value="report">{% endif %}
+  <div class="search"><svg><use href="#i-search"/></svg><input type="search" name="q" value="{{ query }}" placeholder="نام دانش‌آموز…" aria-label="جست‌وجوی دانش‌آموز"></div>
+  <select name="class" aria-label="کلاس" onchange="this.form.submit()"><option value="">همهٔ کلاس‌ها</option>{% for c in classes %}<option value="{{ c.pk }}"{% if c.pk == class_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+ </form></div>
+<div class="chips scroll-chips">
+ <a class="chip{% if tab == 'teacher' %} on{% endif %}" href="{% querystring tab=None page=None %}">نمره‌های دبیران <i>{{ grade_count|fa }}</i></a>
+ <a class="chip{% if tab == 'report' %} on{% endif %}" href="{% querystring tab='report' page=None %}">نمره‌های کارنامه <i>{{ report_count|fa }}</i></a>
+</div>
+<section class="card">
+ {% if not page.object_list %}<div class="chart-empty">{% if tab == 'report' %}کارنامه‌ای پیدا نشد.{% else %}نمره‌ای پیدا نشد.{% endif %}</div>
+ {% elif tab == 'report' %}<div class="tbl"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>کارنامه</th><th>درس</th><th>میانگین دبیران</th><th>نمرهٔ کارنامه</th></tr></thead><tbody>
+ {% for item in page %}<tr><td>{{ item.report_card.student.full_name }}</td><td>{{ item.report_card.student.school_class.name }}</td><td>{{ item.report_card.title }}</td><td>{{ item.subject }}</td><td>{{ item.calculated_score|score }}</td><td><form method="post" action="{% url 'report_item_edit' item.pk %}" class="actions score-edit-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input aria-label="نمرهٔ کارنامه {{ item.subject }}، {{ item.report_card.student.full_name }}" name="score" type="number" min="0" max="20" step="0.25" value="{{ item.score|stringformat:'s' }}" required><button class="btn primary sm" type="submit">ذخیره</button></form></td></tr>{% endfor %}
+ </tbody></table></div>
+ {% else %}<div class="tbl"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>درس</th><th>ارزیابی</th><th>نمره</th></tr></thead><tbody>
+ {% for grade in page %}<tr><td>{{ grade.student.full_name }}</td><td>{{ grade.student.school_class.name }}</td><td>{{ grade.assessment.assignment.subject.name }}</td><td>{{ grade.assessment.title }}</td><td><form method="post" action="{% url 'grade_edit' grade.pk %}" class="actions score-edit-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input aria-label="نمرهٔ {{ grade.student.full_name }}" name="score" type="number" min="0" max="20" step="0.25" value="{{ grade.score|stringformat:'s' }}" required><button class="btn primary sm" type="submit">ذخیره</button></form></td></tr>{% endfor %}
+ </tbody></table></div>{% endif %}
+ {% include "deputy/_pager.html" with page=page %}
+</section>
+{% endblock %}

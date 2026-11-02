@@ -28,7 +28,6 @@
    <div><dt>کلاس‌ها</dt><dd>{{ classes|length|fa }}</dd></div>
    <div><dt>حساب معاون</dt><dd>{{ deputy_count|fa }}</dd></div>
    <div><dt>حساب دبیر</dt><dd>{{ teacher_count|fa }}</dd></div>
-   <div><dt>نمره‌های ثبت‌شده</dt><dd>{{ total_grades|fa }}</dd></div>
    <div><dt>غیبت و تأخیر</dt><dd>{{ attendance_count|fa }}</dd></div>
   </dl>
   <p class="muted sm privacy-note"><svg class="ic-s"><use href="#i-lock"/></svg> نام کاربری، رمز و مشخصات کاربران مدرسه فقط در اختیار خود مدرسه است.</p>
@@ -54,13 +53,4 @@
  {% if payments %}<div class="pay-list">{% for p in payments %}{% include "deputy/platform/_payment_item.html" %}{% endfor %}</div>
  {% else %}<div class="chart-empty">این مدرسه هنوز پرداختی ثبت نکرده است.</div>{% endif %}
 </section>
-
-<details class="card fold">
- <summary><h3>نمره‌های دبیران</h3><span class="muted sm">{{ total_grades|fa }} نمره — برای باز کردن بزنید</span></summary>
- {% if grades %}<div class="tbl tall"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>درس</th><th>ارزیابی</th><th>نمره</th></tr></thead><tbody>{% for grade in grades %}<tr><td>{{ grade.student.full_name }}</td><td>{{ grade.student.school_class.name }}</td><td>{{ grade.assessment.assignment.subject.name }}</td><td>{{ grade.assessment.title }}</td><td><form method="post" action="{% url 'platform_grade_edit' grade.pk %}" class="actions score-edit-form">{% csrf_token %}<input aria-label="نمرهٔ {{ grade.student.full_name }}" name="score" type="number" min="0" max="20" step="0.25" value="{{ grade.score }}" required><button class="btn primary sm" type="submit">ذخیره</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="chart-empty">هنوز نمره‌ای ثبت نشده است.</div>{% endif %}
-</details>
-<details class="card fold">
- <summary><h3>نمره‌های کارنامه</h3><span class="muted sm">تغییر نمره، میانگین کل کارنامه را دوباره حساب می‌کند.</span></summary>
- {% if report_items %}<div class="tbl tall"><table><thead><tr><th>دانش‌آموز</th><th>کارنامه</th><th>درس</th><th>میانگین دبیران</th><th>نمرهٔ کارنامه</th></tr></thead><tbody>{% for item in report_items %}<tr><td>{{ item.report_card.student.full_name }}</td><td>{{ item.report_card.title }}</td><td>{{ item.subject }}</td><td>{{ item.calculated_score|score }}</td><td><form method="post" action="{% url 'platform_report_card_score_edit' item.pk %}" class="actions score-edit-form">{% csrf_token %}<input aria-label="نمرهٔ کارنامه {{ item.subject }}" name="score" type="number" min="0" max="20" step="0.25" value="{{ item.score }}" required><button class="btn primary sm" type="submit">ذخیره</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="chart-empty">کارنامه‌ای صادر نشده است.</div>{% endif %}
-</details>
 {% endblock %}

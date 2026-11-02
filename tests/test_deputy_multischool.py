@@ -118,31 +118,7 @@ class MultiSchoolPanelTests(TestCase):
         self.assertRedirects(response, reverse("students"))
         self.assertFalse(SchoolClass.objects.filter(pk=empty_class.pk).exists())
 
-    def test_platform_admin_can_view_and_edit_only_the_requested_schools_data(self):
-        teacher_user = get_user_model().objects.create_user(
-            username="teacher-for-admin",
-            password="TeacherPassword123!",
-        )
-        teacher_account = SchoolAccount.objects.create(
-            user=teacher_user,
-            school=self.school_one,
-            role=SchoolAccount.TEACHER,
-        )
-        subject = SchoolSubject.objects.create(school=self.school_one, name="ریاضی")
-        assignment = TeachingAssignment.objects.create(
-            school_account=teacher_account,
-            school_class=self.class_one,
-            subject=subject,
-        )
-        assessment = GradeAssessment.objects.create(
-            assignment=assignment,
-            title="آزمون میان‌ترم",
-        )
-        grade = StudentGrade.objects.create(
-            assessment=assessment,
-            student=self.student_one,
-            score=14,
-        )
+    def test_platform_admin_sees_only_the_requested_schools_data(self):
         self.client.force_login(self.platform_admin)
 
         response = self.client.get(
@@ -150,77 +126,9 @@ class MultiSchoolPanelTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "آزمون میان‌ترم")
         self.assertContains(response, "مدرسه یک")
+        self.assertContains(response, "آرمان یک")
         self.assertNotContains(response, "بهار دو")
-
-        response = self.client.post(
-            reverse("platform_grade_edit", args=[grade.pk]),
-            {"score": "18.5"},
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("platform_school_detail", args=[self.school_one.pk]),
-        )
-        grade.refresh_from_db()
-        self.assertEqual(grade.score, 18.5)
-
-        response = self.client.post(
-            reverse("platform_grade_edit", args=[grade.pk]),
-            {"score": "21"},
-        )
-        self.assertRedirects(
-            response,
-            reverse("platform_school_detail", args=[self.school_one.pk]),
-        )
-        grade.refresh_from_db()
-        self.assertEqual(grade.score, 18.5)
-
-    def test_platform_admin_report_card_score_edit_recalculates_average(self):
-        report_card = ReportCard.objects.create(
-            school=self.school_one,
-            student=self.student_one,
-            title="کارنامهٔ پایانی",
-            overall_average=15,
-            created_by=self.platform_admin,
-        )
-        item = ReportCardItem.objects.create(
-            report_card=report_card,
-            subject="ریاضی",
-            calculated_score=15,
-            score=15,
-        )
-        ReportCardItem.objects.create(
-            report_card=report_card,
-            subject="علوم",
-            calculated_score=17,
-            score=17,
-        )
-        self.client.force_login(self.platform_admin)
-
-        response = self.client.post(
-            reverse("platform_report_card_score_edit", args=[item.pk]),
-            {"score": "19"},
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("platform_school_detail", args=[self.school_one.pk]),
-        )
-        item.refresh_from_db()
-        report_card.refresh_from_db()
-        self.assertEqual(item.score, 19)
-        self.assertEqual(report_card.overall_average, 18)
-
-        self.client.force_login(self.school_user_one)
-        response = self.client.post(
-            reverse("platform_report_card_score_edit", args=[item.pk]),
-            {"score": "1"},
-        )
-        self.assertEqual(response.status_code, 403)
-        item.refresh_from_db()
-        self.assertEqual(item.score, 19)
 
     def test_backup_contains_only_the_current_school(self):
         Student.objects.create(
@@ -595,7 +503,7 @@ class MultiSchoolPanelTests(TestCase):
         self.assertEqual(item.grades, ["19.5"])
         self.assertEqual(report_card.overall_average, Decimal("19.5"))
         page = self.client.get(response.url)
-        self.assertContains(page, "نمرهٔ 1")
+        self.assertContains(page, "نمرهٔ ۱")
         self.assertContains(page, "معدل کل")
         self.assertContains(page, "ماه کارنامه")
 
@@ -618,17 +526,6 @@ class MultiSchoolPanelTests(TestCase):
         self.assertEqual((jalali(start), jalali(end)), ("1405/11/01", "1406/03/31"))
         start, end, label = report_period("monthly", 1405, 2)
         self.assertEqual((jalali(start), label), ("1406/02/01", "اردیبهشت 1406"))
-
-    def test_report_card_print_shows_issue_time_once(self):
-        report_card = ReportCard.objects.create(
-            school=self.school_one, student=self.student_one, title="کارنامه", overall_average=15,
-        )
-        self.client.force_login(self.school_user_one)
-
-        response = self.client.get(reverse("report_card_print", args=[report_card.pk]))
-
-        issued = timezone.localtime(report_card.created_at)
-        self.assertContains(response, f"{jalali(issued.date())} {issued:%H:%M}<")
 
     def test_non_numeric_class_filter_does_not_crash(self):
         self.client.force_login(self.school_user_one)

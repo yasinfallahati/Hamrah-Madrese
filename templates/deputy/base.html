@@ -28,6 +28,7 @@
   <a href="{% url 'attendance_approvals' %}" class="{% if 'attendance_approval' in u %}on{% endif %}"><svg><use href="#i-list"/></svg>تأیید حضور و غیاب</a>
   <a href="{% url 'records' %}" class="{% if u == 'records' %}on{% endif %}"><svg><use href="#i-list"/></svg>سوابق غیبت</a>
   <a href="{% url 'students' %}" class="{% if 'student' in u or 'report_card' in u %}on{% endif %}"><svg><use href="#i-users"/></svg>دانش‌آموزان و کارنامه</a>
+  <a href="{% url 'school_grades' %}" class="{% if u == 'school_grades' %}on{% endif %}"><svg><use href="#i-star"/></svg>نمره‌ها</a>
   <a href="{% url 'teachers' %}" class="{% if u == 'teachers' or u == 'toggle_teacher_account' %}on{% endif %}"><svg><use href="#i-users"/></svg>دبیران و تخصیص درس</a>
   <div class="nav-label">ارتباط با والدین</div>
   <a href="{% url 'sms' %}" class="{% if u == 'sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامک</a>

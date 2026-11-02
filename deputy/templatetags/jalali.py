@@ -2,9 +2,10 @@ import jdatetime
 from django import template
 from django.utils import timezone
 
-from ..utils import jalali, score_text
+from ..utils import fa_number, jalali, score_text
 
 register = template.Library()
+register.filter("fa_number", fa_number)
 
 
 @register.filter

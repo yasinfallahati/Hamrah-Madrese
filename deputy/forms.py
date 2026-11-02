@@ -93,7 +93,7 @@ class SMSSettingsForm(forms.ModelForm):
 def gateway_errors(gateway, api_key, line, url, method):
     """Problems in an SMS panel's settings, as {setting name: message}."""
     errors = {}
-    if gateway in (SMSSettings.KAVENEGAR, SMSSettings.SMSIR) and not api_key:
+    if gateway in (SMSSettings.KAVENEGAR, SMSSettings.SMSIR, SMSSettings.PARSGREEN) and not api_key:
         errors["api_key"] = "کلید API پنل پیامکی را وارد کنید."
     if gateway == SMSSettings.SMSIR and not line.isdigit():
         errors["line_number"] = "برای SMS.ir شماره خط عددی الزامی است."

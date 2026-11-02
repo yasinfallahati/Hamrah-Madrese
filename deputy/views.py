@@ -13,13 +13,14 @@ from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Avg, Count, Q
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.http import content_disposition_header
+from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -29,10 +30,12 @@ from .forms import (
     AnnouncementForm,
     ClassForm,
     GradeAssessmentForm,
+    GradeScoreEditForm,
     ImportForm,
     PaymentRequestForm,
     ReportCardIssueForm,
     ReportCardPeriodForm,
+    ReportCardScoreEditForm,
     SMSGatewayForm,
     SMSSettingsForm,
     SMSTestForm,
@@ -65,6 +68,7 @@ from .models import (
 )
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import gateway_config, provider_label, provider_name, send_sms
+from .subject_catalog import subject_sort_key
 from .utils import jalali, parse_jalali, report_period, score_text
 from .word import report_card_docx as report_card_docx_bytes
 
@@ -175,6 +179,13 @@ def platform_admin_required(view):
         return view(request, *args, **kwargs)
 
     return wrapped
+
+
+def _back(request, fallback, *args):
+    target = request.POST.get("next", "")
+    if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
+        return redirect(target)
+    return redirect(fallback, *args)
 
 
 
@@ -1026,6 +1037,75 @@ def announcements(request):
 
 @school_required
 @deputy_only
+def school_grades(request):
+    grades = StudentGrade.objects.filter(student__school=request.school).select_related(
+        "student", "student__school_class", "assessment", "assessment__assignment__subject",
+    ).order_by(
+        "student__school_class__order", "student__school_class__name",
+        "student__last_name", "student__first_name", "-assessment__created_at", "pk",
+    )
+    report_items = ReportCardItem.objects.filter(report_card__school=request.school).select_related(
+        "report_card", "report_card__student", "report_card__student__school_class",
+    ).order_by("-report_card__created_at", "report_card_id", "subject")
+    query = request.GET.get("q", "").strip()
+    class_id = _int_param(request.GET.get("class"))
+    if query:
+        grades = grades.filter(Q(student__first_name__icontains=query) | Q(student__last_name__icontains=query))
+        report_items = report_items.filter(
+            Q(report_card__student__first_name__icontains=query) | Q(report_card__student__last_name__icontains=query),
+        )
+    if class_id:
+        grades = grades.filter(student__school_class_id=class_id)
+        report_items = report_items.filter(report_card__student__school_class_id=class_id)
+    tab = "report" if request.GET.get("tab") == "report" else "teacher"
+    return render(request, "deputy/grades.html", {
+        "tab": tab,
+        "page": Paginator(report_items if tab == "report" else grades, 50).get_page(request.GET.get("page")),
+        "grade_count": grades.count(),
+        "report_count": report_items.count(),
+        "classes": SchoolClass.objects.filter(school=request.school),
+        "class_id": class_id,
+        "query": query,
+    })
+
+
+@school_required
+@deputy_only
+@require_POST
+def grade_edit(request, pk):
+    grade = get_object_or_404(StudentGrade, pk=pk, student__school=request.school)
+    form = GradeScoreEditForm(request.POST, instance=grade)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "نمرهٔ دانش‌آموز به‌روزرسانی شد.")
+    else:
+        messages.error(request, "نمره باید عددی بین صفر تا ۲۰ باشد.")
+    return _back(request, "school_grades")
+
+
+@school_required
+@deputy_only
+@require_POST
+def report_item_edit(request, pk):
+    item = get_object_or_404(
+        ReportCardItem.objects.select_related("report_card"), pk=pk, report_card__school=request.school,
+    )
+    form = ReportCardScoreEditForm(request.POST, instance=item)
+    if form.is_valid():
+        with transaction.atomic():
+            form.save()
+            report_card = item.report_card
+            average = report_card.items.aggregate(value=Avg("score"))["value"]
+            report_card.overall_average = Decimal(average).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            report_card.save(update_fields=["overall_average"])
+        messages.success(request, "نمرهٔ کارنامه و میانگین کل به‌روزرسانی شد.")
+    else:
+        messages.error(request, "نمرهٔ کارنامه باید عددی بین صفر تا ۲۰ باشد.")
+    return _back(request, f"{reverse('school_grades')}?tab=report")
+
+
+@school_required
+@deputy_only
 def report_card_issue(request, student_id):
     student = get_object_or_404(
         Student.objects.select_related("school_class"),
@@ -1044,8 +1124,14 @@ def report_card_issue(request, student_id):
         request.POST if request.method == "POST" else None,
         subject_scores=[(subject, average) for subject, _, average in subject_grades],
     )
+    # A second card for the same period is allowed (to correct one) but must be confirmed.
+    duplicate = ReportCard.objects.filter(
+        school=request.school, student=student, period=period, period_label=period_label,
+    ).first()
     if request.method == "POST" and not subject_grades:
         messages.error(request, "در این بازه برای این دانش‌آموز نمره‌ای ثبت نشده است.")
+    elif request.method == "POST" and duplicate and "confirm_duplicate" not in request.POST:
+        messages.error(request, "برای این بازه قبلاً کارنامه صادر شده است؛ برای صدور دوباره، آن را تأیید کنید.")
     elif request.method == "POST" and form.is_valid():
         final_scores = [
             form.cleaned_data[f"score_{index}"]
@@ -1088,6 +1174,7 @@ def report_card_issue(request, student_id):
         "student": student,
         "period_form": period_form,
         "period_label": period_label,
+        "duplicate": duplicate,
         "form": form,
         "score_fields": [
             (subject, [score_text(score) for score in scores], average, form[f"score_{index}"])
@@ -1114,7 +1201,7 @@ def _period_grades(student, start, end):
             scores,
             (sum(scores, Decimal("0")) / len(scores)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
         )
-        for subject, scores in by_subject.items()
+        for subject, scores in sorted(by_subject.items(), key=lambda entry: subject_sort_key(entry[0]))
     ]
 
 

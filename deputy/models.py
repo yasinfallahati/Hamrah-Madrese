@@ -7,10 +7,12 @@ from django.db import models
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils import timezone
 
+from .subject_catalog import subject_sort_key
 
 SMS_GATEWAY_CHOICES = [
     ("kavenegar", "کاوه‌نگار"),
     ("smsir", "SMS.ir"),
+    ("parsgreen", "پارس‌گرین"),
     ("custom", "سرویس دیگر (نشانی وب‌سرویس)"),
 ]
 SMS_METHOD_CHOICES = [("GET", "GET"), ("POST", "POST (JSON)")]
@@ -425,9 +427,13 @@ class ReportCard(models.Model):
         if self.student_id and self.school_id != self.student.school_id:
             raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
 
+    @property
+    def issued_on(self):
+        return timezone.localtime(self.created_at).date()
+
     def grade_table(self):
         """(number of grade columns, [(item, grades padded to that width)]) for printing."""
-        items = list(self.items.all())
+        items = sorted(self.items.all(), key=lambda item: subject_sort_key(item.subject))
         width = max((len(item.grades) for item in items), default=0)
         return width, [(item, item.grades + [""] * (width - len(item.grades))) for item in items]
 
@@ -450,7 +456,8 @@ class ReportCardItem(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.subject}: {self.score}"
+        # No score here: Django admin's delete pages list related objects by this text.
+        return self.subject
 
 
 class Announcement(models.Model):
@@ -508,7 +515,7 @@ class SMSSettings(models.Model):
     send_on_late = models.BooleanField("ارسال پیامک برای تأخیر", default=False)
 
     # Per-school SMS gateway. When disabled, the server-wide .env settings are used.
-    KAVENEGAR, SMSIR, CUSTOM = "kavenegar", "smsir", "custom"
+    KAVENEGAR, SMSIR, PARSGREEN, CUSTOM = "kavenegar", "smsir", "parsgreen", "custom"
     GATEWAY_CHOICES = SMS_GATEWAY_CHOICES
     METHOD_CHOICES = SMS_METHOD_CHOICES
     gateway_enabled = models.BooleanField("فعال‌سازی پنل پیامکی مدرسه", default=False)
