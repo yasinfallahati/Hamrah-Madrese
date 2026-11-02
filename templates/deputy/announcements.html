@@ -19,4 +19,8 @@
   catch(_){text.textContent='ارسال متوقف شد؛ پیامک‌های ارسال‌شده دوباره فرستاده نمی‌شوند. برای ادامه دکمه را بزنید.';button.hidden=false;running=false}}
  button.addEventListener('click',run);if(box.dataset.auto)run();
 })();
+(()=>{const all=document.getElementById('id_send_to_all');if(!all)return;
+ const classes=document.querySelectorAll('input[name=classes]');
+ const sync=()=>classes.forEach((box)=>{box.disabled=all.checked});all.addEventListener('change',sync);sync();
+})();
 </script>{% endblock %}

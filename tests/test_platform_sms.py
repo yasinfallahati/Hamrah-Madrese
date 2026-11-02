@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from deputy.models import PlatformSettings, School, SchoolAccount, SMSLog, SMSSettings
+from deputy.models import PlatformSettings, School, SchoolAccount, SMSLog
 from deputy.sms import SMSError, gateway_config, provider_label, provider_name, send_sms
 
 KAVENEGAR_OK = (200, b'{"return":{"status":200},"entries":[{"messageid":42}]}')
@@ -91,16 +91,6 @@ class PlatformSMSPanelTests(TestCase):
         self.assertFalse(self.school.uses_platform_sms)
         self.assertTrue(self.other_school.uses_platform_sms)
 
-    def test_platform_panel_wins_over_school_panel_until_removed(self):
-        SMSSettings.objects.create(school=self.school, gateway_enabled=True, gateway="smsir", api_key="OWN", line_number="3000")
-        self.configure_panel(self.school)
-        self.assertEqual(gateway_config(self.school).api_key, "PLATFORM-SECRET-1234")
-
-        School.objects.filter(pk=self.school.pk).update(uses_platform_sms=False)
-        self.school.refresh_from_db()
-
-        self.assertEqual(gateway_config(self.school).api_key, "OWN")
-
     def test_selected_school_without_platform_credentials_keeps_old_behavior(self):
         School.objects.filter(pk=self.school.pk).update(uses_platform_sms=True)
         self.school.refresh_from_db()
@@ -157,27 +147,16 @@ class PlatformSMSPanelTests(TestCase):
         self.assertNotIn("PLATFORM", log.error)
         self.assertIn("پنل پیامکی سامانه", log.error)
 
-    def test_school_page_hides_platform_credentials_and_own_form(self):
+    def test_school_pages_hide_platform_credentials(self):
         self.configure_panel(self.school)
         self.client.force_login(self.deputy)
 
-        page = self.client.get(reverse("sms_gateway"))
+        page = self.client.get(reverse("sms"))
 
         self.assertContains(page, "پنل پیامکی سامانه")
         self.assertNotContains(page, "PLATFORM-SECRET-1234")
         self.assertNotContains(page, "90001111")
-        self.assertNotContains(page, 'name="api_key"')
         self.assertEqual(provider_label(self.school), "پنل پیامکی سامانه")
-
-    def test_school_cannot_change_own_panel_while_on_platform_panel(self):
-        self.configure_panel(self.school)
-        self.client.force_login(self.deputy)
-
-        self.client.post(reverse("sms_gateway"), {
-            "action": "save", "gateway_enabled": "on", "gateway": "kavenegar", "api_key": "OWN", "http_method": "GET",
-        })
-
-        self.assertFalse(SMSSettings.objects.filter(school=self.school, gateway_enabled=True).exists())
 
     def configure_parsgreen(self, line_number=""):
         self.configure_panel(self.school)
@@ -234,22 +213,13 @@ class PlatformSMSPanelTests(TestCase):
         self.school.refresh_from_db()
         self.assertEqual(provider_name(self.school), "parsgreen")
 
-    def test_school_can_choose_parsgreen_for_own_panel(self):
-        self.client.force_login(self.deputy)
-
-        self.client.post(reverse("sms_gateway"), {
-            "action": "save", "gateway_enabled": "on", "gateway": "parsgreen", "api_key": "OWN-KEY", "http_method": "GET",
-        })
-
-        self.assertEqual(provider_label(self.school), "پارس‌گرین")
-
     @mock.patch("deputy.sms._open", return_value=KAVENEGAR_OK)
     def test_expired_school_cannot_spend_platform_panel(self, mocked_open):
         self.configure_panel(self.school)
         School.objects.filter(pk=self.school.pk).update(access_until=timezone.localdate() - timedelta(days=1))
         self.client.force_login(self.deputy)
 
-        response = self.client.post(reverse("sms_gateway"), {"action": "test", "phone": "09121110000"})
+        response = self.client.post(reverse("announcements"), {"text": "x", "send_to_all": "on"})
 
         self.assertRedirects(response, reverse("subscription"))
         mocked_open.assert_not_called()

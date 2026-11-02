@@ -32,7 +32,6 @@
   <a href="{% url 'teachers' %}" class="{% if u == 'teachers' or u == 'toggle_teacher_account' %}on{% endif %}"><svg><use href="#i-users"/></svg>دبیران و تخصیص درس</a>
   <div class="nav-label">ارتباط با والدین</div>
   <a href="{% url 'sms' %}" class="{% if u == 'sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامک</a>
-  <a href="{% url 'sms_gateway' %}" class="{% if u == 'sms_gateway' %}on{% endif %}"><svg><use href="#i-settings"/></svg>تنظیمات پنل پیامکی</a>
   <a href="{% url 'announcements' %}" class="{% if u == 'announcements' %}on{% endif %}"><svg><use href="#i-mega"/></svg>اطلاع‌رسانی</a>
   <div class="nav-label">حساب مدرسه</div>
   <a href="{% url 'subscription' %}" class="{% if u == 'subscription' %}on{% endif %}"><svg><use href="#i-wallet"/></svg>اشتراک و پرداخت</a>

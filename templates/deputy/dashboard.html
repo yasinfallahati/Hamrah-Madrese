@@ -1,7 +1,7 @@
 {% extends "deputy/base.html" %}{% load static %}{% block title %}داشبورد{% endblock %}{% block body_class %}dashboard-view{% endblock %}{% block crumb %}داشبورد{% endblock %}{% block content %}
 <div class="page-head"><div><h1>سلام، خوش آمدید 👋</h1><p class="muted">خلاصه وضعیت حضور و غیاب مدرسه</p></div>
 <div class="actions"><a class="btn ghost" href="{% url 'backup' %}"><svg><use href="#i-download"/></svg>پشتیبان اکسل</a><a class="btn primary" href="{% url 'attendance' %}"><svg><use href="#i-check"/></svg>ثبت حضور و غیاب امروز</a><a class="btn ghost" href="{% url 'attendance_approvals' %}">در انتظار تأیید: {{ pending_attendance_count }}</a></div></div>
-{% if provider == 'mock' %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>پیامک در حالت شبیه‌سازی است.</b> پنل پیامکی هنوز تنظیم نشده؛ پیام‌ها فقط در گزارش ثبت می‌شوند. <a href="{% url 'sms_gateway' %}">تنظیمات پنل پیامکی</a></div></div>{% endif %}
+{% if provider == 'mock' %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>پیامک این مدرسه هنوز فعال نیست.</b> پیام‌ها فقط در گزارش ثبت می‌شوند و به والدین نمی‌رسند. برای فعال شدن با مدیر سامانه تماس بگیرید.</div></div>{% endif %}
 <div class="stats">
  <div class="stat"><div class="st-ic indigo"><svg><use href="#i-users"/></svg></div><div><span>دانش‌آموز فعال</span><b>{{ n_students }}</b><em class="chip-t flat">{{ n_classes }} کلاس</em></div></div>
  <div class="stat"><div class="st-ic rose"><svg><use href="#i-x"/></svg></div><div><span>غایبین امروز</span><b>{{ n_today_abs }}</b><em class="chip-t {% if trend_abs.dir == 'up' %}bad{% elif trend_abs.dir == 'down' %}good{% else %}flat{% endif %}">{% if trend_abs.dir == 'up' %}▲{% elif trend_abs.dir == 'down' %}▼{% endif %} {{ trend_abs.text }}</em></div></div>

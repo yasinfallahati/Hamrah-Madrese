@@ -68,7 +68,6 @@ urlpatterns = [
     path("attendance/", views.attendance, name="attendance"),
     path("records/", views.records, name="records"),
     path("sms/", views.sms_panel, name="sms"),
-    path("sms/gateway/", views.sms_gateway, name="sms_gateway"),
     path("announcements/", views.announcements, name="announcements"),
     path("announcements/<int:pk>/send/", views.announcement_send, name="announcement_send"),
     path("grades/", views.school_grades, name="school_grades"),

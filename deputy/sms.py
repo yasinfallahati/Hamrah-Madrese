@@ -1,10 +1,10 @@
 """SMS sending.
 
-The platform admin can enter one SMS panel and pick the schools that use it;
-for those schools it takes priority. Any other school can configure its own
-gateway (Kavenegar, SMS.ir, ParsGreen or any HTTP web service) from the deputy panel. If
-a school has not enabled its own gateway, the server-wide .env settings are
-used; without an API key there, messages are only simulated.
+The platform admin enters one SMS panel (Kavenegar, SMS.ir, ParsGreen or any HTTP
+web service) and switches schools on; every school that is on sends through it, and
+a school that is off only simulates messages. Until a panel is entered, the
+server-wide .env settings are used; without an API key there, messages are only
+simulated too.
 """
 import ipaddress
 import json
@@ -37,6 +37,7 @@ PROVIDER_LABELS = {
 }
 CUSTOM_PLACEHOLDERS = ("to", "message", "sender", "api_key")
 PLATFORM_PANEL_LABEL = "پنل پیامکی سامانه"
+SMS_OFF_LABEL = "پیامک این مدرسه خاموش است"
 PLATFORM_PANEL_ERROR = "ارسال از پنل پیامکی سامانه ناموفق بود؛ با پشتیبانی تماس بگیرید."
 PLATFORM_LIMIT_ERROR = "سقف ماهانهٔ پیامک این مدرسه تمام شده است؛ با پشتیبانی تماس بگیرید."
 STALE_CLAIM_ERROR = "نتیجهٔ ارسال مشخص نشد؛ برای جلوگیری از پیامک تکراری دوباره ارسال نشد."
@@ -59,7 +60,7 @@ class GatewayConfig:
     line_number: str = ""
     api_url: str = ""
     http_method: str = "GET"
-    source: str = "server"  # "server" (.env), "school" (deputy panel) or "platform" (platform admin panel)
+    source: str = "server"  # "server" (.env), "platform" (platform admin panel) or "off" (school switched off)
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -122,16 +123,9 @@ def platform_config():
 
 
 def gateway_config(school=None):
-    if school is not None and school.uses_platform_sms:
-        platform = platform_config()
-        if platform:
-            return platform
-    cfg = SMSSettings.objects.filter(school=school).first() if school is not None else None
-    if cfg and cfg.gateway_enabled:
-        return GatewayConfig(
-            cfg.gateway, cfg.api_key, cfg.line_number, cfg.api_url, cfg.http_method, source="school",
-        )
-    return _server_config()
+    if school is not None and not school.uses_platform_sms:
+        return GatewayConfig("mock", source="off")
+    return platform_config() or _server_config()
 
 
 def provider_name(school=None):
@@ -142,6 +136,8 @@ def provider_label(school=None):
     cfg = gateway_config(school)
     if cfg.source == "platform":
         return PLATFORM_PANEL_LABEL
+    if cfg.source == "off":
+        return SMS_OFF_LABEL
     return PROVIDER_LABELS.get(cfg.provider, "نامشخص")
 
 

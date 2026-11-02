@@ -1,5 +1,5 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}پنل پیامکی مدارس{% endblock %}{% block crumb %}پنل پیامکی مدارس{% endblock %}{% block content %}
-<div class="page-head"><div><h1>پنل پیامکی مدارس</h1><p class="muted">اطلاعات پنل پیامکی خودتان را وارد کنید و مدارسی را که باید از آن پیامک بفرستند انتخاب کنید. برای این مدارس، پنل شما جای پنل خودشان را می‌گیرد.</p></div>
+<div class="page-head"><div><h1>پنل پیامکی مدارس</h1><p class="muted">همهٔ مدارس تیک‌خورده از همین پنل پیامک می‌فرستند و پیامک مدرسهٔ بدون تیک خاموش است. مدرسهٔ تازه‌ثبت‌نام‌شده تا وقتی شما تیکش را نزنید پیامک واقعی نمی‌فرستد.</p></div>
 <span class="badge {% if panel_ready %}present{% else %}late{% endif %} lg">{% if panel_ready %}فعال برای {{ selected_count|fa }} مدرسه{% else %}پنل هنوز تنظیم نشده{% endif %}</span></div>
 {% if credit_low %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>اعتبار پنل پیامکی کم است.</b> پیش از تمام شدن اعتبار، پنل را شارژ کنید تا پیامک مدارس قطع نشود.</div></div>{% endif %}
 {% if credit_supported %}<section class="card sms-credit"><div class="card-h"><div><h3>اعتبار پنل</h3><span class="muted sm">{% if credit is None %}اعتبار از پارس‌گرین دریافت نشد؛ کلید و اتصال را بررسی کنید.{% else %}<b class="money">{{ credit|toman }}</b> واحد{% endif %}</span></div></div></section>{% endif %}

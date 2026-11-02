@@ -1,9 +1,9 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}پنل پیامک{% endblock %}{% block crumb %}پنل پیامک{% endblock %}{% block content %}
-<div class="page-head"><div><h1>پنل پیامک</h1><p class="muted">متن پیامک غیبت و تأخیر و گزارش ارسال‌ها</p></div>
-<a href="{% url 'sms_gateway' %}" class="badge {% if provider == 'mock' %}late{% else %}present{% endif %} lg" title="تنظیمات پنل پیامکی">سرویس: {{ provider_label }}</a></div>
+<div class="page-head"><div><h1>پنل پیامک</h1><p class="muted">متن پیامک غیبت و گزارش ارسال‌ها؛ تنظیمات ارسال با مدیر سامانه است.</p></div>
+<span class="badge {% if provider == 'mock' %}late{% else %}present{% endif %} lg">سرویس: {{ provider_label }}</span></div>
 <div class="grid g-2-3">
-<div class="card"><div class="card-h"><h3>متن پیامک‌ها</h3></div><p class="muted sm">متغیرها: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی</p>
-<form method="post" class="nice-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary">ذخیره تنظیمات</button></form></div>
+<div class="card"><div class="card-h"><h3>متن پیامک غیبت</h3></div><p class="muted sm">متغیرها: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی</p>
+<form method="post" class="nice-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary">ذخیرهٔ متن</button></form></div>
 <div class="card"><div class="card-h"><h3>گزارش پیامک‌ها</h3><span class="muted sm">{{ logs|length }} مورد اخیر</span></div>
 {% if logs %}<div class="tbl tall"><table><thead><tr><th>زمان</th><th>شماره</th><th>نوع</th><th>وضعیت</th><th>متن</th></tr></thead><tbody>
 {% for l in logs %}<tr><td class="ltr nowrap">{{ l.created_at|jdate }}</td><td class="ltr">{{ l.phone }}</td><td><span class="badge {% if l.kind == 'absent' %}absent{% elif l.kind == 'late' %}late{% else %}neutral{% endif %}">{{ l.get_kind_display }}</span></td><td><span class="badge {{ l.status }}">{{ l.get_status_display }}</span>{% if l.error %}<br><small class="muted">{{ l.error }}</small>{% endif %}</td><td class="msg">{{ l.message|linebreaksbr }}</td></tr>{% endfor %}</tbody></table></div>

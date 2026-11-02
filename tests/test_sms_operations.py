@@ -70,7 +70,7 @@ class Fixture(TestCase):
 class QueuedAnnouncementTests(Fixture):
     def post_announcement(self, text="جلسه اولیا"):
         self.client.force_login(self.deputy)
-        return self.client.post(reverse("announcements"), {"text": text})
+        return self.client.post(reverse("announcements"), {"text": text, "send_to_all": "on"})
 
     def test_posting_only_queues_and_returns_quickly(self):
         self.add_parents(3)
@@ -196,16 +196,6 @@ class MonthlyLimitTests(Fixture):
 
         with mock.patch("deputy.sms._open", return_value=KAVENEGAR_OK):
             self.assertEqual(send_sms("09120000000", "x", "absent", school=self.school).status, "sent")
-
-    def test_limit_ignores_school_own_panel(self):
-        SMSSettings.objects.create(school=self.school, gateway_enabled=True, gateway="kavenegar", api_key="OWN")
-        School.objects.filter(pk=self.school.pk).update(sms_monthly_limit=0)
-        self.school.refresh_from_db()
-
-        with mock.patch("deputy.sms._open", return_value=KAVENEGAR_OK):
-            entry = send_sms("09120000000", "x", "absent", school=self.school)
-
-        self.assertEqual((entry.status, entry.via_platform), ("sent", False))
 
     def test_no_limit_means_unlimited(self):
         self.use_platform_panel(limit=None)
@@ -414,7 +404,10 @@ class ApiKeyEncryptionTests(Fixture):
             self.assertEqual(PlatformSettings.get().sms_api_key, "")
 
     def test_too_long_key_is_rejected_by_form(self):
-        from deputy.forms import SMSGatewayForm
+        from deputy.forms import PlatformSMSForm
 
-        form = SMSGatewayForm({"gateway": "kavenegar", "api_key": "k" * 256, "http_method": "GET"}, instance=SMSSettings(school=self.school))
-        self.assertIn("api_key", form.errors)
+        form = PlatformSMSForm(
+            {"sms_gateway": "kavenegar", "sms_api_key": "k" * 256, "sms_http_method": "GET", "sms_credit_warning": "1"},
+            instance=PlatformSettings.get(),
+        )
+        self.assertIn("sms_api_key", form.errors)

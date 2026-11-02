@@ -30,7 +30,7 @@ from .models import (
     TeachingAssignment,
 )
 from .utils import (
-    JMONTHS, SCHOOL_MONTHS, current_school_year, normalize_mobile, parse_jalali, to_en_digits,
+    JMONTHS, SCHOOL_MONTHS, current_school_year, fa_number, normalize_mobile, parse_jalali, to_en_digits,
 )
 
 
@@ -86,8 +86,8 @@ class ImportForm(forms.Form):
 class SMSSettingsForm(forms.ModelForm):
     class Meta:
         model = SMSSettings
-        fields = ["absent_template", "late_template", "send_on_absent", "send_on_late"]
-        widgets = {"absent_template": forms.Textarea(attrs={"rows": 3}), "late_template": forms.Textarea(attrs={"rows": 3})}
+        fields = ["absent_template"]
+        widgets = {"absent_template": forms.Textarea(attrs={"rows": 3})}
 
 
 def gateway_errors(gateway, api_key, line, url, method):
@@ -114,62 +114,6 @@ def gateway_errors(gateway, api_key, line, url, method):
     return errors
 
 
-class SMSGatewayForm(forms.ModelForm):
-    """SMS panel credentials for one school. A blank API key keeps the stored one."""
-
-    class Meta:
-        model = SMSSettings
-        fields = ["gateway_enabled", "gateway", "api_key", "line_number", "api_url", "http_method"]
-        widgets = {
-            "api_key": forms.PasswordInput(render_value=False, attrs={"autocomplete": "off", "dir": "ltr"}),
-            "line_number": forms.TextInput(attrs={"dir": "ltr", "placeholder": "مثلاً 3000xxxx"}),
-            "api_url": forms.TextInput(attrs={
-                "dir": "ltr",
-                "placeholder": "https://example.com/send?apikey={api_key}&to={to}&text={message}&from={sender}",
-            }),
-        }
-        help_texts = {
-            "gateway_enabled": "با فعال‌سازی، پیامک‌های این مدرسه از پنلی که خریده‌اید ارسال می‌شوند.",
-            "line_number": "شماره خطی که از پنل پیامکی گرفته‌اید. برای SMS.ir الزامی است.",
-            "api_url": (
-                "فقط برای «سرویس دیگر». در نشانی می‌توانید از {to} شماره گیرنده، {message} متن پیامک، "
-                "{sender} شماره خط و {api_key} کلید استفاده کنید."
-            ),
-            "http_method": "در حالت POST، بدنهٔ JSON شامل to و message و sender ارسال می‌شود.",
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._stored_key = self.instance.api_key if self.instance.pk else ""
-        self.fields["api_key"].required = False
-        if self._stored_key:
-            self.fields["api_key"].help_text = format_html(
-                'کلید ذخیره‌شده: <bdi dir="ltr">••••{}</bdi> — برای حفظ همین کلید، خالی بگذارید.',
-                self._stored_key[-4:],
-            )
-
-    def clean_api_key(self):
-        return (self.cleaned_data.get("api_key") or "").strip() or self._stored_key
-
-    def clean_line_number(self):
-        return to_en_digits(self.cleaned_data.get("line_number")).strip()
-
-    def clean_api_url(self):
-        return (self.cleaned_data.get("api_url") or "").strip()
-
-    def clean(self):
-        cleaned = super().clean()
-        if not cleaned.get("gateway_enabled"):
-            return cleaned
-        errors = gateway_errors(
-            cleaned.get("gateway"), cleaned.get("api_key"), cleaned.get("line_number", ""),
-            cleaned.get("api_url", ""), cleaned.get("http_method"),
-        )
-        for field, message in errors.items():
-            self.add_error(field, message)
-        return cleaned
-
-
 class PlatformSMSForm(forms.ModelForm):
     """The platform's own SMS panel and the schools that use it. A blank API key keeps the stored one."""
 
@@ -185,13 +129,19 @@ class PlatformSMSForm(forms.ModelForm):
             # new-password stops browsers filling in the admin's login password here.
             "sms_api_key": forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password", "dir": "ltr"}),
             "sms_credit_warning": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
-            "sms_line_number": SMSGatewayForm.Meta.widgets["line_number"],
-            "sms_api_url": SMSGatewayForm.Meta.widgets["api_url"],
+            "sms_line_number": forms.TextInput(attrs={"dir": "ltr", "placeholder": "مثلاً 3000xxxx"}),
+            "sms_api_url": forms.TextInput(attrs={
+                "dir": "ltr",
+                "placeholder": "https://example.com/send?apikey={api_key}&to={to}&text={message}&from={sender}",
+            }),
         }
         help_texts = {
-            "sms_line_number": SMSGatewayForm.Meta.help_texts["line_number"],
-            "sms_api_url": SMSGatewayForm.Meta.help_texts["api_url"],
-            "sms_http_method": SMSGatewayForm.Meta.help_texts["http_method"],
+            "sms_line_number": "شماره خطی که از پنل پیامکی گرفته‌اید. برای SMS.ir الزامی است.",
+            "sms_api_url": (
+                "فقط برای «سرویس دیگر». در نشانی می‌توانید از {to} شماره گیرنده، {message} متن پیامک، "
+                "{sender} شماره خط و {api_key} کلید استفاده کنید."
+            ),
+            "sms_http_method": "در حالت POST، بدنهٔ JSON شامل to و message و sender ارسال می‌شود.",
         }
 
     def __init__(self, *args, **kwargs):
@@ -252,12 +202,22 @@ class SMSTestForm(forms.Form):
 
 class AnnouncementForm(forms.Form):
     text = forms.CharField(label="متن پیام", widget=forms.Textarea(attrs={"rows": 4, "placeholder": "مثلاً: کارنامه‌ها امروز تحویل داده شد."}))
-    classes = forms.ModelMultipleChoiceField(label="کلاس‌ها (خالی = همه والدین)", queryset=SchoolClass.objects.none(),
+    send_to_all = forms.BooleanField(label="ارسال برای همه", required=False)
+    classes = forms.ModelMultipleChoiceField(label="یا فقط این کلاس‌ها", queryset=SchoolClass.objects.none(),
                                              required=False, widget=forms.CheckboxSelectMultiple)
 
     def __init__(self, *args, school, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["classes"].queryset = SchoolClass.objects.filter(school=school)
+        numbers = Student.objects.filter(school=school, is_active=True).exclude(parent_mobile="")
+        count = numbers.values("parent_mobile").distinct().count()
+        self.fields["send_to_all"].label = f"ارسال برای همه ({fa_number(count)} شماره ثبت‌شده)"
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("send_to_all") and not cleaned.get("classes"):
+            self.add_error("classes", "گزینهٔ «ارسال برای همه» را بزنید یا دست‌کم یک کلاس انتخاب کنید.")
+        return cleaned
 
 
 class SchoolAuthenticationForm(AuthenticationForm):
@@ -420,10 +380,30 @@ class PlanForm(forms.ModelForm):
 
 
 class SchoolProfileForm(forms.ModelForm):
+    """What the platform admin controls for one school, including when its SMS messages go out."""
+
+    send_on_absent = forms.BooleanField(label="ارسال پیامک برای غیبت", required=False)
+    send_on_late = forms.BooleanField(label="ارسال پیامک برای تأخیر", required=False)
+
     class Meta:
         model = School
-        fields = ["name", "sms_monthly_limit"]
+        fields = ["name", "uses_platform_sms", "sms_monthly_limit"]
         widgets = {"sms_monthly_limit": forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        rules = SMSSettings.get(self.instance)
+        self.fields["send_on_absent"].initial = rules.send_on_absent
+        self.fields["send_on_late"].initial = rules.send_on_late
+
+    def save(self, commit=True):
+        with transaction.atomic():
+            school = super().save(commit)
+            SMSSettings.objects.filter(school=school).update(
+                send_on_absent=self.cleaned_data["send_on_absent"],
+                send_on_late=self.cleaned_data["send_on_late"],
+            )
+        return school
 
 
 class PlatformSettingsForm(forms.ModelForm):

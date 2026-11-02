@@ -36,9 +36,7 @@ from .forms import (
     ReportCardIssueForm,
     ReportCardPeriodForm,
     ReportCardScoreEditForm,
-    SMSGatewayForm,
     SMSSettingsForm,
-    SMSTestForm,
     SchoolSignupForm,
     SchoolSubjectForm,
     SchoolAuthenticationForm,
@@ -68,7 +66,6 @@ from .models import (
 )
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import (
-    gateway_config,
     provider_label,
     provider_name,
     queue_sms,
@@ -944,7 +941,6 @@ def sms_panel(request):
     if request.method == "POST" and form.is_valid():
         try:
             form.cleaned_data["absent_template"].format(name="x", klass="x", date="x")
-            form.cleaned_data["late_template"].format(name="x", klass="x", date="x")
         except (KeyError, IndexError, ValueError):
             messages.error(request, "در متن فقط از {name} و {klass} و {date} استفاده کنید.")
         else:
@@ -958,50 +954,6 @@ def sms_panel(request):
     })
 
 
-@never_cache
-@school_required
-@deputy_only
-def sms_gateway(request):
-    cfg = SMSSettings.get(request.school)
-    action = request.POST.get("action") if request.method == "POST" else None
-    form = SMSGatewayForm(request.POST if action == "save" else None, instance=cfg)
-    test_form = SMSTestForm(request.POST if action == "test" else None)
-    on_platform_panel = gateway_config(request.school).source == "platform"
-    if action == "save" and not on_platform_panel and form.is_valid():
-        saved = form.save(commit=False)
-        saved.gateway_updated_at = timezone.now()
-        saved.save()
-        messages.success(
-            request,
-            "پنل پیامکی مدرسه فعال شد." if saved.gateway_enabled
-            else "پنل پیامکی مدرسه غیرفعال شد؛ تنظیمات پیش‌فرض سرور استفاده می‌شود.",
-        )
-        return redirect("sms_gateway")
-    if action == "test" and test_form.is_valid():
-        sms_log = send_sms(
-            test_form.cleaned_data["phone"],
-            f"پیامک آزمایشی همراه مدرسه — {request.school.name}",
-            "test",
-            school=request.school,
-        )
-        if sms_log.status == "sent":
-            messages.success(request, "پیامک آزمایشی با موفقیت به درگاه تحویل شد.")
-        elif sms_log.status == "simulated":
-            messages.warning(request, "پنل پیامکی فعال نیست؛ پیامک آزمایشی فقط شبیه‌سازی شد.")
-        else:
-            messages.error(request, f"ارسال پیامک آزمایشی ناموفق بود: {sms_log.error}")
-        return redirect("sms_gateway")
-    return render(request, "deputy/sms_gateway.html", {
-        "form": form,
-        "test_form": test_form,
-        "cfg": cfg,
-        "provider": provider_name(request.school),
-        "provider_label": provider_label(request.school),
-        "on_platform_panel": on_platform_panel,
-        "test_logs": SMSLog.objects.filter(school=request.school, kind="test")[:5],
-    })
-
-
 @school_required
 @deputy_only
 def announcements(request):
@@ -1009,14 +961,19 @@ def announcements(request):
     form = AnnouncementForm(request.POST or None, school=school)
     if request.method == "POST" and form.is_valid():
         text, cls = form.cleaned_data["text"], form.cleaned_data["classes"]
+        send_to_all = form.cleaned_data["send_to_all"]
         studs = Student.objects.filter(school=school, is_active=True).exclude(parent_mobile="")
-        if cls:
+        if not send_to_all:
             studs = studs.filter(school_class__in=cls)
-        ann = Announcement.objects.create(school=school, text=text)
-        ann.classes.set(cls)
         phones = {}
         for s in studs:
             phones.setdefault(s.parent_mobile, s)
+        if not phones:
+            messages.error(request, "برای این گیرندگان شماره موبایلی ثبت نشده است.")
+            return redirect("announcements")
+        ann = Announcement.objects.create(school=school, text=text)
+        if not send_to_all:
+            ann.classes.set(cls)
         for phone, s in phones.items():
             queue_sms(phone, text, "announcement", school=school, student=s, announcement=ann)
         ann.recipients = len(phones)

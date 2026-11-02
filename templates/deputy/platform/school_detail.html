@@ -18,8 +18,11 @@
   </form>
   <form method="post" action="{% url 'platform_school_update' school.pk %}" class="nice-form">{% csrf_token %}
    {% include "deputy/_field.html" with field=profile_form.name %}
+   {% include "deputy/_field.html" with field=profile_form.uses_platform_sms %}
+   {% include "deputy/_field.html" with field=profile_form.send_on_absent %}
+   {% include "deputy/_field.html" with field=profile_form.send_on_late %}
    {% include "deputy/_field.html" with field=profile_form.sms_monthly_limit %}
-   <button class="btn primary sm" type="submit">ذخیرهٔ نام و سقف پیامک</button>
+   <button class="btn primary sm" type="submit">ذخیرهٔ نام و تنظیمات پیامک</button>
   </form>
   <div class="danger-zone">
    <form method="post" action="{% url 'toggle_school' school.pk %}"{% if school.is_active %} onsubmit="return confirm('مدرسه غیرفعال شود؟ هیچ اطلاعاتی پاک نمی‌شود و هر وقت بخواهید دوباره فعال می‌شود.')"{% endif %}>{% csrf_token %}<button class="btn {% if school.is_active %}danger{% else %}success{% endif %}" type="submit">{% if school.is_active %}غیرفعال کردن مدرسه{% else %}فعال کردن مدرسه{% endif %}</button></form>
