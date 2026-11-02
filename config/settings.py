@@ -149,6 +149,8 @@ SMS_PROVIDER = os.getenv("SMS_PROVIDER", "mock").strip().lower()
 SMS_API_KEY = os.getenv("SMS_API_KEY", "").strip()
 SMS_LINE_NUMBER = os.getenv("SMS_LINE_NUMBER", os.getenv("SMS_SENDER", "")).strip()
 SMS_TIMEOUT_SECONDS = int(os.getenv("SMS_TIMEOUT_SECONDS", "10"))
+# Encrypts stored SMS panel API keys; falls back to SECRET_KEY. Changing it means re-entering those keys.
+SMS_ENCRYPTION_KEY = os.getenv("SMS_ENCRYPTION_KEY", "").strip()
 
 SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", str(not DEBUG)).strip().lower() in {"1", "true", "yes", "on"}
 SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", str(not DEBUG)).strip().lower() in {"1", "true", "yes", "on"}

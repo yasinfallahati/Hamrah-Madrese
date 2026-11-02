@@ -2,6 +2,7 @@
 <div class="page-head"><div><h1>پیشخوان</h1><p class="muted">کارهای فوری بالای صفحه هستند: پرداخت‌هایی که منتظر تأیید شما هستند.</p></div>
  <div class="actions"><a class="btn ghost" href="{% url 'platform_schools' %}"><svg><use href="#i-school"/></svg>همهٔ مدارس</a><a class="btn ghost" href="{% url 'platform_plans' %}"><svg><use href="#i-tag"/></svg>قیمت پلن‌ها</a></div></div>
 
+{% if sms_credit_low %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>اعتبار پنل پیامکی کم است.</b> پیش از تمام شدن اعتبار، پنل را شارژ کنید تا پیامک مدارس قطع نشود. <a href="{% url 'platform_sms' %}">پنل پیامکی مدارس</a></div></div>{% endif %}
 <div class="stats">
  <a class="stat" href="{% url 'platform_schools' %}"><div class="st-ic indigo"><svg><use href="#i-school"/></svg></div><div><span>مدارس</span><b>{{ school_total|fa }}</b><small class="muted">{{ counts.trial|fa }} رایگان · {{ counts.active|fa }} اشتراکی</small></div></a>
  <a class="stat" href="{% url 'platform_payments' %}"><div class="st-ic amber"><svg><use href="#i-wallet"/></svg></div><div><span>پرداخت در انتظار</span><b>{{ pending|length|fa }}</b></div></a>

@@ -96,7 +96,9 @@ Open <http://127.0.0.1:8000/login/>. Log in as the super-admin, then create or a
    ```
 3. Tick **فعال‌سازی پنل پیامکی مدرسه** (enable), save, and send a test SMS.
 
-The super-admin can also enter one shared panel at **پنل پیامکی مدارس** (`/management/sms/`) and tick the schools that use it. For those schools the shared panel replaces their own, and its credentials are never shown to them.
+The super-admin can also enter one shared panel at **پنل پیامکی مدارس** (`/management/sms/`) and tick the schools that use it. For those schools the shared panel replaces their own, and its credentials are never shown to them. The same page shows each school's usage this month and, for ParsGreen, the remaining credit; a monthly limit per school is set on that school's page.
+
+Stored API keys are encrypted with `SMS_ENCRYPTION_KEY` (or `SECRET_KEY` when it is empty). If that secret changes, the keys must be entered again. Announcements are sent in batches while the page stays open; if it closes, sending resumes from the same page without repeating messages.
 
 If a school has not enabled its own panel, the server-wide `SMS_PROVIDER`, `SMS_API_KEY` and `SMS_LINE_NUMBER` from `.env` are used. Without any key, messages are only simulated and logged.
 
@@ -223,7 +225,9 @@ python manage.py runserver
 2. سرویس‌دهنده را انتخاب کنید و کلید API و شماره خط را از پنل پیامکی خود وارد کنید. برای سرویس‌های دیگر، نشانی ارسال را بنویسید و به‌جای شماره گیرنده `{to}` و به‌جای متن `{message}` بگذارید.
 3. تیک **فعال‌سازی پنل پیامکی مدرسه** را بزنید، ذخیره کنید و یک پیامک آزمایشی بفرستید.
 
-سوپرادمین هم می‌تواند از **پنل پیامکی مدارس** (`/management/sms/`) یک پنل مشترک وارد کند و مدارسی را که از آن استفاده می‌کنند تیک بزند. برای این مدارس، پنل مشترک جای پنل خودشان را می‌گیرد و اطلاعات آن به مدرسه نشان داده نمی‌شود.
+سوپرادمین هم می‌تواند از **پنل پیامکی مدارس** (`/management/sms/`) یک پنل مشترک وارد کند و مدارسی را که از آن استفاده می‌کنند تیک بزند. برای این مدارس، پنل مشترک جای پنل خودشان را می‌گیرد و اطلاعات آن به مدرسه نشان داده نمی‌شود. مصرف این ماه هر مدرسه و برای پارس‌گرین اعتبار باقی‌مانده هم در همین صفحه دیده می‌شود و سقف ماهانهٔ هر مدرسه از صفحهٔ خود آن مدرسه تنظیم می‌شود.
+
+کلیدهای API با `SMS_ENCRYPTION_KEY` (یا اگر خالی باشد با `SECRET_KEY`) رمز می‌شوند و اگر این مقدار عوض شود باید کلیدها را دوباره وارد کنید. اطلاعیه‌ها تا وقتی صفحه باز است مرحله‌به‌مرحله ارسال می‌شوند؛ اگر صفحه بسته شود، ارسال از همان صفحه بدون پیامک تکراری ادامه پیدا می‌کند.
 
 اگر مدرسه پنل خودش را فعال نکند، تنظیمات پیامک فایل `.env` سرور استفاده می‌شود. بدون هیچ کلیدی، پیامک‌ها فقط شبیه‌سازی و در گزارش ثبت می‌شوند.
 

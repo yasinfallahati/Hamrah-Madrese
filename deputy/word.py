@@ -134,7 +134,7 @@ def report_card_docx(report_card):
     table = document.add_table(rows=len(rows) + 2, cols=grade_count + 2)
     table.style = "Table Grid"
     _rtl_table(table, (subject_width, *([grade_width] * grade_count), average_width))
-    headers = ("درس", *(f"نمرهٔ {fa_number(n)}" for n in range(1, grade_count + 1)), "میانگین")
+    headers = ("درس", *(f"نمرهٔ {fa_number(n)}" for n in range(1, grade_count + 1)), "نمرهٔ نهایی")
     for col, title in enumerate(headers):
         _shade(table.cell(0, col), HEADER_FILL)
         _cell_text(table.cell(0, col), title, bold=True, center=True)

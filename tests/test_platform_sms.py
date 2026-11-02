@@ -31,7 +31,10 @@ class PlatformSMSPanelTests(TestCase):
         self.url = reverse("platform_sms")
 
     def save(self, schools=(), **data):
-        payload = {"action": "save", "sms_gateway": "kavenegar", "sms_http_method": "GET", "schools": [s.pk for s in schools]}
+        payload = {
+            "action": "save", "sms_gateway": "kavenegar", "sms_http_method": "GET", "sms_credit_warning": "100000",
+            "schools": [s.pk for s in schools],
+        }
         payload.update(data)
         return self.client.post(self.url, payload)
 
@@ -219,7 +222,8 @@ class PlatformSMSPanelTests(TestCase):
 
         self.assertEqual(log.status, "failed")
 
-    def test_parsgreen_can_be_chosen_and_requires_key(self):
+    @mock.patch("deputy.sms._open", return_value=(200, b'{"Amount": 500000, "R_Success": true}'))
+    def test_parsgreen_can_be_chosen_and_requires_key(self, _open):
         self.client.force_login(self.admin)
 
         rejected = self.save(schools=[self.school], sms_gateway="parsgreen")

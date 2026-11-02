@@ -8,6 +8,7 @@ from datetime import timedelta
 
 import jdatetime
 from django.contrib import messages
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -24,6 +25,7 @@ from .forms import (
     PlatformSettingsForm,
     PlatformSMSForm,
     SchoolAccessForm,
+    SchoolProfileForm,
     SMSTestForm,
 )
 from .models import (
@@ -32,8 +34,9 @@ from .models import (
     PlatformSettings,
     School,
     SchoolAccount,
+    SMSLog,
 )
-from .sms import deliver, platform_config
+from .sms import CREDIT_CACHE_KEY, deliver, month_start, platform_config, platform_credit, platform_credit_is_low
 from .utils import jalali, to_en_digits
 from .views import XLSX, _back, _int_param, platform_admin_required
 
@@ -73,6 +76,7 @@ def school_management(request):
         ).order_by("access_until"),
         "expired": School.objects.filter(_state_q(School.EXPIRED, today)).order_by("-access_until")[:8],
         "site": site,
+        "sms_credit_low": platform_credit_is_low(),
     })
 
 
@@ -125,6 +129,7 @@ def platform_school_detail(request, pk):
         "deputy_count": roles.get(SchoolAccount.DEPUTY, 0),
         "teacher_count": roles.get(SchoolAccount.TEACHER, 0),
         "access_form": SchoolAccessForm(initial={"access_until": jalali(school.access_until)}),
+        "profile_form": SchoolProfileForm(instance=school),
         "payments": school.payment_requests.all()[:20],
         "attendance_count": school.attendance_records.count(),
     })
@@ -157,6 +162,19 @@ def platform_school_access(request, pk):
         else:
             messages.success(request, f"محدودیت زمانی «{school.name}» برداشته شد.")
     school.save(update_fields=["access_until"])
+    return redirect("platform_school_detail", pk)
+
+
+@platform_admin_required
+@require_POST
+def platform_school_update(request, pk):
+    school = get_object_or_404(School, pk=pk)
+    form = SchoolProfileForm(request.POST, instance=school)
+    if form.is_valid():
+        form.save()
+        messages.success(request, f"اطلاعات «{school.name}» ذخیره شد.")
+    else:
+        messages.error(request, "نام مدرسه الزامی است و سقف پیامک باید عدد باشد.")
     return redirect("platform_school_detail", pk)
 
 
@@ -271,6 +289,7 @@ def platform_sms(request):
     if action == "save":
         if form.is_valid():
             form.save()
+            cache.delete(CREDIT_CACHE_KEY)
             messages.success(request, "پنل پیامکی و فهرست مدارس ذخیره شد.")
             return redirect("platform_sms")
         messages.error(request, "برخی فیلدها نیاز به اصلاح دارند.")
@@ -285,9 +304,23 @@ def platform_sms(request):
             else:
                 messages.error(request, f"ارسال پیامک آزمایشی ناموفق بود: {error}")
         return redirect("platform_sms")
+    cfg = platform_config()
+    this_month = Q(
+        sms_logs__via_platform=True, sms_logs__created_at__date__gte=month_start(),
+    )
     return render(request, "deputy/platform/sms.html", {
         "form": form,
         "test_form": test_form,
-        "panel_ready": platform_config() is not None,
+        "panel_ready": cfg is not None,
         "selected_count": School.objects.filter(uses_platform_sms=True).count(),
+        "credit_supported": cfg is not None and cfg.provider == "parsgreen",
+        "credit": platform_credit(),
+        "credit_low": platform_credit_is_low(),
+        "usage": School.objects.filter(uses_platform_sms=True).annotate(
+            month_sent=Count("sms_logs", filter=this_month & Q(sms_logs__status="sent")),
+            month_failed=Count("sms_logs", filter=this_month & Q(sms_logs__status="failed")),
+        ),
+        "last_failure": SMSLog.objects.filter(via_platform=True, status="failed").exclude(
+            internal_error="",
+        ).select_related("school").order_by("-created_at", "-pk").first(),
     })

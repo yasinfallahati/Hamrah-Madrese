@@ -180,10 +180,11 @@ class PlatformSMSForm(forms.ModelForm):
 
     class Meta:
         model = PlatformSettings
-        fields = ["sms_gateway", "sms_api_key", "sms_line_number", "sms_api_url", "sms_http_method"]
+        fields = ["sms_gateway", "sms_api_key", "sms_line_number", "sms_api_url", "sms_http_method", "sms_credit_warning"]
         widgets = {
             # new-password stops browsers filling in the admin's login password here.
             "sms_api_key": forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password", "dir": "ltr"}),
+            "sms_credit_warning": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
             "sms_line_number": SMSGatewayForm.Meta.widgets["line_number"],
             "sms_api_url": SMSGatewayForm.Meta.widgets["api_url"],
         }
@@ -416,6 +417,13 @@ class PlanForm(forms.ModelForm):
         if original is not None and price is not None and original <= price:
             self.add_error("original_price", "قیمت قبل از تخفیف باید از قیمت پلن بیشتر باشد؛ یا خالی بگذارید.")
         return cleaned
+
+
+class SchoolProfileForm(forms.ModelForm):
+    class Meta:
+        model = School
+        fields = ["name", "sms_monthly_limit"]
+        widgets = {"sms_monthly_limit": forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric"})}
 
 
 class PlatformSettingsForm(forms.ModelForm):

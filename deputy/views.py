@@ -16,7 +16,7 @@ from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Avg, Count, Q
-from django.http import Http404, HttpResponse, HttpResponseForbidden
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -67,7 +67,14 @@ from .models import (
     TeachingAssignment,
 )
 from .subject_catalog import SUGGESTED_SUBJECTS
-from .sms import gateway_config, provider_label, provider_name, send_sms
+from .sms import (
+    gateway_config,
+    provider_label,
+    provider_name,
+    queue_sms,
+    send_queued,
+    send_sms,
+)
 from .subject_catalog import subject_sort_key
 from .utils import jalali, parse_jalali, report_period, score_text
 from .word import report_card_docx as report_card_docx_bytes
@@ -1010,29 +1017,30 @@ def announcements(request):
         phones = {}
         for s in studs:
             phones.setdefault(s.parent_mobile, s)
-        sent = simulated = failed = 0
         for phone, s in phones.items():
-            sms_log = send_sms(
-                phone, text, "announcement", school=school, student=s, announcement=ann,
-            )
-            if sms_log.status == "sent":
-                sent += 1
-            elif sms_log.status == "simulated":
-                simulated += 1
-            else:
-                failed += 1
+            queue_sms(phone, text, "announcement", school=school, student=s, announcement=ann)
         ann.recipients = len(phones)
         ann.save(update_fields=["recipients"])
-        messages.success(
-            request,
-            f"پیام برای {len(phones)} ولی بررسی شد "
-            f"({sent} ارسال‌شده، {simulated} شبیه‌سازی، {failed} ناموفق).",
-        )
-        return redirect("announcements")
-    history = Announcement.objects.filter(school=school).prefetch_related("classes").annotate(
+        return redirect(f"{reverse('announcements')}?send={ann.pk}")
+    history = list(Announcement.objects.filter(school=school).prefetch_related("classes").annotate(
         ok=Count("sms_logs", filter=Q(sms_logs__status__in=["sent", "simulated"])),
-        bad=Count("sms_logs", filter=Q(sms_logs__status="failed")))
-    return render(request, "deputy/announcements.html", {"form": form, "history": history})
+        bad=Count("sms_logs", filter=Q(sms_logs__status="failed")),
+        pending=Count("sms_logs", filter=Q(sms_logs__status__in=["queued", "sending"]))))
+    return render(request, "deputy/announcements.html", {
+        "form": form,
+        "history": history,
+        "unfinished": next((a for a in history if a.pending), None),
+        "send_now": _int_param(request.GET.get("send")),
+    })
+
+
+@school_required
+@deputy_only
+@require_POST
+def announcement_send(request, pk):
+    """Send the next batch; the page calls this repeatedly until the announcement is finished."""
+    announcement = get_object_or_404(Announcement.objects.select_related("school"), pk=pk, school=request.school)
+    return JsonResponse(send_queued(announcement))
 
 
 @school_required

@@ -6,3 +6,4 @@ psycopg[binary]>=3.1.0
 gunicorn>=23.0.0
 whitenoise>=6.9.0
 jdatetime>=5.0
+cryptography>=42

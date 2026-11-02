@@ -1,7 +1,22 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}اطلاع‌رسانی{% endblock %}{% block crumb %}اطلاع‌رسانی به والدین{% endblock %}{% block content %}
 <div class="page-head"><div><h1>اطلاع‌رسانی به والدین</h1><p class="muted">یک بار بنویسید، برای همه والدین یا کلاس‌های انتخابی پیامک شود.</p></div></div>
+{% if unfinished %}<div class="banner warn" id="send-progress" data-url="{% url 'announcement_send' unfinished.pk %}" data-done="{% url 'announcements' %}"{% if send_now == unfinished.pk %} data-auto="1"{% endif %}>{% csrf_token %}<svg><use href="#i-mega"/></svg><div class="send-text">{{ unfinished.pending }} پیامک از این اطلاعیه هنوز ارسال نشده است. هنگام ارسال این صفحه را باز نگه دارید؛ اگر بسته شد، بعداً از همین‌جا ادامه دهید.</div><button class="btn primary sm" type="button">ادامهٔ ارسال</button></div>{% endif %}
 <div class="grid g-2-3">
 <div class="card"><div class="card-h"><h3>پیام جدید</h3></div><form method="post" class="nice-form" onsubmit="return confirm('پیام برای والدین ارسال شود؟')">{% csrf_token %}{{ form.as_p }}<button class="btn primary"><svg><use href="#i-mega"/></svg>ارسال پیامک</button></form></div>
 <div class="card"><div class="card-h"><h3>تاریخچه ارسال</h3></div>{% if history %}<div class="tbl tall"><table><thead><tr><th>زمان</th><th>متن</th><th>گیرندگان</th><th>کلاس‌ها</th><th>نتیجه</th></tr></thead><tbody>
-{% for a in history %}<tr><td class="ltr nowrap">{{ a.created_at|jdate }}</td><td class="msg">{{ a.text|linebreaksbr }}</td><td><b>{{ a.recipients }}</b></td><td>{% for c in a.classes.all %}<span class="badge neutral">{{ c }}</span> {% empty %}<span class="badge neutral">همه</span>{% endfor %}</td><td><span class="badge present">{{ a.ok }} موفق</span>{% if a.bad %} <span class="badge absent">{{ a.bad }} ناموفق</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% for a in history %}<tr><td class="ltr nowrap">{{ a.created_at|jdate }}</td><td class="msg">{{ a.text|linebreaksbr }}</td><td><b>{{ a.recipients }}</b></td><td>{% for c in a.classes.all %}<span class="badge neutral">{{ c }}</span> {% empty %}<span class="badge neutral">همه</span>{% endfor %}</td><td><span class="badge present">{{ a.ok }} موفق</span>{% if a.bad %} <span class="badge absent">{{ a.bad }} ناموفق</span>{% endif %}{% if a.pending %} <span class="badge late">{{ a.pending }} در صف</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
 {% else %}{% include "deputy/empty.html" with icon="mega" title="هنوز اطلاعیه‌ای ارسال نشده" text="مثلاً: «کارنامه‌ها امروز تحویل داده شد.»" %}{% endif %}</div></div>{% endblock %}
+{% block scripts %}<script>
+(()=>{const box=document.getElementById('send-progress');if(!box)return;
+ const button=box.querySelector('button'),text=box.querySelector('.send-text'),token=box.querySelector('[name=csrfmiddlewaretoken]').value;
+ const fa=(n)=>n.toLocaleString('fa-IR');let running=false;
+ async function run(){if(running)return;running=true;button.hidden=true;text.textContent='در حال ارسال؛ این صفحه را باز نگه دارید…';
+  try{while(true){const response=await fetch(box.dataset.url,{method:'POST',headers:{'X-CSRFToken':token}});
+    if(!response.ok)throw new Error(response.status);
+    const p=await response.json();text.textContent=`در حال ارسال: ${fa(p.done)} از ${fa(p.total)} پیامک؛ این صفحه را باز نگه دارید…`;
+    if(p.finished){location.href=box.dataset.done;return}
+    await new Promise((resolve)=>setTimeout(resolve,500));}}
+  catch(_){text.textContent='ارسال متوقف شد؛ پیامک‌های ارسال‌شده دوباره فرستاده نمی‌شوند. برای ادامه دکمه را بزنید.';button.hidden=false;running=false}}
+ button.addEventListener('click',run);if(box.dataset.auto)run();
+})();
+</script>{% endblock %}

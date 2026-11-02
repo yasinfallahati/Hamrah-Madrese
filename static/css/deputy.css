@@ -1837,7 +1837,7 @@ details.fold[open]>summary{margin-bottom:14px}
 @media(max-width:700px){.app .workspace-rail .rail-calendar{display:none}}
 @media(max-width:1200px){.app .workspace-rail{width:auto;padding:0;background:transparent}}
 .tbl.full{max-height:none}.tbl.full+.fld-check{margin-top:14px}
-.sms-test-card{margin-top:18px}
+.sms-test-card{margin-top:18px}.sms-credit{margin-bottom:18px}
 .sms-school-search{width:100%;margin-bottom:10px}
 .sms-school-list{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto}
 .sms-school{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #e7edef;border-radius:12px;cursor:pointer}

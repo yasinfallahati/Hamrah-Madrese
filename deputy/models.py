@@ -7,6 +7,7 @@ from django.db import models
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils import timezone
 
+from .fields import EncryptedCharField
 from .subject_catalog import subject_sort_key
 
 SMS_GATEWAY_CHOICES = [
@@ -30,6 +31,10 @@ class School(models.Model):
     access_until = models.DateField("پایان اشتراک", null=True, blank=True)
     on_trial = models.BooleanField("دورهٔ رایگان", default=False)
     uses_platform_sms = models.BooleanField("استفاده از پنل پیامکی سامانه", default=False)
+    sms_monthly_limit = models.PositiveIntegerField(
+        "سقف پیامک ماهانه از پنل سامانه", null=True, blank=True,
+        help_text="تعداد پیامکی که این مدرسه در هر ماه شمسی می‌تواند از پنل شما بفرستد. خالی یعنی بدون سقف.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     DISABLED, UNLIMITED, TRIAL, ACTIVE, EXPIRED = "disabled", "unlimited", "trial", "active", "expired"
@@ -123,10 +128,14 @@ class PlatformSettings(models.Model):
     support_phone = models.CharField("شماره پشتیبانی", max_length=20, blank=True)
     # The platform's own SMS panel, used by schools with School.uses_platform_sms.
     sms_gateway = models.CharField("سرویس‌دهنده پیامک", max_length=20, choices=SMS_GATEWAY_CHOICES, default="kavenegar")
-    sms_api_key = models.CharField("کلید API / توکن", max_length=255, blank=True)
+    sms_api_key = EncryptedCharField("کلید API / توکن", max_length=600, blank=True)
     sms_line_number = models.CharField("شماره خط ارسال", max_length=30, blank=True)
     sms_api_url = models.CharField("نشانی وب‌سرویس (URL)", max_length=500, blank=True)
     sms_http_method = models.CharField("روش ارسال درخواست", max_length=4, choices=SMS_METHOD_CHOICES, default="GET")
+    sms_credit_warning = models.PositiveBigIntegerField(
+        "هشدار کم شدن اعتبار پنل", default=100000,
+        help_text="وقتی اعتبار پنل از این مقدار کمتر شود، در پیشخوان هشدار می‌بینید. فعلاً فقط برای پارس‌گرین.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -477,7 +486,13 @@ class Announcement(models.Model):
 
 class SMSLog(models.Model):
     KIND_CHOICES = [("absent", "غیبت"), ("late", "تأخیر"), ("announcement", "اطلاع‌رسانی"), ("test", "آزمایشی")]
-    STATUS_CHOICES = [("simulated", "شبیه‌سازی"), ("sent", "ارسال شد"), ("failed", "ناموفق")]
+    STATUS_CHOICES = [
+        ("simulated", "شبیه‌سازی"),
+        ("sent", "تحویل سرویس پیامک شد"),
+        ("failed", "ناموفق"),
+        ("queued", "در صف ارسال"),
+        ("sending", "در حال ارسال"),
+    ]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="sms_logs")
     phone = models.CharField(max_length=11)
     message = models.TextField()
@@ -486,6 +501,10 @@ class SMSLog(models.Model):
     provider = models.CharField(max_length=20, blank=True)
     provider_ref = models.CharField(max_length=100, blank=True)
     error = models.TextField(blank=True)
+    via_platform = models.BooleanField(default=False)
+    # The provider's own message for the platform admin; schools only see `error`.
+    internal_error = models.TextField(blank=True)
+    claimed_at = models.DateTimeField(null=True, blank=True)
     student = models.ForeignKey(Student, null=True, blank=True, on_delete=models.SET_NULL)
     attendance = models.ForeignKey(Attendance, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
     announcement = models.ForeignKey(Announcement, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
@@ -520,7 +539,7 @@ class SMSSettings(models.Model):
     METHOD_CHOICES = SMS_METHOD_CHOICES
     gateway_enabled = models.BooleanField("فعال‌سازی پنل پیامکی مدرسه", default=False)
     gateway = models.CharField("سرویس‌دهنده پیامک", max_length=20, choices=GATEWAY_CHOICES, default=KAVENEGAR)
-    api_key = models.CharField("کلید API / توکن", max_length=255, blank=True)
+    api_key = EncryptedCharField("کلید API / توکن", max_length=600, blank=True)
     line_number = models.CharField("شماره خط ارسال", max_length=30, blank=True)
     api_url = models.CharField("نشانی وب‌سرویس (URL)", max_length=500, blank=True)
     http_method = models.CharField("روش ارسال درخواست", max_length=4, choices=METHOD_CHOICES, default="GET")

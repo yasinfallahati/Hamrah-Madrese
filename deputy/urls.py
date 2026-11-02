@@ -28,6 +28,11 @@ urlpatterns = [
         platform_admin.platform_school_access,
         name="platform_school_access",
     ),
+    path(
+        "management/schools/<int:pk>/profile/",
+        platform_admin.platform_school_update,
+        name="platform_school_update",
+    ),
     path("management/schools/<int:pk>/toggle/", platform_admin.toggle_school, name="toggle_school"),
     path(
         "management/schools/<int:pk>/export.xlsx",
@@ -65,6 +70,7 @@ urlpatterns = [
     path("sms/", views.sms_panel, name="sms"),
     path("sms/gateway/", views.sms_gateway, name="sms_gateway"),
     path("announcements/", views.announcements, name="announcements"),
+    path("announcements/<int:pk>/send/", views.announcement_send, name="announcement_send"),
     path("grades/", views.school_grades, name="school_grades"),
     path("grades/<int:pk>/edit/", views.grade_edit, name="grade_edit"),
     path("grades/report-items/<int:pk>/edit/", views.report_item_edit, name="report_item_edit"),

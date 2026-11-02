@@ -10,13 +10,19 @@ import ipaddress
 import json
 import logging
 import socket
+import time
 from dataclasses import dataclass
+from datetime import timedelta
 from http.client import HTTPSConnection
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
+import jdatetime
 from django.conf import settings
+from django.core.cache import cache
+from django.db.models import Count
+from django.utils import timezone
 
 from .models import PlatformSettings, SMSLog, SMSSettings
 
@@ -32,6 +38,14 @@ PROVIDER_LABELS = {
 CUSTOM_PLACEHOLDERS = ("to", "message", "sender", "api_key")
 PLATFORM_PANEL_LABEL = "پنل پیامکی سامانه"
 PLATFORM_PANEL_ERROR = "ارسال از پنل پیامکی سامانه ناموفق بود؛ با پشتیبانی تماس بگیرید."
+PLATFORM_LIMIT_ERROR = "سقف ماهانهٔ پیامک این مدرسه تمام شده است؛ با پشتیبانی تماس بگیرید."
+STALE_CLAIM_ERROR = "نتیجهٔ ارسال مشخص نشد؛ برای جلوگیری از پیامک تکراری دوباره ارسال نشد."
+# One web request sends for at most this long, well under the server's 60 second limit.
+BATCH_SECONDS = 15
+STALE_CLAIM = timedelta(minutes=10)
+CREDIT_CACHE_KEY = "platform-sms-credit"
+CREDIT_CACHE_SECONDS = 300
+CREDIT_RETRY_SECONDS = 60
 
 
 class SMSError(Exception):
@@ -183,6 +197,36 @@ def _parsgreen(cfg, phone, text):
     return str(entries[0].get("ReqID", ""))
 
 
+def _parsgreen_credit(cfg):
+    req = Request("https://sms.parsgreen.ir/Apiv2/User/Credit", data=b"{}", method="POST", headers={
+        "Authorization": f"basic apikey:{cfg.api_key}", "Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        _, raw = _open(req)
+        body = json.loads(raw.decode())
+    except (SMSError, URLError, OSError, ValueError) as exc:
+        log.warning("[SMS-CREDIT-FAILED] %s", exc)
+        return None
+    return body.get("Amount") if body.get("R_Success") else None
+
+
+def platform_credit():
+    """The platform panel's remaining credit (cached), or None when it can't be read."""
+    cfg = platform_config()
+    if cfg is None or cfg.provider != "parsgreen":
+        return None
+    cached = cache.get(CREDIT_CACHE_KEY)
+    if cached is not None:
+        return cached["amount"]
+    amount = _parsgreen_credit(cfg)
+    cache.set(CREDIT_CACHE_KEY, {"amount": amount}, CREDIT_RETRY_SECONDS if amount is None else CREDIT_CACHE_SECONDS)
+    return amount
+
+
+def platform_credit_is_low():
+    credit = platform_credit()
+    return credit is not None and credit < PlatformSettings.get().sms_credit_warning
+
+
 def _custom(cfg, phone, text):
     values = {"to": phone, "message": text, "sender": cfg.line_number, "api_key": cfg.api_key}
     url = cfg.api_url
@@ -231,19 +275,85 @@ def deliver(cfg, phone, text):
         return "", str(exc)[:500]
 
 
-def send_sms(phone, text, kind, **links):
-    cfg = gateway_config(links.get("school"))
-    entry = SMSLog(phone=phone, message=text, kind=kind, provider=cfg.provider, **links)
+def month_start(today=None):
+    """Gregorian date of the first day of the current Jalali month."""
+    return jdatetime.date.fromgregorian(date=today or timezone.localdate()).replace(day=1).togregorian()
+
+
+def _limit_reached(school):
+    if school.sms_monthly_limit is None:
+        return False
+    used = SMSLog.objects.filter(
+        school=school, via_platform=True, status="sent", created_at__date__gte=month_start(),
+    ).count()
+    return used >= school.sms_monthly_limit
+
+
+def _dispatch(entry, cfg):
+    """Send a log entry through cfg and record the outcome on it, without saving."""
+    entry.provider = cfg.provider
+    entry.via_platform = cfg.source == "platform"
     if cfg.provider == "mock":
         entry.status = "simulated"
-        log.warning("[SMS-SIMULATED] to=%s kind=%s text=%s", phone, kind, text)
-    else:
-        entry.provider_ref, error = deliver(cfg, phone, text)
-        entry.status = "sent" if error is None else "failed"
-        if error is not None and cfg.source == "platform":
-            # Details about the platform admin's account stay out of the school's log.
-            log.error("[SMS-PLATFORM-FAILED] school=%s kind=%s error=%s", entry.school_id, kind, error)
-            error = PLATFORM_PANEL_ERROR
-        entry.error = error or ""
+        log.warning("[SMS-SIMULATED] to=%s kind=%s text=%s", entry.phone, entry.kind, entry.message)
+        return
+    if entry.via_platform and _limit_reached(entry.school):
+        entry.status = "failed"
+        entry.error = entry.internal_error = PLATFORM_LIMIT_ERROR
+        return
+    entry.provider_ref, error = deliver(cfg, entry.phone, entry.message)
+    entry.status = "sent" if error is None else "failed"
+    if error is not None and entry.via_platform:
+        # Details about the platform admin's account stay out of the school's log.
+        log.error("[SMS-PLATFORM-FAILED] school=%s kind=%s error=%s", entry.school_id, entry.kind, error)
+        entry.internal_error = error
+        error = PLATFORM_PANEL_ERROR
+    entry.error = error or ""
+
+
+def send_sms(phone, text, kind, **links):
+    entry = SMSLog(phone=phone, message=text, kind=kind, **links)
+    _dispatch(entry, gateway_config(links.get("school")))
     entry.save()
     return entry
+
+
+def queue_sms(phone, text, kind, **links):
+    return SMSLog.objects.create(phone=phone, message=text, kind=kind, status="queued", **links)
+
+
+def announcement_progress(announcement):
+    counts = dict(announcement.sms_logs.order_by().values_list("status").annotate(n=Count("pk")))
+    total = sum(counts.values())
+    pending = counts.get("queued", 0) + counts.get("sending", 0)
+    return {
+        "total": total,
+        "done": total - pending,
+        "sent": counts.get("sent", 0) + counts.get("simulated", 0),
+        "failed": counts.get("failed", 0),
+        "finished": pending == 0,
+    }
+
+
+def send_queued(announcement, seconds=BATCH_SECONDS):
+    """Send an announcement's queued messages for up to `seconds`, and at least one.
+
+    Each message is claimed before sending, so overlapping requests never send it twice. A
+    message claimed by a request that died is failed instead of resent, since it may have gone out.
+    """
+    logs = announcement.sms_logs
+    logs.filter(status="sending", claimed_at__lt=timezone.now() - STALE_CLAIM).update(
+        status="failed", error=STALE_CLAIM_ERROR,
+    )
+    cfg = gateway_config(announcement.school)
+    deadline = time.monotonic() + seconds
+    while True:
+        entry = logs.filter(status="queued").order_by("pk").select_related("school").first()
+        if entry is None:
+            break
+        if logs.filter(pk=entry.pk, status="queued").update(status="sending", claimed_at=timezone.now()):
+            _dispatch(entry, cfg)
+            entry.save()
+        if time.monotonic() >= deadline:
+            break
+    return announcement_progress(announcement)

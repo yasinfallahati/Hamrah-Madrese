@@ -1,6 +1,9 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}پنل پیامکی مدارس{% endblock %}{% block crumb %}پنل پیامکی مدارس{% endblock %}{% block content %}
 <div class="page-head"><div><h1>پنل پیامکی مدارس</h1><p class="muted">اطلاعات پنل پیامکی خودتان را وارد کنید و مدارسی را که باید از آن پیامک بفرستند انتخاب کنید. برای این مدارس، پنل شما جای پنل خودشان را می‌گیرد.</p></div>
 <span class="badge {% if panel_ready %}present{% else %}late{% endif %} lg">{% if panel_ready %}فعال برای {{ selected_count|fa }} مدرسه{% else %}پنل هنوز تنظیم نشده{% endif %}</span></div>
+{% if credit_low %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>اعتبار پنل پیامکی کم است.</b> پیش از تمام شدن اعتبار، پنل را شارژ کنید تا پیامک مدارس قطع نشود.</div></div>{% endif %}
+{% if credit_supported %}<section class="card sms-credit"><div class="card-h"><div><h3>اعتبار پنل</h3><span class="muted sm">{% if credit is None %}اعتبار از پارس‌گرین دریافت نشد؛ کلید و اتصال را بررسی کنید.{% else %}<b class="money">{{ credit|toman }}</b> واحد{% endif %}</span></div></div></section>{% endif %}
+{% if last_failure %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>آخرین خطای پنل:</b> {{ last_failure.internal_error }} — {{ last_failure.school.name }} ({{ last_failure.created_at|jdate }})</div></div>{% endif %}
 <form method="post" class="nice-form" autocomplete="off">{% csrf_token %}<input type="hidden" name="action" value="save">
  {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
  <div class="grid g-3-2">
@@ -12,6 +15,7 @@
     {% include "deputy/_field.html" with field=form.sms_line_number %}
     {% include "deputy/_field.html" with field=form.sms_http_method %}
     {% include "deputy/_field.html" with field=form.sms_api_url wide=True %}
+    {% include "deputy/_field.html" with field=form.sms_credit_warning wide=True %}
    </div>
   </section>
   <section class="card">
@@ -26,6 +30,12 @@
  </div>
  <div class="save-bar"><button class="btn primary lg" type="submit">ذخیرهٔ پنل و مدارس</button></div>
 </form>
+<section class="card sms-test-card">
+ <div class="card-h"><div><h3>مصرف این ماه مدارس</h3><span class="muted sm">از ابتدای ماه شمسی؛ هر پیامک، بدون توجه به طول متن، یکی شمرده می‌شود. سقف هر مدرسه از صفحهٔ همان مدرسه تنظیم می‌شود.</span></div></div>
+ {% if usage %}<div class="tbl"><table><thead><tr><th>مدرسه</th><th>تحویل سرویس</th><th>ناموفق</th><th>سقف ماهانه</th></tr></thead><tbody>
+ {% for school in usage %}<tr><td><a href="{% url 'platform_school_detail' school.pk %}">{{ school.name }}</a></td><td>{{ school.month_sent|fa }}</td><td>{{ school.month_failed|fa }}</td><td>{% if school.sms_monthly_limit is None %}بدون سقف{% else %}{{ school.sms_monthly_limit|fa }}{% endif %}</td></tr>{% endfor %}
+ </tbody></table></div>{% else %}<div class="chart-empty">هنوز مدرسه‌ای به پنل شما وصل نشده است.</div>{% endif %}
+</section>
 <section class="card sms-test-card">
  <div class="card-h"><div><h3>ارسال پیامک آزمایشی</h3><span class="muted sm">پس از ذخیره، با یک پیامک به شمارهٔ خودتان پنل را امتحان کنید. پیام خطای کامل درگاه فقط اینجا نمایش داده می‌شود.</span></div></div>
  <form method="post" class="nice-form">{% csrf_token %}<input type="hidden" name="action" value="test">
