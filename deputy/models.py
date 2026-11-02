@@ -8,6 +8,14 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils import timezone
 
 
+SMS_GATEWAY_CHOICES = [
+    ("kavenegar", "کاوه‌نگار"),
+    ("smsir", "SMS.ir"),
+    ("custom", "سرویس دیگر (نشانی وب‌سرویس)"),
+]
+SMS_METHOD_CHOICES = [("GET", "GET"), ("POST", "POST (JSON)")]
+
+
 def school_code():
     return uuid.uuid4().hex[:10].upper()
 
@@ -19,6 +27,7 @@ class School(models.Model):
     # Last day the school may use the panel; empty means no time limit.
     access_until = models.DateField("پایان اشتراک", null=True, blank=True)
     on_trial = models.BooleanField("دورهٔ رایگان", default=False)
+    uses_platform_sms = models.BooleanField("استفاده از پنل پیامکی سامانه", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     DISABLED, UNLIMITED, TRIAL, ACTIVE, EXPIRED = "disabled", "unlimited", "trial", "active", "expired"
@@ -110,6 +119,12 @@ class PlatformSettings(models.Model):
                 "پس از بررسی و تأیید پرداخت، اشتراک مدرسه فعال می‌شود.",
     )
     support_phone = models.CharField("شماره پشتیبانی", max_length=20, blank=True)
+    # The platform's own SMS panel, used by schools with School.uses_platform_sms.
+    sms_gateway = models.CharField("سرویس‌دهنده پیامک", max_length=20, choices=SMS_GATEWAY_CHOICES, default="kavenegar")
+    sms_api_key = models.CharField("کلید API / توکن", max_length=255, blank=True)
+    sms_line_number = models.CharField("شماره خط ارسال", max_length=30, blank=True)
+    sms_api_url = models.CharField("نشانی وب‌سرویس (URL)", max_length=500, blank=True)
+    sms_http_method = models.CharField("روش ارسال درخواست", max_length=4, choices=SMS_METHOD_CHOICES, default="GET")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -494,12 +509,8 @@ class SMSSettings(models.Model):
 
     # Per-school SMS gateway. When disabled, the server-wide .env settings are used.
     KAVENEGAR, SMSIR, CUSTOM = "kavenegar", "smsir", "custom"
-    GATEWAY_CHOICES = [
-        (KAVENEGAR, "کاوه‌نگار"),
-        (SMSIR, "SMS.ir"),
-        (CUSTOM, "سرویس دیگر (نشانی وب‌سرویس)"),
-    ]
-    METHOD_CHOICES = [("GET", "GET"), ("POST", "POST (JSON)")]
+    GATEWAY_CHOICES = SMS_GATEWAY_CHOICES
+    METHOD_CHOICES = SMS_METHOD_CHOICES
     gateway_enabled = models.BooleanField("فعال‌سازی پنل پیامکی مدرسه", default=False)
     gateway = models.CharField("سرویس‌دهنده پیامک", max_length=20, choices=GATEWAY_CHOICES, default=KAVENEGAR)
     api_key = models.CharField("کلید API / توکن", max_length=255, blank=True)

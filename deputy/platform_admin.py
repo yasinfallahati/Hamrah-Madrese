@@ -23,8 +23,10 @@ from .forms import (
     GradeScoreEditForm,
     PlanForm,
     PlatformSettingsForm,
+    PlatformSMSForm,
     ReportCardScoreEditForm,
     SchoolAccessForm,
+    SMSTestForm,
 )
 from .models import (
     PaymentRequest,
@@ -35,6 +37,7 @@ from .models import (
     SchoolAccount,
     StudentGrade,
 )
+from .sms import deliver, platform_config
 from .utils import jalali, to_en_digits
 from .views import XLSX, _int_param, platform_admin_required
 
@@ -276,6 +279,38 @@ def platform_settings(request):
             return redirect("platform_settings")
         messages.error(request, "برخی فیلدها نیاز به اصلاح دارند.")
     return render(request, "deputy/platform/settings.html", {"form": form, "site": site})
+
+
+@never_cache
+@platform_admin_required
+def platform_sms(request):
+    site = PlatformSettings.get()
+    action = request.POST.get("action") if request.method == "POST" else None
+    form = PlatformSMSForm(request.POST if action == "save" else None, instance=site)
+    test_form = SMSTestForm(request.POST if action == "test" else None)
+    if action == "save":
+        if form.is_valid():
+            form.save()
+            messages.success(request, "پنل پیامکی و فهرست مدارس ذخیره شد.")
+            return redirect("platform_sms")
+        messages.error(request, "برخی فیلدها نیاز به اصلاح دارند.")
+    if action == "test" and test_form.is_valid():
+        cfg = platform_config()
+        if cfg is None:
+            messages.error(request, "ابتدا اطلاعات پنل پیامکی را ذخیره کنید.")
+        else:
+            _, error = deliver(cfg, test_form.cleaned_data["phone"], "پیامک آزمایشی پنل پیامکی همراه مدرسه")
+            if error is None:
+                messages.success(request, "پیامک آزمایشی با موفقیت به درگاه تحویل شد.")
+            else:
+                messages.error(request, f"ارسال پیامک آزمایشی ناموفق بود: {error}")
+        return redirect("platform_sms")
+    return render(request, "deputy/platform/sms.html", {
+        "form": form,
+        "test_form": test_form,
+        "panel_ready": platform_config() is not None,
+        "selected_count": School.objects.filter(uses_platform_sms=True).count(),
+    })
 
 
 @platform_admin_required

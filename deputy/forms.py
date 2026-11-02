@@ -90,6 +90,30 @@ class SMSSettingsForm(forms.ModelForm):
         widgets = {"absent_template": forms.Textarea(attrs={"rows": 3}), "late_template": forms.Textarea(attrs={"rows": 3})}
 
 
+def gateway_errors(gateway, api_key, line, url, method):
+    """Problems in an SMS panel's settings, as {setting name: message}."""
+    errors = {}
+    if gateway in (SMSSettings.KAVENEGAR, SMSSettings.SMSIR) and not api_key:
+        errors["api_key"] = "کلید API پنل پیامکی را وارد کنید."
+    if gateway == SMSSettings.SMSIR and not line.isdigit():
+        errors["line_number"] = "برای SMS.ir شماره خط عددی الزامی است."
+    if gateway == SMSSettings.CUSTOM:
+        if not url:
+            errors["api_url"] = "نشانی وب‌سرویس پنل پیامکی را وارد کنید."
+            return errors
+        sample = url
+        for key in ("to", "message", "sender", "api_key"):
+            sample = sample.replace("{" + key + "}", "x")
+        parts = urlsplit(sample)
+        if parts.scheme != "https" or not parts.hostname:
+            errors["api_url"] = "نشانی باید کامل باشد و با https:// شروع شود."
+        elif "{" in sample or "}" in sample:
+            errors["api_url"] = "فقط متغیرهای {to}، {message}، {sender} و {api_key} مجاز هستند."
+        elif method == "GET" and ("{to}" not in url or "{message}" not in url):
+            errors["api_url"] = "در روش GET، نشانی باید {to} و {message} را داشته باشد."
+    return errors
+
+
 class SMSGatewayForm(forms.ModelForm):
     """SMS panel credentials for one school. A blank API key keeps the stored one."""
 
@@ -137,27 +161,78 @@ class SMSGatewayForm(forms.ModelForm):
         cleaned = super().clean()
         if not cleaned.get("gateway_enabled"):
             return cleaned
-        gateway = cleaned.get("gateway")
-        api_key, line, url = cleaned.get("api_key"), cleaned.get("line_number", ""), cleaned.get("api_url", "")
-        if gateway in (SMSSettings.KAVENEGAR, SMSSettings.SMSIR) and not api_key:
-            self.add_error("api_key", "کلید API پنل پیامکی را وارد کنید.")
-        if gateway == SMSSettings.SMSIR and not line.isdigit():
-            self.add_error("line_number", "برای SMS.ir شماره خط عددی الزامی است.")
-        if gateway == SMSSettings.CUSTOM:
-            if not url:
-                self.add_error("api_url", "نشانی وب‌سرویس پنل پیامکی را وارد کنید.")
-                return cleaned
-            sample = url
-            for key in ("to", "message", "sender", "api_key"):
-                sample = sample.replace("{" + key + "}", "x")
-            parts = urlsplit(sample)
-            if parts.scheme != "https" or not parts.hostname:
-                self.add_error("api_url", "نشانی باید کامل باشد و با https:// شروع شود.")
-            elif "{" in sample or "}" in sample:
-                self.add_error("api_url", "فقط متغیرهای {to}، {message}، {sender} و {api_key} مجاز هستند.")
-            elif cleaned.get("http_method") == "GET" and ("{to}" not in url or "{message}" not in url):
-                self.add_error("api_url", "در روش GET، نشانی باید {to} و {message} را داشته باشد.")
+        errors = gateway_errors(
+            cleaned.get("gateway"), cleaned.get("api_key"), cleaned.get("line_number", ""),
+            cleaned.get("api_url", ""), cleaned.get("http_method"),
+        )
+        for field, message in errors.items():
+            self.add_error(field, message)
         return cleaned
+
+
+class PlatformSMSForm(forms.ModelForm):
+    """The platform's own SMS panel and the schools that use it. A blank API key keeps the stored one."""
+
+    schools = forms.ModelMultipleChoiceField(
+        label="مدارسی که از این پنل استفاده می‌کنند", queryset=School.objects.all(), required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    class Meta:
+        model = PlatformSettings
+        fields = ["sms_gateway", "sms_api_key", "sms_line_number", "sms_api_url", "sms_http_method"]
+        widgets = {
+            # new-password stops browsers filling in the admin's login password here.
+            "sms_api_key": forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password", "dir": "ltr"}),
+            "sms_line_number": SMSGatewayForm.Meta.widgets["line_number"],
+            "sms_api_url": SMSGatewayForm.Meta.widgets["api_url"],
+        }
+        help_texts = {
+            "sms_line_number": SMSGatewayForm.Meta.help_texts["line_number"],
+            "sms_api_url": SMSGatewayForm.Meta.help_texts["api_url"],
+            "sms_http_method": SMSGatewayForm.Meta.help_texts["http_method"],
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._stored_key = self.instance.sms_api_key
+        self.fields["sms_api_key"].required = False
+        self.initial["schools"] = list(School.objects.filter(uses_platform_sms=True).values_list("pk", flat=True))
+        if self._stored_key:
+            self.fields["sms_api_key"].help_text = format_html(
+                'کلید ذخیره‌شده: <bdi dir="ltr">••••{}</bdi> — برای حفظ همین کلید، خالی بگذارید.',
+                self._stored_key[-4:],
+            )
+
+    def clean_sms_api_key(self):
+        return (self.cleaned_data.get("sms_api_key") or "").strip() or self._stored_key
+
+    def clean_sms_line_number(self):
+        return to_en_digits(self.cleaned_data.get("sms_line_number")).strip()
+
+    def clean_sms_api_url(self):
+        return (self.cleaned_data.get("sms_api_url") or "").strip()
+
+    def clean(self):
+        cleaned = super().clean()
+        api_key, url = cleaned.get("sms_api_key"), cleaned.get("sms_api_url", "")
+        # An empty panel is fine as long as no school depends on it.
+        if api_key or url or cleaned.get("schools"):
+            errors = gateway_errors(
+                cleaned.get("sms_gateway"), api_key, cleaned.get("sms_line_number", ""), url,
+                cleaned.get("sms_http_method"),
+            )
+            for field, message in errors.items():
+                self.add_error(f"sms_{field}", message)
+        return cleaned
+
+    def save(self, commit=True):
+        selected = [school.pk for school in self.cleaned_data["schools"]]
+        with transaction.atomic():
+            site = super().save(commit)
+            School.objects.filter(pk__in=selected).update(uses_platform_sms=True)
+            School.objects.exclude(pk__in=selected).update(uses_platform_sms=False)
+        return site
 
 
 class SMSTestForm(forms.Form):

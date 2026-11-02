@@ -17,6 +17,7 @@
   <div class="nav-label">تنظیمات</div>
   <a href="{% url 'platform_plans' %}" class="{% if u == 'platform_plans' %}on{% endif %}"><svg><use href="#i-tag"/></svg>پلن‌ها و قیمت‌ها</a>
   <a href="{% url 'platform_settings' %}" class="{% if u == 'platform_settings' %}on{% endif %}"><svg><use href="#i-card"/></svg>کارت بانکی و تنظیمات</a>
+  <a href="{% url 'platform_sms' %}" class="{% if u == 'platform_sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامکی مدارس</a>
   {% elif user.school_account.role == 'teacher' %}
   <a href="{% url 'dashboard' %}" class="{% if u == 'dashboard' %}on{% endif %}"><svg><use href="#i-home"/></svg>داشبورد دبیر</a>
   <a href="{% url 'teacher_attendance' %}" class="{% if u == 'teacher_attendance' %}on{% endif %}"><svg><use href="#i-check"/></svg>ثبت حضور و غیاب</a>

@@ -1836,3 +1836,9 @@ details.fold[open]>summary{margin-bottom:14px}
 .rail-list-item .rail-arrow{width:15px;height:15px;color:#94a3b8}
 @media(max-width:700px){.app .workspace-rail .rail-calendar{display:none}}
 @media(max-width:1200px){.app .workspace-rail{width:auto;padding:0;background:transparent}}
+.sms-test-card{margin-top:18px}
+.sms-school-search{width:100%;margin-bottom:10px}
+.sms-school-list{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto}
+.sms-school{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #e7edef;border-radius:12px;cursor:pointer}
+.sms-school:hover{border-color:#99d5cf;background:#fbfefe}.sms-school[hidden]{display:none}
+.sms-school>span{display:flex;flex-direction:column;min-width:0}.sms-school b{font-size:13.5px;color:#1c3443}.sms-school small{font-size:11.5px}

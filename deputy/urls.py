@@ -42,6 +42,7 @@ urlpatterns = [
     ),
     path("management/plans/", platform_admin.platform_plans, name="platform_plans"),
     path("management/settings/", platform_admin.platform_settings, name="platform_settings"),
+    path("management/sms/", platform_admin.platform_sms, name="platform_sms"),
     path(
         "management/grades/<int:pk>/edit/",
         platform_admin.platform_grade_edit,

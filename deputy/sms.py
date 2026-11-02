@@ -1,9 +1,10 @@
 """SMS sending.
 
-Each school can configure its own gateway (Kavenegar, SMS.ir or any HTTP
-web service) from the deputy panel. If a school has not enabled its own
-gateway, the server-wide .env settings are used; without an API key there,
-messages are only simulated.
+The platform admin can enter one SMS panel and pick the schools that use it;
+for those schools it takes priority. Any other school can configure its own
+gateway (Kavenegar, SMS.ir or any HTTP web service) from the deputy panel. If
+a school has not enabled its own gateway, the server-wide .env settings are
+used; without an API key there, messages are only simulated.
 """
 import ipaddress
 import json
@@ -17,7 +18,7 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 
 from django.conf import settings
 
-from .models import SMSLog, SMSSettings
+from .models import PlatformSettings, SMSLog, SMSSettings
 
 log = logging.getLogger("deputy.sms")
 
@@ -28,6 +29,8 @@ PROVIDER_LABELS = {
     "custom": "سرویس اختصاصی",
 }
 CUSTOM_PLACEHOLDERS = ("to", "message", "sender", "api_key")
+PLATFORM_PANEL_LABEL = "پنل پیامکی سامانه"
+PLATFORM_PANEL_ERROR = "ارسال از پنل پیامکی سامانه ناموفق بود؛ با پشتیبانی تماس بگیرید."
 
 
 class SMSError(Exception):
@@ -41,7 +44,7 @@ class GatewayConfig:
     line_number: str = ""
     api_url: str = ""
     http_method: str = "GET"
-    source: str = "server"  # "server" (.env) or "school" (deputy panel)
+    source: str = "server"  # "server" (.env), "school" (deputy panel) or "platform" (platform admin panel)
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -92,7 +95,22 @@ def _server_config():
     return GatewayConfig(p, settings.SMS_API_KEY, settings.SMS_LINE_NUMBER)
 
 
+def platform_config():
+    """The platform admin's SMS panel, or None until its credentials are entered."""
+    site = PlatformSettings.get()
+    if not (site.sms_api_url if site.sms_gateway == SMSSettings.CUSTOM else site.sms_api_key):
+        return None
+    return GatewayConfig(
+        site.sms_gateway, site.sms_api_key, site.sms_line_number, site.sms_api_url, site.sms_http_method,
+        source="platform",
+    )
+
+
 def gateway_config(school=None):
+    if school is not None and school.uses_platform_sms:
+        platform = platform_config()
+        if platform:
+            return platform
     cfg = SMSSettings.objects.filter(school=school).first() if school is not None else None
     if cfg and cfg.gateway_enabled:
         return GatewayConfig(
@@ -106,7 +124,10 @@ def provider_name(school=None):
 
 
 def provider_label(school=None):
-    return PROVIDER_LABELS.get(provider_name(school), "نامشخص")
+    cfg = gateway_config(school)
+    if cfg.source == "platform":
+        return PLATFORM_PANEL_LABEL
+    return PROVIDER_LABELS.get(cfg.provider, "نامشخص")
 
 
 def is_public_host(hostname):
@@ -183,6 +204,16 @@ def _custom(cfg, phone, text):
 _SENDERS = {"kavenegar": _kavenegar, "smsir": _smsir, "custom": _custom}
 
 
+def deliver(cfg, phone, text):
+    """Send through cfg and return (provider_ref, error); error is None on success."""
+    try:
+        return _SENDERS[cfg.provider](cfg, phone, text)[:100], None
+    except HTTPError as exc:
+        return "", f"درگاه پیامک پاسخ HTTP {exc.code} داد."
+    except (SMSError, URLError, OSError, ValueError, KeyError) as exc:
+        return "", str(exc)[:500]
+
+
 def send_sms(phone, text, kind, **links):
     cfg = gateway_config(links.get("school"))
     entry = SMSLog(phone=phone, message=text, kind=kind, provider=cfg.provider, **links)
@@ -190,14 +221,12 @@ def send_sms(phone, text, kind, **links):
         entry.status = "simulated"
         log.warning("[SMS-SIMULATED] to=%s kind=%s text=%s", phone, kind, text)
     else:
-        try:
-            entry.provider_ref = _SENDERS[cfg.provider](cfg, phone, text)[:100]
-            entry.status = "sent"
-        except HTTPError as exc:
-            entry.status = "failed"
-            entry.error = f"درگاه پیامک پاسخ HTTP {exc.code} داد."
-        except (SMSError, URLError, OSError, ValueError, KeyError) as exc:
-            entry.status = "failed"
-            entry.error = str(exc)[:500]
+        entry.provider_ref, error = deliver(cfg, phone, text)
+        entry.status = "sent" if error is None else "failed"
+        if error is not None and cfg.source == "platform":
+            # Details about the platform admin's account stay out of the school's log.
+            log.error("[SMS-PLATFORM-FAILED] school=%s kind=%s error=%s", entry.school_id, kind, error)
+            error = PLATFORM_PANEL_ERROR
+        entry.error = error or ""
     entry.save()
     return entry

@@ -96,6 +96,8 @@ Open <http://127.0.0.1:8000/login/>. Log in as the super-admin, then create or a
    ```
 3. Tick **فعال‌سازی پنل پیامکی مدرسه** (enable), save, and send a test SMS.
 
+The super-admin can also enter one shared panel at **پنل پیامکی مدارس** (`/management/sms/`) and tick the schools that use it. For those schools the shared panel replaces their own, and its credentials are never shown to them.
+
 If a school has not enabled its own panel, the server-wide `SMS_PROVIDER`, `SMS_API_KEY` and `SMS_LINE_NUMBER` from `.env` are used. Without any key, messages are only simulated and logged.
 
 ### Production deployment (Ubuntu VPS + domain)
@@ -220,6 +222,8 @@ python manage.py runserver
 1. با حساب معاون وارد شوید و از منو **تنظیمات پنل پیامکی** را باز کنید.
 2. سرویس‌دهنده را انتخاب کنید و کلید API و شماره خط را از پنل پیامکی خود وارد کنید. برای سرویس‌های دیگر، نشانی ارسال را بنویسید و به‌جای شماره گیرنده `{to}` و به‌جای متن `{message}` بگذارید.
 3. تیک **فعال‌سازی پنل پیامکی مدرسه** را بزنید، ذخیره کنید و یک پیامک آزمایشی بفرستید.
+
+سوپرادمین هم می‌تواند از **پنل پیامکی مدارس** (`/management/sms/`) یک پنل مشترک وارد کند و مدارسی را که از آن استفاده می‌کنند تیک بزند. برای این مدارس، پنل مشترک جای پنل خودشان را می‌گیرد و اطلاعات آن به مدرسه نشان داده نمی‌شود.
 
 اگر مدرسه پنل خودش را فعال نکند، تنظیمات پیامک فایل `.env` سرور استفاده می‌شود. بدون هیچ کلیدی، پیامک‌ها فقط شبیه‌سازی و در گزارش ثبت می‌شوند.
 

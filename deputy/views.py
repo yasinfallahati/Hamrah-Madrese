@@ -64,7 +64,7 @@ from .models import (
     TeachingAssignment,
 )
 from .subject_catalog import SUGGESTED_SUBJECTS
-from .sms import provider_label, provider_name, send_sms
+from .sms import gateway_config, provider_label, provider_name, send_sms
 from .utils import jalali, parse_jalali, report_period, score_text
 from .word import report_card_docx as report_card_docx_bytes
 
@@ -948,7 +948,8 @@ def sms_gateway(request):
     action = request.POST.get("action") if request.method == "POST" else None
     form = SMSGatewayForm(request.POST if action == "save" else None, instance=cfg)
     test_form = SMSTestForm(request.POST if action == "test" else None)
-    if action == "save" and form.is_valid():
+    on_platform_panel = gateway_config(request.school).source == "platform"
+    if action == "save" and not on_platform_panel and form.is_valid():
         saved = form.save(commit=False)
         saved.gateway_updated_at = timezone.now()
         saved.save()
@@ -978,6 +979,7 @@ def sms_gateway(request):
         "cfg": cfg,
         "provider": provider_name(request.school),
         "provider_label": provider_label(request.school),
+        "on_platform_panel": on_platform_panel,
         "test_logs": SMSLog.objects.filter(school=request.school, kind="test")[:5],
     })
 
