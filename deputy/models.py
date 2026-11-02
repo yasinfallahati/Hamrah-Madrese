@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from .fields import EncryptedCharField
 from .subject_catalog import subject_sort_key
+from .utils import jalali_month_key
 
 SMS_GATEWAY_CHOICES = [
     ("kavenegar", "کاوه‌نگار"),
@@ -35,6 +36,12 @@ class School(models.Model):
         "سقف پیامک ماهانه از پنل سامانه", null=True, blank=True,
         help_text="تعداد پیامکی که این مدرسه در هر ماه شمسی می‌تواند از پنل شما بفرستد. خالی یعنی بدون سقف.",
     )
+    # Bought credit in toman; it never expires and is used after the monthly share runs out.
+    sms_balance = models.PositiveBigIntegerField("شارژ اضافهٔ پیامک (تومان)", default=0)
+    sms_included_month = models.CharField(max_length=7, blank=True)
+    sms_included_spent = models.PositiveBigIntegerField(default=0)
+    # Last day of the separately sold accounting add-on; empty means it was never bought.
+    accounting_until = models.DateField("پایان حسابداری", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     DISABLED, UNLIMITED, TRIAL, ACTIVE, EXPIRED = "disabled", "unlimited", "trial", "active", "expired"
@@ -83,6 +90,20 @@ class School(models.Model):
         today = today or timezone.localdate()
         self.access_until = max(self.access_until, today) + timedelta(days=days)
         self.on_trial = False
+
+    @property
+    def has_accounting(self):
+        return self.accounting_until is not None and self.accounting_until >= timezone.localdate()
+
+    def extend_accounting(self, days, today=None):
+        today = today or timezone.localdate()
+        self.accounting_until = max(self.accounting_until or today, today) + timedelta(days=days)
+
+    @property
+    def sms_included_spent_now(self):
+        """Monthly share used so far; last month's spending does not count."""
+        current = self.sms_included_month == jalali_month_key(timezone.localdate())
+        return self.sms_included_spent if current else 0
 
 
 class SchoolAccount(models.Model):
@@ -136,6 +157,16 @@ class PlatformSettings(models.Model):
         "هشدار کم شدن اعتبار پنل", default=100000,
         help_text="وقتی اعتبار پنل از این مقدار کمتر شود، در پیشخوان هشدار می‌بینید. فعلاً فقط برای پارس‌گرین.",
     )
+    sms_monthly_included = models.PositiveIntegerField(
+        "شارژ پیامک ماهانهٔ همراه اشتراک (تومان)", default=50000,
+        help_text="در هر ماه شمسی به هر مدرسه داده می‌شود و باقی‌ماندهٔ آن به ماه بعد نمی‌رود.",
+    )
+    sms_part_price = models.PositiveIntegerField(
+        "قیمت هر بخش پیامک (تومان)", default=205,
+        help_text="پیامک فارسی تا ۷۰ نویسه یک بخش است و پیامک بلندتر چند بخش حساب می‌شود.",
+    )
+    sms_charge_minimum = models.PositiveIntegerField("کمترین مبلغ شارژ پیامک (تومان)", default=50000)
+    accounting_price = models.PositiveBigIntegerField("قیمت سالانهٔ حسابداری (تومان)", default=700000)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -178,8 +209,11 @@ class Plan(models.Model):
 class PaymentRequest(models.Model):
     PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
     STATUS_CHOICES = [(PENDING, "در انتظار تأیید"), (APPROVED, "تأییدشده"), (REJECTED, "ردشده")]
+    PLAN, SMS_CHARGE, ACCOUNTING = "plan", "sms", "accounting"
+    KIND_CHOICES = [(PLAN, "اشتراک"), (SMS_CHARGE, "شارژ پیامک"), (ACCOUNTING, "حسابداری")]
 
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="payment_requests")
+    kind = models.CharField("نوع", max_length=10, choices=KIND_CHOICES, default=PLAN)
     plan = models.ForeignKey(Plan, null=True, blank=True, on_delete=models.SET_NULL, related_name="payment_requests")
     # Snapshot of the plan at request time, so later price edits don't change history.
     plan_name = models.CharField("پلن", max_length=60)
@@ -203,6 +237,20 @@ class PaymentRequest(models.Model):
 
     def __str__(self):
         return f"{self.school} — {self.plan_name} — {self.get_status_display()}"
+
+    def apply_to(self, school):
+        """Give the school what this approved payment bought, on a row the caller has locked."""
+        if self.kind == self.SMS_CHARGE:
+            school.sms_balance += self.amount
+            school.save(update_fields=["sms_balance"])
+        elif self.kind == self.ACCOUNTING:
+            school.extend_accounting(self.duration_days)
+            school.save(update_fields=["accounting_until"])
+            self.access_until = school.accounting_until
+        else:
+            school.extend_access(self.duration_days)
+            school.save(update_fields=["access_until", "on_trial"])
+            self.access_until = school.access_until
 
 
 class SchoolClass(models.Model):
@@ -502,6 +550,9 @@ class SMSLog(models.Model):
     provider_ref = models.CharField(max_length=100, blank=True)
     error = models.TextField(blank=True)
     via_platform = models.BooleanField(default=False)
+    # Toman charged to the school's monthly share and to its bought credit.
+    cost_included = models.PositiveIntegerField(default=0)
+    cost_extra = models.PositiveIntegerField(default=0)
     # The provider's own message for the platform admin; schools only see `error`.
     internal_error = models.TextField(blank=True)
     claimed_at = models.DateTimeField(null=True, blank=True)
@@ -518,6 +569,47 @@ class SMSLog(models.Model):
             related = getattr(self, field, None)
             if related and related.school_id != self.school_id:
                 raise ValidationError({field: "رکورد باید متعلق به همین مدرسه باشد."})
+
+
+class AccountingEntry(models.Model):
+    """One line of a school's books. A charge is what a student owes; income with a student pays it off."""
+
+    INCOME, EXPENSE, CHARGE = "income", "expense", "charge"
+    KIND_CHOICES = [(INCOME, "دریافتی"), (EXPENSE, "هزینه"), (CHARGE, "بدهی دانش‌آموز")]
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="accounting_entries")
+    kind = models.CharField("نوع", max_length=10, choices=KIND_CHOICES)
+    title = models.CharField("عنوان", max_length=150)
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    date = models.DateField("تاریخ")
+    category = models.CharField("دسته", max_length=60, blank=True)
+    student = models.ForeignKey(
+        Student, verbose_name="دانش‌آموز", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="accounting_entries",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-pk"]
+        verbose_name = "ثبت حسابداری"
+        verbose_name_plural = "ثبت‌های حسابداری"
+
+    def clean(self):
+        if self.student_id and self.student.school_id != self.school_id:
+            raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
+
+
+class AccountingNote(models.Model):
+    """A follow-up with a student's family, such as a call about unpaid fees."""
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="accounting_notes")
+    text = models.CharField("یادداشت پیگیری", max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "یادداشت پیگیری"
+        verbose_name_plural = "یادداشت‌های پیگیری"
 
 
 class SMSSettings(models.Model):

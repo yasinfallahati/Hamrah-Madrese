@@ -39,6 +39,7 @@ The super-admin connects one central SMS panel (Kavenegar, SMS.ir, ParsGreen or 
 | ✅ **Attendance** | One-tap present / absent / late per class, Jalali date navigation, teacher submissions with deputy approval before any SMS goes out |
 | 📲 **Parent SMS** | Editable absence template with `{name}`, `{klass}`, `{date}`, delivery log with status and errors, announcements to everyone or selected classes |
 | ⚙️ **Central SMS panel** | Super-admin only: Kavenegar, SMS.ir, ParsGreen or a custom URL with `{to}`, `{message}`, `{sender}`, `{api_key}` placeholders, per-school on/off and monthly limit, usage, credit and a one-click test SMS |
+| 💰 **Add-ons** | Yearly accounting add-on sold separately (income, expenses, student fees, debtors, follow-up notes), monthly SMS share with each subscription and paid SMS recharges |
 | 👩‍🏫 **Teachers & grades** | Teacher accounts, class/subject assignments, assessments out of 20, printable report cards |
 | 📊 **Dashboard** | Today's absences and lateness, 7-day trend, per-class charts, daily to-do list |
 | 📥 **Excel** | Import students from `.xlsx` (Persian digits and `+98` numbers normalised), full Excel backup per school |
@@ -189,6 +190,7 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 | ✅ **حضور و غیاب** | ثبت حاضر، غایب و تأخیر با یک کلیک، جابه‌جایی بین روزها با تاریخ شمسی، ارسال برگه توسط دبیر و تأیید معاون پیش از ارسال پیامک |
 | 📲 **پیامک اولیا** | متن قابل ویرایش برای غیبت، گزارش ارسال با وضعیت و خطا، اطلاع‌رسانی برای همه یا کلاس‌های انتخابی |
 | ⚙️ **پنل پیامکی مرکزی** | فقط برای سوپرادمین: کاوه‌نگار، SMS.ir، پارس‌گرین یا هر نشانی دلخواه، روشن و خاموش کردن و سقف ماهانهٔ هر مدرسه، گزارش مصرف، اعتبار و پیامک آزمایشی |
+| 💰 **افزونه‌ها** | حسابداری سالانه که جدا فروخته می‌شود (دریافتی، هزینه، شهریه، بدهکاران و یادداشت پیگیری)، شارژ پیامک ماهانهٔ همراه اشتراک و خرید شارژ اضافه |
 | 👩‍🏫 **دبیران و نمره** | حساب دبیر، تخصیص کلاس و درس، ارزیابی از ۲۰ و کارنامهٔ قابل چاپ |
 | 📊 **داشبورد** | غیبت و تأخیر امروز، روند هفت روز اخیر، نمودار کلاس‌ها و فهرست کارهای روز |
 | 📥 **اکسل** | ورود دانش‌آموزان از فایل اکسل و پشتیبان کامل اکسل برای هر مدرسه |

@@ -1,0 +1,21 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}شارژ پیامک{% endblock %}{% block crumb %}<a href="{% url 'sms' %}">پنل پیامک</a> / شارژ پیامک{% endblock %}{% block content %}
+<div class="page-head"><div><h1>شارژ پیامک</h1><p class="muted">شارژ ماهانهٔ همراه اشتراک {{ wallet.included_total|toman }} تومان است. شارژ اضافه تمام نمی‌شود مگر با مصرف، و بعد از تمام شدن شارژ ماهانه استفاده می‌شود.</p></div></div>
+{% include "deputy/_sms_wallet.html" %}
+{% if pending %}{% include "deputy/_addon_pending.html" %}{% else %}
+<form method="post" class="nice-form">{% csrf_token %}
+ <section class="card">
+  <div class="card-h"><h3>واریز به کارت</h3></div>
+  {% include "deputy/_payment_card.html" %}
+  <p class="pay-note">مبلغ دلخواه را به این کارت واریز کنید، آن را پایین همین صفحه بنویسید و دکمهٔ «واریز کردم» را بزنید. پس از تأیید مدیر سامانه، همین مبلغ به شارژ اضافهٔ مدرسه افزوده می‌شود.</p>
+ </section>
+ <section class="card">
+  <div class="card-h"><h3>اعلام واریز</h3></div>
+  <div class="form-grid">
+   {% include "deputy/_field.html" with field=form.amount %}
+   {% include "deputy/_field.html" with field=form.reference %}
+  </div>
+  <button class="btn primary" type="submit"><svg><use href="#i-check"/></svg>واریز کردم</button>
+ </section>
+</form>{% endif %}
+{% endblock %}
+{% block scripts %}{% include "deputy/_copy_script.html" %}{% endblock %}

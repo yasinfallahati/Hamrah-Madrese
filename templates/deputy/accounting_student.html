@@ -1,0 +1,22 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}پروندهٔ مالی {{ student.full_name }}{% endblock %}{% block crumb %}<a href="{% url 'accounting' %}">حسابداری</a> / {{ student.full_name }}{% endblock %}{% block content %}
+<div class="page-head"><div><h1>{{ student.full_name }}</h1><p class="muted">{{ student.school_class.name }} · موبایل ولی: <bdi dir="ltr">{{ student.parent_mobile|default:"ثبت نشده" }}</bdi></p></div>
+ <span class="badge {% if debt > 0 %}absent{% else %}present{% endif %} lg">{% if debt > 0 %}بدهی: {{ debt|toman }} تومان{% else %}بدون بدهی{% endif %}</span></div>
+<div class="grid g-2">
+ <section class="card"><div class="card-h"><h3>ثبت پرداخت یا بدهی</h3></div>
+  <form method="post" action="{% url 'accounting_entry_add' %}" class="nice-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="student" value="{{ student.pk }}"><div class="form-grid">
+   {% include "deputy/_field.html" with field=entry_form.kind %}
+   {% include "deputy/_field.html" with field=entry_form.title %}
+   {% include "deputy/_field.html" with field=entry_form.amount %}
+   {% include "deputy/_field.html" with field=entry_form.date %}
+  </div><button class="btn primary" type="submit">ثبت</button></form>
+ </section>
+ <section class="card"><div class="card-h"><h3>یادداشت‌های پیگیری</h3></div>
+  <form method="post" class="nice-form">{% csrf_token %}{{ note_form.as_p }}<button class="btn primary sm" type="submit">افزودن یادداشت</button></form>
+  {% if notes %}<ul class="muted sm">{% for n in notes %}<li>{{ n.created_at|jdate }} — {{ n.text }}</li>{% endfor %}</ul>{% endif %}
+ </section>
+</div>
+<section class="card"><div class="card-h"><h3>ریز حساب</h3></div>
+ {% if entries %}<div class="tbl"><table><thead><tr><th>تاریخ</th><th>نوع</th><th>عنوان</th><th>مبلغ (تومان)</th><th></th></tr></thead><tbody>{% for e in entries %}<tr><td class="nowrap">{{ e.date|jdate|fa_number }}</td><td><span class="badge {% if e.kind == 'income' %}present{% elif e.kind == 'expense' %}absent{% else %}late{% endif %}">{{ e.get_kind_display }}</span></td><td>{{ e.title }}</td><td>{{ e.amount|toman }}</td><td><form method="post" action="{% url 'accounting_entry_delete' e.pk %}" onsubmit="return confirm('این ثبت حذف شود؟')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn ghost sm" type="submit">حذف</button></form></td></tr>{% endfor %}</tbody></table></div>
+ {% else %}<div class="chart-empty">هنوز ثبتی برای این دانش‌آموز نیست.</div>{% endif %}
+</section>
+{% endblock %}

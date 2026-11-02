@@ -1,13 +1,13 @@
 {% load jalali %}<article class="pay-item status-{{ p.status }}">
  <div class="pay-main">
   <a class="pay-school" href="{% url 'platform_school_detail' p.school_id %}">{{ p.school.name }}</a>
-  <span class="muted sm">{{ p.plan_name }} · {{ p.duration_days|fa }} روز · {{ p.created_at|jdate }}</span>
+  <span class="muted sm">{{ p.plan_name }}{% if p.duration_days %} · {{ p.duration_days|fa }} روز{% endif %} · {{ p.created_at|jdate }}</span>
   {% if p.reference %}<span class="sm">کد پیگیری / کارت: <bdi dir="ltr" class="mono">{{ p.reference }}</bdi></span>{% endif %}
  </div>
  <div class="pay-amount"><b>{{ p.amount|toman }}</b><small>تومان</small></div>
  {% if p.status == 'pending' %}
  <div class="pay-actions">
-  <form method="post" action="{% url 'review_payment' p.pk 'approve' %}" onsubmit="return confirm('واریز {{ p.amount|toman }} تومان از «{{ p.school.name|escapejs }}» را در حساب دیدید؟ اشتراک {{ p.duration_days|fa }} روز تمدید شود.')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn primary sm" type="submit"><svg><use href="#i-check"/></svg>تأیید و فعال‌سازی</button></form>
+  <form method="post" action="{% url 'review_payment' p.pk 'approve' %}" onsubmit="return confirm('واریز {{ p.amount|toman }} تومان از «{{ p.school.name|escapejs }}» را در حساب دیدید؟ {% if p.kind == 'sms' %}این مبلغ به شارژ پیامک مدرسه اضافه شود.{% elif p.kind == 'accounting' %}حسابداری {{ p.duration_days|fa }} روز فعال شود.{% else %}اشتراک {{ p.duration_days|fa }} روز تمدید شود.{% endif %}')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn primary sm" type="submit"><svg><use href="#i-check"/></svg>تأیید و فعال‌سازی</button></form>
   <details class="pay-reject"><summary class="btn ghost sm">رد</summary>
    <form method="post" action="{% url 'review_payment' p.pk 'reject' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input name="note" maxlength="200" placeholder="دلیل رد (به مدرسه نمایش داده می‌شود)"><button class="btn danger sm" type="submit">رد پرداخت</button></form>
   </details>
@@ -15,7 +15,7 @@
  {% else %}
  <div class="pay-result">
   <span class="badge {% if p.status == 'approved' %}present{% else %}absent{% endif %}">{{ p.get_status_display }}</span>
-  <span class="muted sm">{{ p.reviewed_at|jdate }}{% if p.access_until %} · اشتراک تا {{ p.access_until|jdate }}{% endif %}</span>
+  <span class="muted sm">{{ p.reviewed_at|jdate }}{% if p.access_until %} · {{ p.get_kind_display }} تا {{ p.access_until|jdate }}{% endif %}</span>
   {% if p.review_note %}<span class="muted sm">{{ p.review_note }}</span>{% endif %}
  </div>
  {% endif %}

@@ -6,6 +6,7 @@
   <span class="plan-days">{{ plan.duration_days|fa }} روز دسترسی</span>
   <span class="plan-prices">{% if plan.original_price %}<s class="plan-old">{{ plan.original_price|toman }} تومان</s>{% endif %}<span class="plan-price"><b>{{ plan.price|toman }}</b> تومان</span></span>
   {% if plan.description %}<span class="plan-desc"><svg><use href="#i-check"/></svg>{{ plan.description }}</span>{% endif %}
+  {% if site %}<span class="plan-desc"><svg><use href="#i-mail"/></svg>{{ site.sms_monthly_included|toman }} تومان شارژ پیامک در ماه؛ شارژ بیشتر و حسابداری جدا خریداری می‌شوند.</span>{% endif %}
   {% if selectable %}<span class="plan-pick">انتخاب این پلن</span>{% endif %}
  </{% if selectable %}label{% else %}div{% endif %}>
 {% empty %}<p class="muted">در حال حاضر پلنی برای خرید تعریف نشده است.</p>{% endfor %}</div>

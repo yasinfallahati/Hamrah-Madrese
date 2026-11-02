@@ -1,6 +1,7 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}پنل پیامک{% endblock %}{% block crumb %}پنل پیامک{% endblock %}{% block content %}
 <div class="page-head"><div><h1>پنل پیامک</h1><p class="muted">متن پیامک غیبت و گزارش ارسال‌ها؛ تنظیمات ارسال با مدیر سامانه است.</p></div>
 <span class="badge {% if provider == 'mock' %}late{% else %}present{% endif %} lg">سرویس: {{ provider_label }}</span></div>
+{% include "deputy/_sms_wallet.html" %}
 <div class="grid g-2-3">
 <div class="card"><div class="card-h"><h3>متن پیامک غیبت</h3></div><p class="muted sm">متغیرها: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی</p>
 <form method="post" class="nice-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary">ذخیرهٔ متن</button></form></div>

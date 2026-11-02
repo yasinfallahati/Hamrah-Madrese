@@ -174,6 +174,7 @@ class SubscriptionTests(TestCase):
             "card_number": "۶۰۳۷-۹۹۷۰ ۰۰۰۰ ۱۲۳۴", "card_holder": "همراه مدرسه", "bank_name": "ملی",
             "sheba": "", "payment_note": "پس از واریز اعلام کنید.", "support_phone": "",
             "trial_days": 30, "expiry_warning_days": 7, "registration_open": "on",
+            "sms_monthly_included": 50000, "sms_part_price": 205, "sms_charge_minimum": 50000, "accounting_price": 700000,
             "card_image_file": SimpleUploadedFile("card.png", PNG, content_type="image/png"),
         })
         self.assertRedirects(response, reverse("platform_settings"))

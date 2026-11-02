@@ -15,6 +15,8 @@ from django.utils import timezone
 from django.utils.html import format_html
 
 from .models import (
+    AccountingEntry,
+    AccountingNote,
     GradeAssessment,
     Plan,
     PlatformSettings,
@@ -30,7 +32,7 @@ from .models import (
     TeachingAssignment,
 )
 from .utils import (
-    JMONTHS, SCHOOL_MONTHS, current_school_year, fa_number, normalize_mobile, parse_jalali, to_en_digits,
+    JMONTHS, SCHOOL_MONTHS, current_school_year, fa_number, jalali, normalize_mobile, parse_jalali, to_en_digits,
 )
 
 
@@ -335,6 +337,103 @@ class PaymentRequestForm(forms.Form):
         return to_en_digits(self.cleaned_data.get("reference")).strip()
 
 
+class AddonPurchaseForm(forms.Form):
+    reference = forms.CharField(
+        label="کد پیگیری یا ۴ رقم آخر کارت واریزکننده (اختیاری)", max_length=60, required=False,
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric"}),
+    )
+
+    def clean_reference(self):
+        return to_en_digits(self.cleaned_data.get("reference")).strip()
+
+
+class SMSChargeForm(AddonPurchaseForm):
+    amount = forms.IntegerField(
+        label="مبلغ شارژ (تومان)", max_value=1_000_000_000,
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric"}),
+    )
+    field_order = ["amount", "reference"]
+
+    def __init__(self, *args, minimum, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.minimum = minimum
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if amount < self.minimum:
+            raise forms.ValidationError(f"کمترین مبلغ شارژ {fa_number(self.minimum)} تومان است.")
+        return amount
+
+
+class _JalaliDateMixin:
+    def clean_date(self):
+        date = parse_jalali(self.cleaned_data.get("date"))
+        if date is None:
+            raise forms.ValidationError("تاریخ را به شکل ۱۴۰۵/۰۸/۱۱ وارد کنید.")
+        return date
+
+
+def _money_field():
+    return forms.IntegerField(
+        label="مبلغ (تومان)", min_value=1, max_value=1_000_000_000_000,
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric"}),
+    )
+
+
+def _date_field(today):
+    return forms.CharField(
+        label="تاریخ (شمسی)", initial=jalali(today), widget=forms.TextInput(attrs={"dir": "ltr"}),
+    )
+
+
+class _StudentChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.full_name} — {obj.school_class.name}"
+
+
+class AccountingEntryForm(_JalaliDateMixin, forms.ModelForm):
+    class Meta:
+        model = AccountingEntry
+        fields = ["kind", "title", "amount", "date", "category", "student"]
+
+    def __init__(self, *args, school, today, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.school = school
+        self.fields["amount"] = _money_field()
+        self.fields["date"] = _date_field(today)
+        self.fields["student"] = _StudentChoiceField(
+            label="دانش‌آموز (برای شهریه و بدهی)", required=False, empty_label="بدون دانش‌آموز",
+            queryset=Student.objects.filter(school=school).select_related("school_class"),
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("kind") == AccountingEntry.CHARGE and not cleaned.get("student"):
+            self.add_error("student", "برای ثبت بدهی، دانش‌آموز را انتخاب کنید.")
+        return cleaned
+
+
+class AccountingBulkChargeForm(_JalaliDateMixin, forms.Form):
+    title = forms.CharField(label="عنوان", max_length=150, widget=forms.TextInput(attrs={"placeholder": "مثلاً: شهریهٔ مهر"}))
+    classes = forms.ModelMultipleChoiceField(
+        label="کلاس‌ها", queryset=SchoolClass.objects.none(), widget=forms.CheckboxSelectMultiple,
+    )
+
+    def __init__(self, *args, school, today, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["amount"] = _money_field()
+        self.fields["date"] = _date_field(today)
+        self.fields["classes"].queryset = SchoolClass.objects.filter(school=school)
+        self.order_fields(["title", "amount", "date", "classes"])
+
+
+class AccountingNoteForm(forms.ModelForm):
+    class Meta:
+        model = AccountingNote
+        fields = ["text"]
+        widgets = {"text": forms.TextInput(attrs={"placeholder": "مثلاً: با ولی تماس گرفته شد و تا پایان ماه پرداخت می‌کند."})}
+
+
 class SchoolAccessForm(forms.Form):
     """Platform admin sets a school's last day of access (Jalali), or removes the limit."""
 
@@ -436,8 +535,13 @@ class PlatformSettingsForm(forms.ModelForm):
         fields = [
             "card_number", "card_holder", "bank_name", "sheba", "payment_note", "support_phone",
             "trial_days", "expiry_warning_days", "registration_open",
+            "sms_monthly_included", "sms_part_price", "sms_charge_minimum", "accounting_price",
         ]
         widgets = {
+            "sms_monthly_included": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
+            "sms_part_price": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
+            "sms_charge_minimum": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
+            "accounting_price": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
             "support_phone": forms.TextInput(attrs={"dir": "ltr", "placeholder": "09121234567"}),
             "payment_note": forms.Textarea(attrs={"rows": 3}),
             "trial_days": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),

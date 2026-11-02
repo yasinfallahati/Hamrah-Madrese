@@ -1,6 +1,7 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}اطلاع‌رسانی{% endblock %}{% block crumb %}اطلاع‌رسانی به والدین{% endblock %}{% block content %}
 <div class="page-head"><div><h1>اطلاع‌رسانی به والدین</h1><p class="muted">یک بار بنویسید، برای همه والدین یا کلاس‌های انتخابی پیامک شود.</p></div></div>
 {% if unfinished %}<div class="banner warn" id="send-progress" data-url="{% url 'announcement_send' unfinished.pk %}" data-done="{% url 'announcements' %}"{% if send_now == unfinished.pk %} data-auto="1"{% endif %}>{% csrf_token %}<svg><use href="#i-mega"/></svg><div class="send-text">{{ unfinished.pending }} پیامک از این اطلاعیه هنوز ارسال نشده است. هنگام ارسال این صفحه را باز نگه دارید؛ اگر بسته شد، بعداً از همین‌جا ادامه دهید.</div><button class="btn primary sm" type="button">ادامهٔ ارسال</button></div>{% endif %}
+{% include "deputy/_sms_wallet.html" %}
 <div class="grid g-2-3">
 <div class="card"><div class="card-h"><h3>پیام جدید</h3></div><form method="post" class="nice-form" onsubmit="return confirm('پیام برای والدین ارسال شود؟')">{% csrf_token %}{{ form.as_p }}<button class="btn primary"><svg><use href="#i-mega"/></svg>ارسال پیامک</button></form></div>
 <div class="card"><div class="card-h"><h3>تاریخچه ارسال</h3></div>{% if history %}<div class="tbl tall"><table><thead><tr><th>زمان</th><th>متن</th><th>گیرندگان</th><th>کلاس‌ها</th><th>نتیجه</th></tr></thead><tbody>

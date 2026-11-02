@@ -15,7 +15,8 @@ from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, BigIntegerField, Count, F, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -27,6 +28,10 @@ from django.views.decorators.http import require_POST
 from .excel import backup_xlsx, import_students, template_xlsx
 from .forms import (
     AccountCredentialsForm,
+    AccountingBulkChargeForm,
+    AccountingEntryForm,
+    AccountingNoteForm,
+    AddonPurchaseForm,
     AnnouncementForm,
     ClassForm,
     GradeAssessmentForm,
@@ -36,6 +41,7 @@ from .forms import (
     ReportCardIssueForm,
     ReportCardPeriodForm,
     ReportCardScoreEditForm,
+    SMSChargeForm,
     SMSSettingsForm,
     SchoolSignupForm,
     SchoolSubjectForm,
@@ -46,6 +52,7 @@ from .forms import (
     TeachingAssignmentForm,
 )
 from .models import (
+    AccountingEntry,
     Announcement,
     Attendance,
     AttendanceSubmission,
@@ -66,14 +73,16 @@ from .models import (
 )
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import (
+    month_start,
     provider_label,
     provider_name,
     queue_sms,
     send_queued,
     send_sms,
+    sms_wallet,
 )
 from .subject_catalog import subject_sort_key
-from .utils import jalali, parse_jalali, report_period, score_text
+from .utils import fa_number, jalali, parse_jalali, report_period, score_text
 from .word import report_card_docx as report_card_docx_bytes
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -91,6 +100,7 @@ class SchoolLoginView(LoginView):
 
 
 SIGNUPS_PER_IP_PER_HOUR = 3
+ACCOUNTING_DAYS = 365
 
 
 @never_cache
@@ -205,13 +215,17 @@ def account_settings(request):
     return render(request, "deputy/account_settings.html", {"form": form})
 
 
+def _pending_request(school, kind):
+    return school.payment_requests.filter(status=PaymentRequest.PENDING, kind=kind).first()
+
+
 @never_cache
 @school_required
 @deputy_only
 @allow_expired
 def subscription(request):
     school = request.school
-    pending = school.payment_requests.filter(status=PaymentRequest.PENDING).first()
+    pending = _pending_request(school, PaymentRequest.PLAN)
     form = PaymentRequestForm(request.POST or None, initial={"plan": Plan.objects.filter(is_active=True).last()})
     if request.method == "POST":
         if pending:
@@ -248,7 +262,7 @@ def cancel_payment_request(request, pk):
     )
     payment.delete()
     messages.success(request, "درخواست پرداخت لغو شد.")
-    return redirect("subscription")
+    return _back(request, "subscription")
 
 
 @login_required
@@ -951,6 +965,34 @@ def sms_panel(request):
     return render(request, "deputy/sms.html", {
         "form": form, "logs": logs, "school": request.school,
         "provider": provider_name(request.school), "provider_label": provider_label(request.school),
+        "wallet": sms_wallet(request.school),
+    })
+
+
+@school_required
+@deputy_only
+def sms_charge(request):
+    school = request.school
+    site = PlatformSettings.get()
+    pending = _pending_request(school, PaymentRequest.SMS_CHARGE)
+    form = SMSChargeForm(request.POST or None, minimum=site.sms_charge_minimum)
+    if request.method == "POST":
+        if pending:
+            messages.error(request, "یک درخواست شارژ در انتظار تأیید دارید.")
+            return redirect("sms_charge")
+        if form.is_valid():
+            PaymentRequest.objects.create(
+                school=school,
+                kind=PaymentRequest.SMS_CHARGE,
+                plan_name="شارژ پیامک",
+                duration_days=0,
+                amount=form.cleaned_data["amount"],
+                reference=form.cleaned_data["reference"],
+            )
+            messages.success(request, "درخواست شارژ ثبت شد؛ پس از تأیید مدیر سامانه به اعتبار مدرسه اضافه می‌شود.")
+            return redirect("sms_charge")
+    return render(request, "deputy/sms_charge.html", {
+        "form": form, "site": site, "pending": pending, "wallet": sms_wallet(school),
     })
 
 
@@ -988,6 +1030,7 @@ def announcements(request):
         "history": history,
         "unfinished": next((a for a in history if a.pending), None),
         "send_now": _int_param(request.GET.get("send")),
+        "wallet": sms_wallet(school),
     })
 
 
@@ -998,6 +1041,158 @@ def announcement_send(request, pk):
     """Send the next batch; the page calls this repeatedly until the announcement is finished."""
     announcement = get_object_or_404(Announcement.objects.select_related("school"), pk=pk, school=request.school)
     return JsonResponse(send_queued(announcement))
+
+
+def accounting_required(view):
+    """The add-on's tools; without it, the deputy lands on the page that offers it for sale."""
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not request.school.has_accounting:
+            messages.error(request, "حسابداری برای این مدرسه فعال نیست.")
+            return redirect("accounting")
+        return view(request, *args, **kwargs)
+
+    return wrapped
+
+
+def _accounting_page(request, entry_form=None, bulk_form=None):
+    school = request.school
+    today = timezone.localdate()
+    period = "all" if request.GET.get("period") == "all" else "month"
+    entries = school.accounting_entries.select_related("student")
+    if period == "month":
+        entries = entries.filter(date__gte=month_start(today))
+    totals = {
+        row["kind"]: row["total"]
+        for row in entries.order_by().values("kind").annotate(total=Sum("amount"))
+    }
+    income, expense = totals.get(AccountingEntry.INCOME, 0), totals.get(AccountingEntry.EXPENSE, 0)
+    debtors = _debtors(school)
+    return render(request, "deputy/accounting.html", {
+        "period": period,
+        "page": Paginator(entries, 50).get_page(request.GET.get("page")),
+        "income": income,
+        "expense": expense,
+        "net": income - expense,
+        "debtors": debtors,
+        "total_debt": sum(student.debt for student in debtors),
+        "entry_form": entry_form or AccountingEntryForm(school=school, today=today),
+        "bulk_form": bulk_form or AccountingBulkChargeForm(school=school, today=today),
+        "site": PlatformSettings.get(),
+    })
+
+
+def _debtors(school):
+    def total(kind):
+        return Coalesce(
+            Sum("accounting_entries__amount", filter=Q(accounting_entries__kind=kind)),
+            Value(0),
+            output_field=BigIntegerField(),
+        )
+
+    return list(
+        Student.objects.filter(school=school).select_related("school_class").annotate(
+            charged=total(AccountingEntry.CHARGE), paid=total(AccountingEntry.INCOME),
+        ).annotate(debt=F("charged") - F("paid")).filter(debt__gt=0).order_by("-debt", "pk")
+    )
+
+
+@school_required
+@deputy_only
+def accounting(request):
+    school = request.school
+    site = PlatformSettings.get()
+    pending = _pending_request(school, PaymentRequest.ACCOUNTING)
+    if request.method == "POST":
+        form = AddonPurchaseForm(request.POST)
+        if pending:
+            messages.error(request, "یک درخواست خرید حسابداری در انتظار تأیید دارید.")
+        elif form.is_valid():
+            PaymentRequest.objects.create(
+                school=school,
+                kind=PaymentRequest.ACCOUNTING,
+                plan_name="حسابداری سالانه",
+                duration_days=ACCOUNTING_DAYS,
+                amount=site.accounting_price,
+                reference=form.cleaned_data["reference"],
+            )
+            messages.success(request, "درخواست خرید ثبت شد؛ پس از تأیید مدیر سامانه حسابداری فعال می‌شود.")
+        return redirect("accounting")
+    if school.has_accounting:
+        return _accounting_page(request)
+    return render(request, "deputy/accounting_locked.html", {
+        "form": AddonPurchaseForm(), "site": site, "pending": pending,
+    })
+
+
+@school_required
+@deputy_only
+@accounting_required
+@require_POST
+def accounting_entry_add(request):
+    form = AccountingEntryForm(request.POST, school=request.school, today=timezone.localdate())
+    if form.is_valid():
+        form.save()
+        messages.success(request, "ثبت شد.")
+        return _back(request, "accounting")
+    return _accounting_page(request, entry_form=form)
+
+
+@school_required
+@deputy_only
+@accounting_required
+@require_POST
+def accounting_bulk_charge(request):
+    form = AccountingBulkChargeForm(request.POST, school=request.school, today=timezone.localdate())
+    if not form.is_valid():
+        return _accounting_page(request, bulk_form=form)
+    data = form.cleaned_data
+    students = Student.objects.filter(school=request.school, is_active=True, school_class__in=data["classes"])
+    created = AccountingEntry.objects.bulk_create([
+        AccountingEntry(
+            school=request.school, kind=AccountingEntry.CHARGE, student=student,
+            title=data["title"], amount=data["amount"], date=data["date"],
+        )
+        for student in students
+    ])
+    messages.success(request, f"بدهی برای {fa_number(len(created))} دانش‌آموز ثبت شد.")
+    return redirect("accounting")
+
+
+@school_required
+@deputy_only
+@accounting_required
+@require_POST
+def accounting_entry_delete(request, pk):
+    get_object_or_404(AccountingEntry, pk=pk, school=request.school).delete()
+    messages.success(request, "ثبت حذف شد.")
+    return _back(request, "accounting")
+
+
+@school_required
+@deputy_only
+@accounting_required
+def accounting_student(request, pk):
+    student = get_object_or_404(Student.objects.select_related("school_class"), pk=pk, school=request.school)
+    form = AccountingNoteForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        note = form.save(commit=False)
+        note.student = student
+        note.save()
+        messages.success(request, "یادداشت ثبت شد.")
+        return redirect("accounting_student", pk)
+    entries = student.accounting_entries.all()
+    amounts = {row["kind"]: row["total"] for row in entries.order_by().values("kind").annotate(total=Sum("amount"))}
+    return render(request, "deputy/accounting_student.html", {
+        "student": student,
+        "entries": entries,
+        "notes": student.accounting_notes.all(),
+        "note_form": form,
+        "debt": amounts.get(AccountingEntry.CHARGE, 0) - amounts.get(AccountingEntry.INCOME, 0),
+        "entry_form": AccountingEntryForm(
+            school=request.school, today=timezone.localdate(), initial={"student": student.pk, "kind": AccountingEntry.INCOME},
+        ),
+    })
 
 
 @school_required

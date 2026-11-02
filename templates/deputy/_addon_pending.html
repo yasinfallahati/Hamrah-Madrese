@@ -1,0 +1,9 @@
+{% load jalali %}<section class="card pending-box">
+ <div class="card-h"><div><h3>درخواست شما در انتظار تأیید است</h3><span class="muted sm">پس از بررسی واریز توسط مدیر سامانه خودکار اعمال می‌شود.</span></div><span class="badge late">در انتظار تأیید</span></div>
+ <dl class="kv">
+  <div><dt>مورد</dt><dd>{{ pending.plan_name }}</dd></div>
+  <div><dt>مبلغ</dt><dd>{{ pending.amount|toman }} تومان</dd></div>
+  <div><dt>زمان ثبت</dt><dd>{{ pending.created_at|jdate }}</dd></div>
+ </dl>
+ <form method="post" action="{% url 'cancel_payment_request' pending.pk %}" onsubmit="return confirm('درخواست پرداخت لغو شود؟')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn ghost sm" type="submit">لغو درخواست</button></form>
+</section>

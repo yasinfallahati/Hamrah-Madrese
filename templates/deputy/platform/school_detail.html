@@ -43,6 +43,23 @@
 </div>
 
 <section class="card">
+ <div class="card-h"><h3>حسابداری و شارژ پیامک</h3></div>
+ <dl class="kv">
+  <div><dt>حسابداری</dt><dd>{% if school.has_accounting %}فعال تا {{ school.accounting_until|jdate }}{% elif school.accounting_until %}در {{ school.accounting_until|jdate }} تمام شده{% else %}خریداری نشده{% endif %}</dd></div>
+  <div><dt>شارژ ماهانهٔ مصرف‌شده</dt><dd>{{ school.sms_included_spent_now|toman }} تومان</dd></div>
+  <div><dt>شارژ اضافه</dt><dd>{{ school.sms_balance|toman }} تومان</dd></div>
+ </dl>
+ <div class="quick-extend">
+  <form method="post" action="{% url 'platform_school_addons' school.pk %}">{% csrf_token %}<input type="hidden" name="action" value="accounting_on"><button class="btn primary sm" type="submit">فعال‌سازی حسابداری برای یک سال</button></form>
+  {% if school.accounting_until %}<form method="post" action="{% url 'platform_school_addons' school.pk %}" onsubmit="return confirm('حسابداری این مدرسه غیرفعال شود؟ اطلاعاتش پاک نمی‌شود.')">{% csrf_token %}<input type="hidden" name="action" value="accounting_off"><button class="btn ghost sm" type="submit">غیرفعال کردن حسابداری</button></form>{% endif %}
+ </div>
+ <form method="post" action="{% url 'platform_school_addons' school.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="sms_add">
+  <div class="fld-row"><label for="sms-add-amount">افزودن شارژ پیامک (تومان)</label><input id="sms-add-amount" name="amount" dir="ltr" inputmode="numeric" required></div>
+  <button class="btn primary sm" type="submit">افزودن شارژ</button>
+ </form>
+</section>
+
+<section class="card">
  <div class="card-h"><div><h3>دانش‌آموزان</h3><span class="muted sm">{{ students.paginator.count|fa }} نفر{% if query or class_id %} (فیلترشده){% endif %}</span></div>
   <form method="get" class="toolbar">
    <div class="search"><svg><use href="#i-search"/></svg><input type="search" name="q" value="{{ query }}" placeholder="نام دانش‌آموز…" aria-label="جست‌وجوی دانش‌آموز"></div>

@@ -59,7 +59,7 @@
 {% if history %}
 <section class="card"><div class="card-h"><h3>سابقهٔ پرداخت‌ها</h3></div>
  <div class="tbl"><table><thead><tr><th>پلن</th><th>مبلغ (تومان)</th><th>زمان</th><th>وضعیت</th><th>توضیح</th></tr></thead><tbody>
- {% for p in history %}<tr><td>{{ p.plan_name }}</td><td>{{ p.amount|toman }}</td><td>{{ p.created_at|jdate }}</td><td><span class="badge {% if p.status == 'approved' %}present{% else %}absent{% endif %}">{{ p.get_status_display }}</span></td><td class="muted sm">{% if p.access_until %}اشتراک تا {{ p.access_until|jdate }}{% endif %}{{ p.review_note }}</td></tr>{% endfor %}
+ {% for p in history %}<tr><td>{{ p.plan_name }}</td><td>{{ p.amount|toman }}</td><td>{{ p.created_at|jdate }}</td><td><span class="badge {% if p.status == 'approved' %}present{% else %}absent{% endif %}">{{ p.get_status_display }}</span></td><td class="muted sm">{% if p.access_until %}{{ p.get_kind_display }} تا {{ p.access_until|jdate }}{% endif %}{{ p.review_note }}</td></tr>{% endfor %}
  </tbody></table></div>
 </section>
 {% endif %}

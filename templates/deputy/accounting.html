@@ -1,0 +1,35 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}حسابداری{% endblock %}{% block crumb %}حسابداری{% endblock %}{% block content %}
+<div class="page-head"><div><h1>حسابداری مدرسه</h1><p class="muted">فعال تا {{ request.school.accounting_until|jdate }}</p></div>
+ <form method="post" class="actions" onsubmit="return confirm('درخواست تمدید سالانه به مبلغ {{ site.accounting_price|toman }} تومان ثبت شود؟')">{% csrf_token %}<button class="btn ghost" type="submit">درخواست تمدید سالانه</button></form></div>
+<div class="chips"><a class="chip{% if period == 'month' %} on{% endif %}" href="{% url 'accounting' %}">این ماه</a><a class="chip{% if period == 'all' %} on{% endif %}" href="?period=all">همهٔ زمان‌ها</a></div>
+<div class="stats">
+ <div class="stat"><div class="st-ic emerald"><svg><use href="#i-wallet"/></svg></div><div><span>دریافتی (تومان)</span><b class="money">{{ income|toman }}</b></div></div>
+ <div class="stat"><div class="st-ic rose"><svg><use href="#i-wallet"/></svg></div><div><span>هزینه (تومان)</span><b class="money">{{ expense|toman }}</b></div></div>
+ <div class="stat"><div class="st-ic indigo"><svg><use href="#i-list"/></svg></div><div><span>مانده (تومان)</span><b class="money"><bdi dir="ltr">{{ net|toman }}</bdi></b></div></div>
+ <div class="stat"><div class="st-ic amber"><svg><use href="#i-users"/></svg></div><div><span>بدهی دانش‌آموزان (تومان)</span><b class="money">{{ total_debt|toman }}</b></div></div>
+</div>
+<div class="grid g-2">
+ <section class="card"><div class="card-h"><h3>ثبت تازه</h3></div>
+  <form method="post" action="{% url 'accounting_entry_add' %}" class="nice-form"><div class="form-grid">{% csrf_token %}
+   {% include "deputy/_field.html" with field=entry_form.kind %}
+   {% include "deputy/_field.html" with field=entry_form.title %}
+   {% include "deputy/_field.html" with field=entry_form.amount %}
+   {% include "deputy/_field.html" with field=entry_form.date %}
+   {% include "deputy/_field.html" with field=entry_form.category %}
+   {% include "deputy/_field.html" with field=entry_form.student %}
+  </div><button class="btn primary" type="submit">ثبت</button></form>
+ </section>
+ <section class="card"><div class="card-h"><div><h3>ثبت شهریه برای کلاس</h3><span class="muted sm">برای همهٔ دانش‌آموزان فعال کلاس‌های انتخابی بدهی ثبت می‌شود.</span></div></div>
+  <form method="post" action="{% url 'accounting_bulk_charge' %}" class="nice-form" onsubmit="return confirm('بدهی برای همهٔ دانش‌آموزان این کلاس‌ها ثبت شود؟')">{% csrf_token %}{{ bulk_form.as_p }}<button class="btn primary" type="submit">ثبت بدهی</button></form>
+ </section>
+</div>
+<section class="card"><div class="card-h"><div><h3>بدهکاران</h3><span class="muted sm">{{ debtors|length|fa }} دانش‌آموز</span></div></div>
+ {% if debtors %}<div class="tbl"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>موبایل ولی</th><th>بدهی (تومان)</th></tr></thead><tbody>{% for s in debtors %}<tr><td><a href="{% url 'accounting_student' s.pk %}">{{ s.full_name }}</a></td><td>{{ s.school_class.name }}</td><td><bdi dir="ltr">{{ s.parent_mobile|default:"—" }}</bdi></td><td>{{ s.debt|toman }}</td></tr>{% endfor %}</tbody></table></div>
+ {% else %}<div class="chart-empty">بدهی ثبت‌شده‌ای وجود ندارد.</div>{% endif %}
+</section>
+<section class="card"><div class="card-h"><h3>ریز ثبت‌ها</h3></div>
+ {% if page.object_list %}<div class="tbl"><table><thead><tr><th>تاریخ</th><th>نوع</th><th>عنوان</th><th>دسته</th><th>دانش‌آموز</th><th>مبلغ (تومان)</th><th></th></tr></thead><tbody>{% for e in page %}<tr><td class="nowrap">{{ e.date|jdate|fa_number }}</td><td><span class="badge {% if e.kind == 'income' %}present{% elif e.kind == 'expense' %}absent{% else %}late{% endif %}">{{ e.get_kind_display }}</span></td><td>{{ e.title }}</td><td>{{ e.category|default:"—" }}</td><td>{% if e.student %}<a href="{% url 'accounting_student' e.student_id %}">{{ e.student.full_name }}</a>{% else %}—{% endif %}</td><td>{{ e.amount|toman }}</td><td><form method="post" action="{% url 'accounting_entry_delete' e.pk %}" onsubmit="return confirm('این ثبت حذف شود؟')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit">حذف</button></form></td></tr>{% endfor %}</tbody></table></div>
+ {% include "deputy/_pager.html" with page=page %}
+ {% else %}<div class="chart-empty">برای این بازه ثبتی وجود ندارد.</div>{% endif %}
+</section>
+{% endblock %}

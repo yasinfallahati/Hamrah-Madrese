@@ -29,6 +29,15 @@
    {% include "deputy/_field.html" with field=form.registration_open wide=True %}
   </div>
  </section>
+ <section class="card">
+  <div class="card-h"><div><h3>قیمت پیامک و حسابداری</h3></div></div>
+  <div class="form-grid">
+   {% include "deputy/_field.html" with field=form.sms_monthly_included %}
+   {% include "deputy/_field.html" with field=form.sms_part_price %}
+   {% include "deputy/_field.html" with field=form.sms_charge_minimum %}
+   {% include "deputy/_field.html" with field=form.accounting_price %}
+  </div>
+ </section>
  <div class="save-bar"><button class="btn primary lg" type="submit">ذخیرهٔ همهٔ تنظیمات</button></div>
 </form>
 {% endblock %}

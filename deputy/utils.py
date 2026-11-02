@@ -28,6 +28,12 @@ def jalali(d, fmt="%Y/%m/%d"):
     return jdatetime.date.fromgregorian(date=d, locale="fa_IR").strftime(fmt)
 
 
+def jalali_month_key(d):
+    """Identifies a Jalali month: gregorian date -> '1405-08'."""
+    jd = jdatetime.date.fromgregorian(date=d)
+    return f"{jd.year}-{jd.month:02d}"
+
+
 def parse_jalali(text):
     """'1405/07/28' -> gregorian date, or None."""
     t = to_en_digits(text).strip().replace("-", "/")

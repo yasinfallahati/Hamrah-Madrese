@@ -38,7 +38,7 @@ from .models import (
 )
 from .sms import CREDIT_CACHE_KEY, deliver, month_start, platform_config, platform_credit, platform_credit_is_low
 from .utils import jalali, to_en_digits
-from .views import XLSX, _back, _int_param, platform_admin_required
+from .views import ACCOUNTING_DAYS, XLSX, _back, _int_param, platform_admin_required
 
 MAX_EXTEND_DAYS = 3650
 
@@ -180,6 +180,31 @@ def platform_school_update(request, pk):
 
 @platform_admin_required
 @require_POST
+def platform_school_addons(request, pk):
+    action = request.POST.get("action")
+    with transaction.atomic():
+        school = get_object_or_404(School.objects.select_for_update(), pk=pk)
+        if action == "accounting_on":
+            school.extend_accounting(ACCOUNTING_DAYS)
+            school.save(update_fields=["accounting_until"])
+            messages.success(request, f"حسابداری «{school.name}» تا {jalali(school.accounting_until)} فعال شد.")
+        elif action == "accounting_off":
+            school.accounting_until = None
+            school.save(update_fields=["accounting_until"])
+            messages.success(request, f"حسابداری «{school.name}» غیرفعال شد؛ اطلاعات آن پاک نمی‌شود.")
+        elif action == "sms_add":
+            amount = _int_param(to_en_digits(request.POST.get("amount")))
+            if not amount or amount <= 0:
+                messages.error(request, "مبلغ شارژ معتبر نیست.")
+            else:
+                school.sms_balance += amount
+                school.save(update_fields=["sms_balance"])
+                messages.success(request, f"شارژ پیامک «{school.name}» افزایش یافت.")
+    return redirect("platform_school_detail", pk)
+
+
+@platform_admin_required
+@require_POST
 def toggle_school(request, pk):
     school = get_object_or_404(School, pk=pk)
     school.is_active = not school.is_active
@@ -224,10 +249,8 @@ def review_payment(request, pk, action):
         )
         school = School.objects.select_for_update().get(pk=payment.school_id)
         if action == "approve":
-            school.extend_access(payment.duration_days)
-            school.save(update_fields=["access_until", "on_trial"])
+            payment.apply_to(school)
             payment.status = PaymentRequest.APPROVED
-            payment.access_until = school.access_until
         else:
             payment.status = PaymentRequest.REJECTED
             payment.review_note = request.POST.get("note", "").strip()[:200]
@@ -236,6 +259,8 @@ def review_payment(request, pk, action):
         payment.save()
     if action == "reject":
         messages.success(request, f"پرداخت «{school.name}» رد شد.")
+    elif payment.kind != PaymentRequest.PLAN:
+        messages.success(request, f"پرداخت تأیید شد؛ «{payment.plan_name}» برای «{school.name}» اعمال شد.")
     elif school.access_until:
         messages.success(request, f"پرداخت تأیید شد؛ اشتراک «{school.name}» تا {jalali(school.access_until)} فعال است.")
     else:
@@ -263,6 +288,7 @@ def platform_plans(request):
         "plan_forms": forms,
         "new_form": new_form,
         "preview_plans": Plan.objects.filter(is_active=True),
+        "site": PlatformSettings.get(),
     })
 
 

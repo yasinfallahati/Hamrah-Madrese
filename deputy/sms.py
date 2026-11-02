@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 from datetime import timedelta
 from http.client import HTTPSConnection
+from math import ceil
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
@@ -21,10 +22,12 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 import jdatetime
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count
+from django.db import transaction
+from django.db.models import Count, F
 from django.utils import timezone
 
-from .models import PlatformSettings, SMSLog, SMSSettings
+from .models import PlatformSettings, School, SMSLog, SMSSettings
+from .utils import jalali_month_key
 
 log = logging.getLogger("deputy.sms")
 
@@ -40,7 +43,8 @@ PLATFORM_PANEL_LABEL = "پنل پیامکی سامانه"
 SMS_OFF_LABEL = "پیامک این مدرسه خاموش است"
 PLATFORM_PANEL_ERROR = "ارسال از پنل پیامکی سامانه ناموفق بود؛ با پشتیبانی تماس بگیرید."
 PLATFORM_LIMIT_ERROR = "سقف ماهانهٔ پیامک این مدرسه تمام شده است؛ با پشتیبانی تماس بگیرید."
-STALE_CLAIM_ERROR = "نتیجهٔ ارسال مشخص نشد؛ برای جلوگیری از پیامک تکراری دوباره ارسال نشد."
+NO_CREDIT_ERROR = "شارژ پیامک این مدرسه تمام شده است؛ از «پنل پیامک» درخواست شارژ بدهید."
+STALE_CLAIM_ERROR ="نتیجهٔ ارسال مشخص نشد؛ برای جلوگیری از پیامک تکراری دوباره ارسال نشد."
 # One web request sends for at most this long, well under the server's 60 second limit.
 BATCH_SECONDS = 15
 STALE_CLAIM = timedelta(minutes=10)
@@ -285,6 +289,57 @@ def _limit_reached(school):
     return used >= school.sms_monthly_limit
 
 
+def sms_parts(text):
+    """How many SMS parts a message takes; non-Latin text fits far less in each part."""
+    single, multi = (70, 67) if any(ord(char) > 127 for char in text) else (160, 153)
+    return 1 if len(text) <= single else ceil(len(text) / multi)
+
+
+def sms_wallet(school):
+    """What a school can still spend on the platform panel."""
+    site = PlatformSettings.get()
+    included_left = max(site.sms_monthly_included - school.sms_included_spent_now, 0)
+    return {
+        "month": jalali_month_key(timezone.localdate()),
+        "included_total": site.sms_monthly_included,
+        "included_left": included_left,
+        "balance": school.sms_balance,
+        "part_price": site.sms_part_price,
+        "active": gateway_config(school).source == "platform",
+    }
+
+
+def _reserve_credit(entry):
+    """Charge the message to the monthly share, then to bought credit; False when it can't be paid."""
+    site = PlatformSettings.get()
+    cost = sms_parts(entry.message) * site.sms_part_price
+    month = jalali_month_key(timezone.localdate())
+    with transaction.atomic():
+        school = School.objects.select_for_update().get(pk=entry.school_id)
+        spent = school.sms_included_spent if school.sms_included_month == month else 0
+        from_share = min(cost, max(site.sms_monthly_included - spent, 0))
+        from_balance = cost - from_share
+        if from_balance > school.sms_balance:
+            return False
+        School.objects.filter(pk=school.pk).update(
+            sms_included_month=month,
+            sms_included_spent=spent + from_share,
+            sms_balance=F("sms_balance") - from_balance,
+        )
+    entry.cost_included, entry.cost_extra = from_share, from_balance
+    return True
+
+
+def _refund_credit(entry):
+    with transaction.atomic():
+        school = School.objects.select_for_update().get(pk=entry.school_id)
+        School.objects.filter(pk=school.pk).update(
+            sms_included_spent=max(school.sms_included_spent - entry.cost_included, 0),
+            sms_balance=F("sms_balance") + entry.cost_extra,
+        )
+    entry.cost_included = entry.cost_extra = 0
+
+
 def _dispatch(entry, cfg):
     """Send a log entry through cfg and record the outcome on it, without saving."""
     entry.provider = cfg.provider
@@ -297,9 +352,14 @@ def _dispatch(entry, cfg):
         entry.status = "failed"
         entry.error = entry.internal_error = PLATFORM_LIMIT_ERROR
         return
+    if entry.via_platform and not _reserve_credit(entry):
+        entry.status = "failed"
+        entry.error = entry.internal_error = NO_CREDIT_ERROR
+        return
     entry.provider_ref, error = deliver(cfg, entry.phone, entry.message)
     entry.status = "sent" if error is None else "failed"
     if error is not None and entry.via_platform:
+        _refund_credit(entry)
         # Details about the platform admin's account stay out of the school's log.
         log.error("[SMS-PLATFORM-FAILED] school=%s kind=%s error=%s", entry.school_id, entry.kind, error)
         entry.internal_error = error

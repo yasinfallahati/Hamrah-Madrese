@@ -34,6 +34,7 @@
   <a href="{% url 'sms' %}" class="{% if u == 'sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامک</a>
   <a href="{% url 'announcements' %}" class="{% if u == 'announcements' %}on{% endif %}"><svg><use href="#i-mega"/></svg>اطلاع‌رسانی</a>
   <div class="nav-label">حساب مدرسه</div>
+  <a href="{% url 'accounting' %}" class="{% if 'accounting' in u %}on{% endif %}"><svg><use href="#{% if user.school_account.school.has_accounting %}i-wallet{% else %}i-lock{% endif %}"/></svg>حسابداری</a>
   <a href="{% url 'subscription' %}" class="{% if u == 'subscription' %}on{% endif %}"><svg><use href="#i-wallet"/></svg>اشتراک و پرداخت</a>
   <a href="{% url 'account_settings' %}" class="{% if u == 'account_settings' %}on{% endif %}"><svg><use href="#i-settings"/></svg>نام کاربری و رمز</a>{% endif %}
  </nav>

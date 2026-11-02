@@ -1,0 +1,27 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}حسابداری{% endblock %}{% block crumb %}حسابداری{% endblock %}{% block content %}
+<div class="page-head"><div><h1>حسابداری مدرسه</h1><p class="muted">این بخش جدا از اشتراک است و بعد از خرید و تأیید مدیر سامانه فعال می‌شود.</p></div><span class="badge late lg"><svg class="ic-s"><use href="#i-lock"/></svg> غیرفعال</span></div>
+{% if request.school.accounting_until %}<div class="banner warn"><svg><use href="#i-lock"/></svg><div><b>اعتبار حسابداری در {{ request.school.accounting_until|jdate }} تمام شده است.</b> اطلاعات شما پاک نشده و با تمدید دوباره در دسترس است.</div></div>{% endif %}
+<section class="card">
+ <div class="card-h"><div><h3>با حسابداری چه کاری می‌توانید بکنید؟</h3></div><b class="money">{{ site.accounting_price|toman }} تومان در سال</b></div>
+ <ul class="muted">
+  <li>ثبت دریافتی‌ها و هزینه‌های مدرسه و دیدن جمع و مانده</li>
+  <li>ثبت شهریه و بدهی برای هر دانش‌آموز یا یک کلاس کامل</li>
+  <li>فهرست بدهکاران با شمارهٔ ولی</li>
+  <li>پروندهٔ مالی هر دانش‌آموز و یادداشت پیگیری تماس‌ها</li>
+ </ul>
+</section>
+{% if pending %}{% include "deputy/_addon_pending.html" %}{% else %}
+<form method="post" class="nice-form">{% csrf_token %}
+ <section class="card">
+  <div class="card-h"><h3>واریز به کارت</h3></div>
+  {% include "deputy/_payment_card.html" %}
+  <p class="pay-note">{{ site.accounting_price|toman }} تومان را به این کارت واریز کنید و سپس دکمهٔ «واریز کردم» را بزنید. پس از تأیید مدیر سامانه، حسابداری برای یک سال فعال می‌شود.</p>
+ </section>
+ <section class="card">
+  <div class="card-h"><h3>اعلام واریز</h3></div>
+  <div class="form-grid">{% include "deputy/_field.html" with field=form.reference %}</div>
+  <button class="btn primary" type="submit"><svg><use href="#i-check"/></svg>واریز کردم</button>
+ </section>
+</form>{% endif %}
+{% endblock %}
+{% block scripts %}{% include "deputy/_copy_script.html" %}{% endblock %}

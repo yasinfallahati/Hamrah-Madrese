@@ -1,0 +1,7 @@
+{% load jalali %}{% if wallet.active %}<section class="card sms-wallet">
+ <div class="card-h"><div><h3>اعتبار پیامک</h3><span class="muted sm">هر بخش پیامک {{ wallet.part_price|toman }} تومان؛ پیامک فارسی تا ۷۰ نویسه یک بخش است.</span></div>{% if request.resolver_match.url_name != 'sms_charge' %}<a class="btn primary sm" href="{% url 'sms_charge' %}">درخواست شارژ</a>{% endif %}</div>
+ <dl class="kv">
+  <div><dt>شارژ ماهانهٔ باقی‌مانده</dt><dd>{{ wallet.included_left|toman }} از {{ wallet.included_total|toman }} تومان</dd></div>
+  <div><dt>شارژ اضافه</dt><dd>{{ wallet.balance|toman }} تومان</dd></div>
+ </dl>
+</section>{% endif %}

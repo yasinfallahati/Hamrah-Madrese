@@ -32,8 +32,8 @@
 </form>
 <section class="card sms-test-card">
  <div class="card-h"><div><h3>مصرف این ماه مدارس</h3><span class="muted sm">از ابتدای ماه شمسی؛ هر پیامک، بدون توجه به طول متن، یکی شمرده می‌شود. سقف هر مدرسه از صفحهٔ همان مدرسه تنظیم می‌شود.</span></div></div>
- {% if usage %}<div class="tbl"><table><thead><tr><th>مدرسه</th><th>تحویل سرویس</th><th>ناموفق</th><th>سقف ماهانه</th></tr></thead><tbody>
- {% for school in usage %}<tr><td><a href="{% url 'platform_school_detail' school.pk %}">{{ school.name }}</a></td><td>{{ school.month_sent|fa }}</td><td>{{ school.month_failed|fa }}</td><td>{% if school.sms_monthly_limit is None %}بدون سقف{% else %}{{ school.sms_monthly_limit|fa }}{% endif %}</td></tr>{% endfor %}
+ {% if usage %}<div class="tbl"><table><thead><tr><th>مدرسه</th><th>تحویل سرویس</th><th>ناموفق</th><th>سقف ماهانه</th><th>شارژ ماهانهٔ مصرف‌شده (تومان)</th><th>شارژ اضافه (تومان)</th></tr></thead><tbody>
+ {% for school in usage %}<tr><td><a href="{% url 'platform_school_detail' school.pk %}">{{ school.name }}</a></td><td>{{ school.month_sent|fa }}</td><td>{{ school.month_failed|fa }}</td><td>{% if school.sms_monthly_limit is None %}بدون سقف{% else %}{{ school.sms_monthly_limit|fa }}{% endif %}</td><td>{{ school.sms_included_spent_now|toman }}</td><td>{{ school.sms_balance|toman }}</td></tr>{% endfor %}
  </tbody></table></div>{% else %}<div class="chart-empty">هنوز مدرسه‌ای به پنل شما وصل نشده است.</div>{% endif %}
 </section>
 <section class="card sms-test-card">
