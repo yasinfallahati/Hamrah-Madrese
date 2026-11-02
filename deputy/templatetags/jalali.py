@@ -1,5 +1,6 @@
 import jdatetime
 from django import template
+from django.conf import settings
 from django.utils import timezone
 
 from ..utils import fa_number, jalali, score_text
@@ -50,6 +51,11 @@ def card_groups(value):
     """'6037990000000000' -> '6037 9900 0000 0000' (Latin digits, read left to right)."""
     digits = str(value or "")
     return " ".join(digits[i:i + 4] for i in range(0, len(digits), 4))
+
+
+@register.simple_tag
+def app_version():
+    return fa_number(settings.APP_VERSION)
 
 
 @register.simple_tag

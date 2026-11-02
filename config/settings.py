@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+APP_VERSION = (BASE_DIR / "VERSION").read_text().strip()
 
 DEBUG = os.getenv("DEBUG", "True").strip().lower() in {"1", "true", "yes", "on"}
 SECRET_KEY = os.getenv("SECRET_KEY")

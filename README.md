@@ -87,6 +87,10 @@ Open <http://127.0.0.1:8000/login/>. Log in as the super-admin, then create or a
 | Deputy | `/` | Everything inside one school: students, classes, attendance, approvals, SMS, announcements, teachers, viewing and editing grades, report cards, backups |
 | Teacher | `/` | Submit attendance for assigned classes and enter grades |
 
+### Versioning
+
+The current version is in `VERSION`, is shown in the super-admin menu, and each release has a `vX.Y.Z` git tag. See [CHANGELOG.md](CHANGELOG.md) for changes and deployment notes.
+
 ### SMS configuration
 
 SMS is configured only by the super-admin; deputies edit the absence text and send announcements.
@@ -220,6 +224,10 @@ python manage.py runserver
 | سوپرادمین | پیشخوان سوپرادمین | تأیید مدرسه‌ها، دیدن دانش‌آموزان همهٔ مدرسه‌ها (بدون نمره)، فعال و غیرفعال کردن حساب‌ها |
 | معاون | داشبورد مدرسه | همهٔ بخش‌های یک مدرسه: دانش‌آموزان، حضور و غیاب، تأیید، پیامک، اطلاع‌رسانی، دبیران، دیدن و ویرایش نمره‌ها، کارنامه و پشتیبان |
 | دبیر | داشبورد دبیر | ثبت حضور و غیاب کلاس‌های خودش و ثبت نمره |
+
+### نسخه‌ها
+
+نسخهٔ فعلی در فایل `VERSION` است و در منوی سوپرادمین نمایش داده می‌شود. هر انتشار هم یک تگ گیت به شکل `vX.Y.Z` دارد. تغییرات و نکته‌های دیپلوی هر نسخه در [CHANGELOG.md](CHANGELOG.md) آمده است.
 
 ### راه‌اندازی پنل پیامکی
 
