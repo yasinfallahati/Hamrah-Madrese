@@ -143,6 +143,17 @@ def registration_seo(request, site):
     }
 
 
+def catalog_seo(request, site):
+    description = "کاتالوگ همراه مدرسه: ویدیوی معرفی، تصویر پنل، قابلیت‌ها و پلن‌های سامانه حضور و غیاب، نمره و پیامک به اولیا."
+    return {
+        "title": f"کاتالوگ سامانه حضور و غیاب مدرسه | {SITE_NAME}",
+        "description": description,
+        "url": request.build_absolute_uri(reverse("catalog")),
+        "site_name": SITE_NAME,
+        "image": request.build_absolute_uri(settings.STATIC_URL + "images/catalog/video-poster.webp"),
+    }
+
+
 def robots_lines(request):
     # Allow-list, so panel pages added later stay out of search by default.
     return [
@@ -150,6 +161,7 @@ def robots_lines(request):
         "Allow: /$",
         f"Allow: {reverse('school_registration')}",
         f"Allow: {reverse('support')}$",
+        f"Allow: {reverse('catalog')}$",
         f"Allow: {reverse('login')}",
         f"Allow: {settings.STATIC_URL}",
         f"Allow: {reverse('sitemap_xml')}",
@@ -162,7 +174,7 @@ def robots_lines(request):
 def sitemap_document(request):
     urls = "".join(
         f"  <url><loc>{request.build_absolute_uri(reverse(name))}</loc></url>\n"
-        for name in ("dashboard", "school_registration", "support")
+        for name in ("dashboard", "catalog", "school_registration", "support")
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'

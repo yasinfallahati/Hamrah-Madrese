@@ -26,7 +26,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .excel import backup_xlsx, import_students, template_xlsx
-from .seo import landing_faqs, landing_seo, registration_seo, robots_lines, sitemap_document
+from .seo import catalog_seo, landing_faqs, landing_seo, registration_seo, robots_lines, sitemap_document
 from .templatetags.jalali import jdate, toman
 from .forms import (
     AccountCredentialsForm,
@@ -130,6 +130,74 @@ def school_registration(request):
         "site": site,
         "plans": Plan.objects.filter(is_active=True),
         "seo": registration_seo(request, site),
+    })
+
+
+CATALOG_FEATURES = [
+    {
+        "title": "حضور و غیاب روزانه",
+        "text": "حاضر، غایب و تأخیر هر دانش‌آموز با یک لمس ثبت می‌شود و تاریخ‌ها شمسی است. بعد از ثبت، برای غایبان پیامک می‌رود.",
+        "image": "images/catalog/attendance.webp",
+        "alt": "صفحهٔ ثبت حضور و غیاب روزانهٔ یک کلاس",
+    },
+    {
+        "title": "تأیید برگهٔ دبیر",
+        "text": "دبیر برگهٔ کلاس را می‌فرستد و معاون آن را تأیید می‌کند یا برای اصلاح برمی‌گرداند. پیش از تأیید هیچ پیامکی ارسال نمی‌شود.",
+        "image": "images/catalog/approvals.webp",
+        "alt": "صفحهٔ تأیید برگهٔ حضور و غیاب دبیر توسط معاون",
+    },
+    {
+        "title": "پیامک و اطلاع‌رسانی به اولیا",
+        "text": "متن پیامک غیبت را مدرسه تنظیم می‌کند و اطلاعیه را به همهٔ اولیا یا کلاس‌های انتخابی می‌فرستد. گزارش هر ارسال هم ثبت می‌شود.",
+        "image": "images/catalog/sms-panel.webp",
+        "alt": "پنل پیامک مدرسه با شارژ ماهانه و گزارش ارسال‌ها",
+    },
+    {
+        "title": "دانش‌آموزان، نمره و کارنامه",
+        "text": "فهرست دانش‌آموزان از فایل Excel وارد می‌شود. دبیر نمره‌های ارزیابی را ثبت می‌کند و معاون کارنامه را صادر و چاپ می‌کند.",
+        "image": "images/catalog/students.webp",
+        "alt": "فهرست دانش‌آموزان با دکمهٔ صدور کارنامه",
+    },
+    {
+        "title": "دبیران و درس‌ها",
+        "text": "برای هر دبیر حساب جدا ساخته می‌شود و کلاس و درس او مشخص است. درس‌ها به تفکیک پایه و رشته مرتب شده‌اند.",
+        "image": "images/catalog/teachers.webp",
+        "alt": "صفحهٔ ساخت حساب دبیر و تعریف درس",
+    },
+    {
+        "title": "داشبورد و گزارش روزانه",
+        "text": "غیبت و تأخیر امروز، روند هفت روز اخیر و غایبان هر کلاس یک‌جا دیده می‌شود. از اطلاعات مدرسه هم می‌شود پشتیبان Excel گرفت.",
+        "image": "images/catalog/dashboard.webp",
+        "alt": "داشبورد مدرسه با آمار امروز و نمودارها",
+    },
+    {
+        "title": "حسابداری مدرسه",
+        "text": "دریافتی و هزینه، شهریه و بدهی دانش‌آموزان، فهرست بدهکاران و پروندهٔ مالی هر دانش‌آموز، بدون هزینهٔ جدا و در همهٔ پلن‌ها.",
+        "image": "images/catalog/accounting.webp",
+        "alt": "صفحهٔ حسابداری مدرسه با جمع دریافتی و هزینه",
+    },
+    {
+        "title": "روی موبایل هم کار می‌کند",
+        "text": "پنل بدون نصب برنامه در مرورگر موبایل باز می‌شود، پس حضور و غیاب را از همان کلاس هم می‌شود ثبت کرد.",
+        "image": "images/catalog/mobile-dashboard.webp",
+        "alt": "داشبورد همراه مدرسه روی صفحهٔ موبایل",
+        "phone": True,
+        "width": 390,
+        "height": 844,
+    },
+]
+
+
+def catalog(request):
+    """The brochure page schools receive as a link."""
+    site = PlatformSettings.get()
+    features = [{"width": 1440, "height": 900, **feature} for feature in CATALOG_FEATURES]
+    return render(request, "deputy/catalog.html", {
+        "site": site,
+        "plans": Plan.objects.filter(is_active=True),
+        "features": features,
+        "catalog_files": [feature["image"] for feature in features] + ["images/catalog/video-poster.webp", "videos/hamrah-madrese.mp4"],
+        "seo": catalog_seo(request, site),
     })
 
 

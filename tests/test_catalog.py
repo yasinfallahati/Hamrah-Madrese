@@ -1,0 +1,68 @@
+from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
+from django.test import TestCase
+from django.urls import reverse
+
+from deputy.models import Plan, PlatformSettings, School, SchoolAccount
+
+
+class CatalogTests(TestCase):
+    def page(self):
+        return self.client.get(reverse("catalog"))
+
+    def test_public_page_with_search_tags(self):
+        response = self.page()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<meta name="robots" content="index,follow">')
+        self.assertContains(response, '<link rel="canonical" href="http://testserver/catalog/">')
+        self.assertContains(response, '<meta name="description" content="')
+        self.assertContains(response, "<h1", count=1)
+
+    def test_video_and_every_image_exist_as_static_files(self):
+        response = self.page()
+        self.assertContains(response, "<video")
+        self.assertContains(response, "/static/videos/hamrah-madrese.mp4")
+        for path in response.context["catalog_files"]:
+            self.assertIsNotNone(finders.find(path), path)
+            self.assertContains(response, f"/static/{path}")
+
+    def test_prices_come_from_active_plans_and_settings(self):
+        site = PlatformSettings.get()
+        site.trial_days = 45
+        site.save()
+        Plan.objects.create(name="پلن ویژهٔ مدارس", duration_days=90, price=2_500_000)
+        Plan.objects.create(name="پلن پنهان", duration_days=90, price=1, is_active=False)
+        response = self.page()
+        self.assertContains(response, "پلن ویژهٔ مدارس")
+        self.assertContains(response, "۲٬۵۰۰٬۰۰۰")
+        self.assertContains(response, "۴۵ روز دسترسی")
+        self.assertNotContains(response, "پلن پنهان")
+
+    def test_support_and_free_data_entry_are_shown(self):
+        response = self.page()
+        self.assertContains(response, "tel:09116721342")
+        self.assertContains(response, "به‌صورت رایگان")
+        self.assertContains(response, reverse("support"))
+
+    def test_covers_the_main_features(self):
+        response = self.page()
+        for title in ("حضور و غیاب", "پیامک", "کارنامه", "حسابداری"):
+            self.assertContains(response, title)
+
+    def test_closed_registration_hides_the_signup_link(self):
+        self.assertContains(self.page(), reverse("school_registration"))
+        site = PlatformSettings.get()
+        site.registration_open = False
+        site.save()
+        self.assertNotContains(self.page(), reverse("school_registration"))
+
+    def test_signed_in_users_can_still_open_it(self):
+        user = get_user_model().objects.create_user("deputy-catalog", password="SafeSchoolPassword123!")
+        SchoolAccount.objects.create(user=user, school=School.objects.create(name="مدرسه کاتالوگ"))
+        self.client.force_login(user)
+        self.assertEqual(self.page().status_code, 200)
+
+    def test_home_links_to_catalog_and_crawlers_can_reach_it(self):
+        self.assertContains(self.client.get(reverse("dashboard")), reverse("catalog"))
+        self.assertIn("Allow: /catalog/$", self.client.get("/robots.txt").content.decode().splitlines())
+        self.assertContains(self.client.get("/sitemap.xml"), "<loc>http://testserver/catalog/</loc>")

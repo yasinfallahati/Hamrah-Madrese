@@ -1,0 +1,92 @@
+{% extends "deputy/base.html" %}{% load static jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
+<meta name="description" content="{{ seo.description }}">
+<link rel="canonical" href="{{ seo.url }}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fa_IR">
+<meta property="og:site_name" content="{{ seo.site_name }}">
+<meta property="og:title" content="{{ seo.title }}">
+<meta property="og:description" content="{{ seo.description }}">
+<meta property="og:url" content="{{ seo.url }}">
+<meta property="og:image" content="{{ seo.image }}">
+<meta name="twitter:card" content="summary_large_image">
+{% endblock %}{% block body_class %}{% if user.is_authenticated %}catalog-signed-in{% else %}login-page{% endif %}{% endblock %}{% block content %}{% get_static_prefix as static_prefix %}
+<div class="catalog">
+ <header class="catalog-cover">
+  <div class="catalog-cover-text">
+   <p class="catalog-brand"><svg aria-hidden="true"><use href="#i-school"/></svg>همراه مدرسه</p>
+   <h1>سامانهٔ حضور و غیاب، نمره و پیامک به اولیا برای مدارس</h1>
+   <p>معاون و دبیرها کار روزانهٔ مدرسه را در یک پنل فارسی انجام می‌دهند و اولیا همان روز با پیامک از غیبت فرزندشان خبردار می‌شوند.</p>
+   <ul class="catalog-facts">
+    {% if site.trial_days %}<li><b>{{ site.trial_days|fa }} روز</b> استفادهٔ رایگان</li>{% endif %}
+    <li><b>بدون نصب برنامه</b> روی موبایل و رایانه</li>
+    <li><b>ورود اطلاعات</b> رایگان توسط پشتیبانی</li>
+   </ul>
+  </div>
+  <figure class="catalog-video">
+   <video controls playsinline preload="none" width="1920" height="1080" poster="{{ static_prefix }}images/catalog/video-poster.webp" aria-label="ویدیوی معرفی همراه مدرسه">
+    <source src="{{ static_prefix }}videos/hamrah-madrese.mp4" type="video/mp4">
+   </video>
+   <img class="catalog-print-only" src="{{ static_prefix }}images/catalog/video-poster.webp" width="1920" height="1080" alt="تصویر ویدیوی معرفی همراه مدرسه">
+   <figcaption>معرفی همراه مدرسه در یک دقیقه. این ویدیو صدا ندارد.</figcaption>
+  </figure>
+ </header>
+
+ <section class="catalog-section" aria-labelledby="catalog-why">
+  <h2 id="catalog-why">همراه مدرسه چه کاری برای مدرسه می‌کند؟</h2>
+  <div class="catalog-why">
+   <div><h3>برای معاون</h3><p>حضور و غیاب، تأیید برگهٔ دبیرها، نمره، کارنامه، اطلاع‌رسانی و حسابداری در یک پنل.</p></div>
+   <div><h3>برای دبیر</h3><p>ثبت حضور و غیاب کلاس و نمره‌های ارزیابی، بدون برگهٔ کاغذی.</p></div>
+   <div><h3>برای ولی دانش‌آموز</h3><p>پیامک غیبت فرزند و اطلاعیه‌های مدرسه، بدون نصب برنامه و ساخت حساب.</p></div>
+  </div>
+ </section>
+
+ <section class="catalog-section" aria-labelledby="catalog-features">
+  <h2 id="catalog-features">قابلیت‌ها</h2>
+  {% for feature in features %}
+  <article class="catalog-feature">
+   <div class="catalog-feature-text">
+    <h3>{{ feature.title }}</h3>
+    <p>{{ feature.text }}</p>
+   </div>
+   <figure class="catalog-shot{% if feature.phone %} is-phone{% endif %}"><img src="{{ static_prefix }}{{ feature.image }}" width="{{ feature.width }}" height="{{ feature.height }}" loading="lazy" alt="{{ feature.alt }}"></figure>
+  </article>
+  {% endfor %}
+  <p class="muted sm">تصویرها از پنل واقعی با اطلاعات نمایشی گرفته شده‌اند و نام‌ها و شماره‌ها فرضی‌اند.</p>
+ </section>
+
+ <section class="catalog-section catalog-service" aria-labelledby="catalog-service">
+  <div>
+   <h2 id="catalog-service">شروع کار را به پشتیبانی بسپارید</h2>
+   <p>لازم نیست مدرسه خودش فهرست‌ها را وارد کند. پشتیبانی این کارها را به‌صورت رایگان انجام می‌دهد:</p>
+   <ul>
+    <li>ورود اسامی کلاس‌ها و دانش‌آموزان و شمارهٔ اولیا</li>
+    <li>تعریف درس‌های هر پایه و رشته</li>
+    <li>ساخت حساب برای دبیرها</li>
+    <li>تخصیص درس و کلاس به هر دبیر</li>
+   </ul>
+  </div>
+  <ol class="catalog-steps" aria-label="مراحل شروع">
+   <li>درخواست ثبت‌نام را با نام مدرسه و رشته‌ها می‌فرستید.</li>
+   <li>پس از تأیید، پیامک می‌گیرید و وارد پنل می‌شوید.</li>
+   <li>دورهٔ رایگان از همان روز شروع می‌شود.</li>
+  </ol>
+ </section>
+
+ <section class="catalog-section" aria-labelledby="catalog-plans">
+  <h2 id="catalog-plans">پلن‌ها</h2>
+  <div class="landing-plans">{% include "deputy/_plan_cards.html" with show_trial=True %}</div>
+  <p class="muted sm">پس از پایان اشتراک اطلاعات مدرسه پاک نمی‌شود؛ پنل تا تمدید بسته می‌ماند.</p>
+ </section>
+
+ <section class="catalog-contact" aria-labelledby="catalog-contact">
+  <div>
+   <h2 id="catalog-contact">برای شروع با ما تماس بگیرید</h2>
+   {% if site.support_phone %}<a class="catalog-phone" href="tel:{{ site.support_phone }}"><bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}
+  </div>
+  <div class="catalog-contact-actions">
+   {% if site.registration_open %}<a class="btn primary lg" href="{% url 'school_registration' %}">ارسال درخواست ثبت‌نام</a>{% endif %}
+   <a class="btn ghost lg" href="{% url 'support' %}">پیام به پشتیبانی</a>
+   <button class="btn ghost lg catalog-print" type="button" onclick="window.print()">چاپ کاتالوگ</button>
+  </div>
+ </section>
+</div>{% endblock %}
