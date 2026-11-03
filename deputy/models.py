@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from .fields import EncryptedCharField
 from .subject_catalog import subject_sort_key
+from .vocational_subjects import READY_MAJORS, SUBJECTS
 from .utils import jalali_month_key
 
 SMS_GATEWAY_CHOICES = [
@@ -24,10 +25,19 @@ def school_code():
     return uuid.uuid4().hex[:10].upper()
 
 
+DEFAULT_SUPPORT_PHONE = "09116721342"
+
+
 class School(models.Model):
     name = models.CharField("نام مدرسه", max_length=150)
     code = models.CharField("شناسه", max_length=10, unique=True, default=school_code, editable=False)
     is_active = models.BooleanField("فعال", default=True)
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    APPROVAL_CHOICES = [(PENDING, "در انتظار تأیید"), (APPROVED, "تأییدشده"), (REJECTED, "ردشده")]
+    # A school stays inactive until the platform admin approves its sign-up.
+    approval_status = models.CharField("وضعیت ثبت‌نام", max_length=10, choices=APPROVAL_CHOICES, default=APPROVED)
+    contact_mobile = models.CharField("موبایل مسئول ثبت‌نام", max_length=11, blank=True)
+    majors = models.JSONField("رشته‌های مدرسه", default=list, blank=True)
     # Last day the school may use the panel; empty means no time limit.
     access_until = models.DateField("پایان اشتراک", null=True, blank=True)
     on_trial = models.BooleanField("دورهٔ رایگان", default=False)
@@ -40,12 +50,14 @@ class School(models.Model):
     sms_balance = models.PositiveBigIntegerField("شارژ اضافهٔ پیامک (تومان)", default=0)
     sms_included_month = models.CharField(max_length=7, blank=True)
     sms_included_spent = models.PositiveBigIntegerField(default=0)
-    # Last day of the separately sold accounting add-on; empty means it was never bought.
+    # Accounting is now part of every plan. This only keeps the date of past add-on purchases.
     accounting_until = models.DateField("پایان حسابداری", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     DISABLED, UNLIMITED, TRIAL, ACTIVE, EXPIRED = "disabled", "unlimited", "trial", "active", "expired"
     STATE_LABELS = {
+        PENDING: "در انتظار تأیید",
+        REJECTED: "ردشده",
         DISABLED: "غیرفعال",
         UNLIMITED: "نامحدود",
         TRIAL: "دورهٔ رایگان",
@@ -70,7 +82,47 @@ class School(models.Model):
         left = self.days_left(today)
         return left is not None and left < 0
 
+    @property
+    def is_approved(self):
+        return self.approval_status == self.APPROVED
+
+    def approve(self, trial_days, today=None):
+        """Open the panel and its SMS credit; the free trial starts on the day of approval."""
+        self.approval_status = self.APPROVED
+        self.is_active = True
+        self.on_trial = True
+        self.uses_platform_sms = True
+        self.access_until = (today or timezone.localdate()) + timedelta(days=trial_days)
+
+    @property
+    def ready_majors(self):
+        return [major for major in self.majors if major in READY_MAJORS]
+
+    @property
+    def majors_to_add(self):
+        """Majors whose subjects the platform admin still has to enter by hand."""
+        return [major for major in self.majors if major not in READY_MAJORS]
+
+    def add_official_subjects(self, majors=READY_MAJORS):
+        """Add the official subjects of these majors and return how many are new; nothing is removed."""
+        if not majors:
+            return 0
+        added = 0
+        for grade, groups in SUBJECTS.items():
+            for group, names in groups.items():
+                # A shared group is named after its majors, such as "حسابداری و فتوگرافیک".
+                if group and not any(major in group for major in majors):
+                    continue
+                for order, name in enumerate(names):
+                    _, created = self.subjects.update_or_create(
+                        name=name, defaults={"grade": grade, "major": group, "order": order},
+                    )
+                    added += created
+        return added
+
     def state(self, today=None):
+        if not self.is_approved:
+            return self.approval_status
         if not self.is_active:
             return self.DISABLED
         if self.access_until is None:
@@ -90,10 +142,6 @@ class School(models.Model):
         today = today or timezone.localdate()
         self.access_until = max(self.access_until, today) + timedelta(days=days)
         self.on_trial = False
-
-    @property
-    def has_accounting(self):
-        return self.accounting_until is not None and self.accounting_until >= timezone.localdate()
 
     def extend_accounting(self, days, today=None):
         today = today or timezone.localdate()
@@ -146,7 +194,8 @@ class PlatformSettings(models.Model):
         default="مبلغ پلن را به کارت زیر واریز کنید و سپس دکمهٔ «واریز کردم» را بزنید. "
                 "پس از بررسی و تأیید پرداخت، اشتراک مدرسه فعال می‌شود.",
     )
-    support_phone = models.CharField("شماره پشتیبانی", max_length=20, blank=True)
+    support_phone = models.CharField("شماره پشتیبانی", max_length=20, blank=True, default=DEFAULT_SUPPORT_PHONE)
+    alert_mobile = models.CharField("موبایل اعلان‌های مدیر سامانه", max_length=11, blank=True, default=DEFAULT_SUPPORT_PHONE)
     # The platform's own SMS panel, used by schools with School.uses_platform_sms.
     sms_gateway = models.CharField("سرویس‌دهنده پیامک", max_length=20, choices=SMS_GATEWAY_CHOICES, default="kavenegar")
     sms_api_key = EncryptedCharField("کلید API / توکن", max_length=600, blank=True)
@@ -166,6 +215,7 @@ class PlatformSettings(models.Model):
         help_text="پیامک فارسی تا ۷۰ نویسه یک بخش است و پیامک بلندتر چند بخش حساب می‌شود.",
     )
     sms_charge_minimum = models.PositiveIntegerField("کمترین مبلغ شارژ پیامک (تومان)", default=50000)
+    # Unused since accounting joined every plan; kept so past settings are not lost.
     accounting_price = models.PositiveBigIntegerField("قیمت سالانهٔ حسابداری (تومان)", default=700000)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -271,11 +321,15 @@ class SchoolClass(models.Model):
 
 
 class SchoolSubject(models.Model):
+    GRADE_CHOICES = [("10", "پایه دهم"), ("11", "پایه یازدهم"), ("12", "پایه دوازدهم")]
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="subjects")
     name = models.CharField("نام درس", max_length=100)
+    grade = models.CharField("پایه", max_length=2, choices=GRADE_CHOICES, blank=True)
+    major = models.CharField("رشته", max_length=60, blank=True, help_text="برای درس عمومی خالی بگذارید.")
+    order = models.PositiveSmallIntegerField("ترتیب", default=0)
 
     class Meta:
-        ordering = ["name"]
+        ordering = ["grade", "major", "order", "name"]
         constraints = [
             models.UniqueConstraint(fields=["school", "name"], name="uniq_subject_name_per_school"),
         ]
@@ -284,6 +338,12 @@ class SchoolSubject(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def group_label(self):
+        if not self.grade:
+            return "سایر درس‌ها"
+        return f"{self.get_grade_display()}، {self.major or 'درس‌های عمومی'}"
 
 
 class TeachingAssignment(models.Model):
@@ -533,7 +593,14 @@ class Announcement(models.Model):
 
 
 class SMSLog(models.Model):
-    KIND_CHOICES = [("absent", "غیبت"), ("late", "تأخیر"), ("announcement", "اطلاع‌رسانی"), ("test", "آزمایشی")]
+    KIND_CHOICES = [
+        ("absent", "غیبت"),
+        ("late", "تأخیر"),
+        ("announcement", "اطلاع‌رسانی"),
+        ("test", "آزمایشی"),
+        ("approval", "تأیید ثبت‌نام"),
+        ("platform_alert", "اعلان مدیر سامانه"),
+    ]
     STATUS_CHOICES = [
         ("simulated", "شبیه‌سازی"),
         ("sent", "تحویل سرویس پیامک شد"),
@@ -541,7 +608,8 @@ class SMSLog(models.Model):
         ("queued", "در صف ارسال"),
         ("sending", "در حال ارسال"),
     ]
-    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="sms_logs")
+    # Empty only for alerts to the platform admin, which belong to no school.
+    school = models.ForeignKey(School, null=True, blank=True, on_delete=models.CASCADE, related_name="sms_logs")
     phone = models.CharField(max_length=11)
     message = models.TextField()
     kind = models.CharField(max_length=20, choices=KIND_CHOICES)
@@ -641,3 +709,70 @@ class SMSSettings(models.Model):
     def get(cls, school):
         obj, _ = cls.objects.get_or_create(school=school)
         return obj
+
+
+class SupportThread(models.Model):
+    """One support conversation: a signed-in school user's, or a visitor's kept in their session."""
+
+    OPEN, CLOSED = "open", "closed"
+    STATUS_CHOICES = [(OPEN, "باز"), (CLOSED, "بسته")]
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="support_threads",
+    )
+    school = models.ForeignKey(School, null=True, blank=True, on_delete=models.CASCADE, related_name="support_threads")
+    guest_name = models.CharField("نام", max_length=80, blank=True)
+    guest_mobile = models.CharField("موبایل", max_length=11, blank=True)
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=OPEN)
+    unread_by_staff = models.BooleanField(default=False)
+    unread_by_user = models.BooleanField(default=False)
+    last_message_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-last_message_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"], condition=models.Q(user__isnull=False), name="uniq_support_thread_per_user",
+            ),
+        ]
+        verbose_name = "گفت‌وگوی پشتیبانی"
+        verbose_name_plural = "گفت‌وگوهای پشتیبانی"
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def title(self):
+        if self.school_id:
+            return self.school.name
+        return self.guest_name or "بازدیدکننده"
+
+    @property
+    def sender_label(self):
+        """Who is writing, without naming the school's account (see platform_admin)."""
+        if self.user_id is None:
+            return "بازدیدکنندهٔ سایت"
+        account = SchoolAccount.objects.filter(user_id=self.user_id).first()
+        return account.get_role_display() if account else "کاربر"
+
+    def add_message(self, text, from_staff):
+        message = self.messages.create(text=text, from_staff=from_staff)
+        self.status = self.OPEN
+        self.last_message_at = message.created_at
+        self.unread_by_staff = not from_staff
+        self.unread_by_user = from_staff
+        self.save(update_fields=["status", "last_message_at", "unread_by_staff", "unread_by_user"])
+        return message
+
+
+class SupportMessage(models.Model):
+    thread = models.ForeignKey(SupportThread, on_delete=models.CASCADE, related_name="messages")
+    text = models.TextField("متن پیام")
+    from_staff = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        verbose_name = "پیام پشتیبانی"
+        verbose_name_plural = "پیام‌های پشتیبانی"
+

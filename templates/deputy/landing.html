@@ -1,0 +1,78 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
+<meta name="description" content="{{ seo.description }}">
+<link rel="canonical" href="{{ seo.url }}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fa_IR">
+<meta property="og:site_name" content="{{ seo.site_name }}">
+<meta property="og:title" content="{{ seo.social_title }}">
+<meta property="og:description" content="{{ seo.description }}">
+<meta property="og:url" content="{{ seo.url }}">
+<meta property="og:image" content="{{ seo.image }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ seo.social_title }}">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{{ seo.structured_data }}</script>
+{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
+<div class="landing">
+ <header class="landing-nav">
+  <a class="landing-brand" href="{% url 'dashboard' %}"><svg aria-hidden="true"><use href="#i-school"/></svg>همراه مدرسه</a>
+  <nav aria-label="بخش‌های صفحه"><a href="#features">قابلیت‌ها</a><a href="#services">خدمات</a><a href="#plans">پلن‌ها</a><a href="{% url 'support' %}">پشتیبانی</a></nav>
+  <a class="btn ghost" href="{% url 'login' %}">ورود به پنل</a>
+ </header>
+
+ <section class="landing-hero">
+  <h1>همراه مدرسه؛ سامانه حضور و غیاب و پیامک به اولیا برای مدارس</h1>
+  <p>حضور و غیاب روزانه را ثبت کنید، غیبت را همان روز با پیامک به ولی خبر دهید و نمره، کارنامه و حسابداری مدرسه را در یک پنل فارسی داشته باشید.</p>
+  <div class="landing-actions">
+   {% if site.registration_open %}<a class="btn primary lg" href="{% url 'school_registration' %}">ارسال درخواست ثبت‌نام</a>{% endif %}
+   {% if site.support_phone %}<a class="btn ghost lg" href="tel:{{ site.support_phone }}"><svg aria-hidden="true"><use href="#i-phone"/></svg>تماس با پشتیبانی: <bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}
+  </div>
+ </section>
+
+ {% include "deputy/_school_about.html" %}
+
+ <section class="about-block" id="features" aria-labelledby="features-title">
+  <h2 id="features-title">قابلیت‌های همراه مدرسه</h2>
+  <div class="landing-features">
+   <div><h3>حضور و غیاب</h3><p>ثبت حاضر، غایب و تأخیر با یک لمس، تاریخ شمسی، و تأیید برگهٔ دبیر توسط معاون.</p></div>
+   <div><h3>پیامک به اولیا</h3><p>پیامک غیبت و اطلاعیهٔ مدرسه، با {{ site.sms_monthly_included|toman }} تومان شارژ ماهانه برای هر مدرسه، حتی در پلن تست.</p></div>
+   <div><h3>نمره و کارنامه</h3><p>ثبت نمرهٔ ارزیابی توسط دبیر، ویرایش توسط معاون، و صدور و چاپ کارنامه.</p></div>
+   <div><h3>حسابداری مدرسه</h3><p>دریافتی و هزینه، شهریه و بدهی دانش‌آموزان، فهرست بدهکاران و پروندهٔ مالی.</p></div>
+   <div><h3>گزارش و پشتیبان</h3><p>داشبورد روزانه، سوابق غیبت، ورود فهرست از Excel و دریافت پشتیبان Excel.</p></div>
+   <div><h3>پشتیبانی</h3><p>پشتیبانی رایگان: اگر جایی به مشکل خوردید، در سایت پیام بفرستید یا مستقیم تماس بگیرید.</p></div>
+  </div>
+ </section>
+
+ <section class="landing-service" id="services" aria-labelledby="services-title">
+  <div>
+   <h2 id="services-title">ورود اطلاعات مدرسه را به پشتیبانی بسپارید</h2>
+   <p>برای شروع کار لازم نیست خودتان فهرست‌ها را وارد کنید. پشتیبانی این کارها را به‌صورت رایگان برای مدرسه انجام می‌دهد:</p>
+   <ul>
+    <li>ورود اسامی کلاس‌ها و دانش‌آموزان و شمارهٔ اولیا</li>
+    <li>تعریف درس‌های هر پایه و رشته</li>
+    <li>ساخت حساب برای دبیرها</li>
+    <li>تخصیص درس و کلاس به هر دبیر</li>
+   </ul>
+  </div>
+  <div class="landing-service-contact">
+   {% if site.support_phone %}<a class="landing-phone" href="tel:{{ site.support_phone }}"><bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}
+   <a class="btn ghost" href="{% url 'support' %}">پیام به پشتیبانی</a>
+  </div>
+ </section>
+
+ <section class="about-block" id="plans" aria-labelledby="plans-title">
+  <h2 id="plans-title">پلن‌ها</h2>
+  <div class="landing-plans">{% include "deputy/_plan_cards.html" with show_trial=True %}</div>
+  <p class="muted sm">پس از پایان اشتراک اطلاعات مدرسه پاک نمی‌شود؛ پنل تا تمدید بسته می‌ماند.</p>
+ </section>
+
+ <section class="about-block" aria-labelledby="faq-title">
+  <h2 id="faq-title">پرسش‌های پرتکرار</h2>
+  <div class="about-faq">{% for faq in faqs %}
+   <details><summary>{{ faq.question }}</summary><p>{{ faq.answer }}</p></details>{% endfor %}
+  </div>
+ </section>
+
+ {% if site.registration_open %}<a class="btn primary lg about-cta" href="{% url 'school_registration' %}">ارسال درخواست ثبت‌نام</a>{% endif %}
+</div>{% endblock %}

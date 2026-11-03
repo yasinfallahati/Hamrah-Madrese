@@ -27,7 +27,7 @@ from django.db.models import Count, F
 from django.utils import timezone
 
 from .models import PlatformSettings, School, SMSLog, SMSSettings
-from .utils import jalali_month_key
+from .utils import fa_number, jalali_month_key
 
 log = logging.getLogger("deputy.sms")
 
@@ -124,6 +124,11 @@ def platform_config():
         site.sms_gateway, site.sms_api_key, site.sms_line_number, site.sms_api_url, site.sms_http_method,
         source="platform",
     )
+
+
+ALERTS_PER_HOUR = 30
+ALERT_COUNT_KEY = "platform-alert-count"
+LOW_CREDIT_ALERT_KEY = "platform-low-credit-alerted"
 
 
 def gateway_config(school=None):
@@ -365,6 +370,8 @@ def _dispatch(entry, cfg):
         entry.internal_error = error
         error = PLATFORM_PANEL_ERROR
     entry.error = error or ""
+    if entry.via_platform:
+        alert_if_credit_low()
 
 
 def send_sms(phone, text, kind, **links):
@@ -372,6 +379,55 @@ def send_sms(phone, text, kind, **links):
     _dispatch(entry, gateway_config(links.get("school")))
     entry.save()
     return entry
+
+
+def _send_from_platform(phone, text, kind, school=None):
+    """Send a message the platform itself pays for, so no school's credit is touched."""
+    cfg = gateway_config()
+    entry = SMSLog(
+        school=school, phone=phone, message=text, kind=kind,
+        provider=cfg.provider, via_platform=cfg.source == "platform",
+    )
+    if cfg.provider == "mock":
+        entry.status = "simulated"
+        log.warning("[SMS-SIMULATED] to=%s kind=%s text=%s", phone, kind, text)
+    else:
+        entry.provider_ref, error = deliver(cfg, phone, text)
+        entry.status = "sent" if error is None else "failed"
+        if error is not None:
+            log.error("[SMS-PLATFORM-MESSAGE-FAILED] kind=%s error=%s", kind, error)
+            entry.error, entry.internal_error = PLATFORM_PANEL_ERROR, error
+    entry.save()
+    return entry
+
+
+def send_school_approved_sms(school, login_url, trial_days):
+    """Tell the school it was approved."""
+    trial = f" {fa_number(trial_days)} روز استفادهٔ رایگان از امروز فعال است." if trial_days else ""
+    text = f"مدرسهٔ «{school.name}» در همراه مدرسه تأیید شد.{trial}\nورود به پنل:\n{login_url}"
+    return _send_from_platform(school.contact_mobile, text, "approval", school=school)
+
+
+def _send_platform_alert(text):
+    phone = PlatformSettings.get().alert_mobile
+    if not phone:
+        return
+    # Public forms can trigger these, so a flood must not be able to drain the panel's credit.
+    cache.add(ALERT_COUNT_KEY, 0, 60 * 60)
+    if cache.incr(ALERT_COUNT_KEY) > ALERTS_PER_HOUR:
+        log.warning("[SMS-ALERT-DROPPED] hourly cap reached: %s", text)
+        return
+    _send_from_platform(phone, text, "platform_alert")
+
+
+def alert_platform_admin(text):
+    """Text the platform admin about something waiting in the panel, once the change is committed."""
+    transaction.on_commit(lambda: _send_platform_alert(f"همراه مدرسه: {text}"))
+
+
+def alert_if_credit_low():
+    if platform_credit_is_low() and cache.add(LOW_CREDIT_ALERT_KEY, 1, 24 * 60 * 60):
+        alert_platform_admin("اعتبار پنل پیامکی کم است.")
 
 
 def queue_sms(phone, text, kind, **links):

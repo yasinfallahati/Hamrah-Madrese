@@ -9,7 +9,7 @@ from zipfile import BadZipFile
 import jdatetime
 from openpyxl.utils.exceptions import InvalidFileException
 from django.contrib import messages
-from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
@@ -26,12 +26,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .excel import backup_xlsx, import_students, template_xlsx
+from .seo import landing_faqs, landing_seo, registration_seo, robots_lines, sitemap_document
+from .templatetags.jalali import jdate, toman
 from .forms import (
     AccountCredentialsForm,
     AccountingBulkChargeForm,
     AccountingEntryForm,
     AccountingNoteForm,
-    AddonPurchaseForm,
     AnnouncementForm,
     ClassForm,
     GradeAssessmentForm,
@@ -44,6 +45,7 @@ from .forms import (
     SMSChargeForm,
     SMSSettingsForm,
     SchoolSignupForm,
+    SupportMessageForm,
     SchoolSubjectForm,
     SchoolAuthenticationForm,
     StudentForm,
@@ -65,6 +67,7 @@ from .models import (
     SchoolAccount,
     SchoolClass,
     SchoolSubject,
+    SupportThread,
     SMSLog,
     SMSSettings,
     Student,
@@ -73,6 +76,7 @@ from .models import (
 )
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import (
+    alert_platform_admin,
     month_start,
     provider_label,
     provider_name,
@@ -100,7 +104,9 @@ class SchoolLoginView(LoginView):
 
 
 SIGNUPS_PER_IP_PER_HOUR = 3
-ACCOUNTING_DAYS = 365
+SUPPORT_NEW_GUESTS_PER_HOUR = 5
+SUPPORT_MESSAGES_PER_HOUR = 40
+SUPPORT_SESSION_KEY = "support_thread"
 
 
 @never_cache
@@ -116,18 +122,103 @@ def school_registration(request):
             form.add_error(None, "از این اتصال ثبت‌نام زیادی انجام شده است؛ یک ساعت دیگر دوباره امتحان کنید.")
         else:
             cache.set(key, cache.get(key, 0) + 1, 60 * 60)
-            school, user = form.save(trial_days=site.trial_days)
-            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-            messages.success(
-                request,
-                f"مدرسهٔ «{school.name}» ساخته شد. {site.trial_days} روز استفادهٔ رایگان برای شما فعال است.",
-            )
-            return redirect("dashboard")
+            school = form.save()
+            alert_platform_admin(f"درخواست ثبت‌نام تازه از «{school.name[:40]}».")
+            return redirect("school_registration_done")
     return render(request, "deputy/school_registration.html", {
         "form": form,
         "site": site,
         "plans": Plan.objects.filter(is_active=True),
+        "seo": registration_seo(request, site),
     })
+
+
+def school_registration_done(request):
+    return render(request, "deputy/school_registration_done.html", {"site": PlatformSettings.get()})
+
+
+def _over_hourly_limit(prefix, request, limit):
+    """Count one use for this connection; True once it has used up its hourly limit."""
+    ip = request.META.get("REMOTE_ADDR", "")
+    key = f"{prefix}:" + hashlib.sha256(ip.encode()).hexdigest()
+    used = cache.get(key, 0)
+    if used >= limit:
+        return True
+    cache.set(key, used + 1, 60 * 60)
+    return False
+
+
+def _own_support_thread(request):
+    if request.user.is_authenticated:
+        return SupportThread.objects.filter(user=request.user).first()
+    thread_id = request.session.get(SUPPORT_SESSION_KEY)
+    return SupportThread.objects.filter(pk=thread_id, user__isnull=True).first() if thread_id else None
+
+
+def _start_support_thread(request, form):
+    if request.user.is_authenticated:
+        account = SchoolAccount.objects.select_related("school").filter(user=request.user).first()
+        return SupportThread.objects.create(user=request.user, school=account.school if account else None)
+    thread = SupportThread.objects.create(
+        guest_name=form.cleaned_data["guest_name"].strip(),
+        guest_mobile=form.cleaned_data["guest_mobile"],
+    )
+    request.session[SUPPORT_SESSION_KEY] = thread.pk
+    return thread
+
+
+def support_messages_json(thread, after):
+    messages_after = thread.messages.filter(pk__gt=after) if after else thread.messages.all()
+    return JsonResponse({"messages": [
+        {"id": message.pk, "text": message.text, "from_staff": message.from_staff, "time": jdate(message.created_at)}
+        for message in messages_after
+    ]})
+
+
+@never_cache
+def support(request):
+    if request.user.is_superuser:
+        return redirect("platform_support")
+    thread = _own_support_thread(request)
+    ask_contact = thread is None and not request.user.is_authenticated
+    form = SupportMessageForm(request.POST or None, ask_contact=ask_contact)
+    if request.method == "POST" and form.is_valid():
+        limit = SUPPORT_NEW_GUESTS_PER_HOUR if ask_contact else SUPPORT_MESSAGES_PER_HOUR
+        if _over_hourly_limit("support-new" if ask_contact else "support", request, limit):
+            form.add_error(None, "از این اتصال پیام زیادی ارسال شده است؛ کمی بعد دوباره امتحان کنید یا تماس بگیرید.")
+        else:
+            thread = thread or _start_support_thread(request, form)
+            already_waiting = thread.unread_by_staff
+            thread.add_message(form.cleaned_data["text"].strip(), False)
+            # One text per unanswered conversation, however many messages follow.
+            if not already_waiting:
+                alert_platform_admin(f"پیام پشتیبانی تازه از «{thread.title[:40]}».")
+            return redirect("support")
+    if thread and thread.unread_by_user:
+        SupportThread.objects.filter(pk=thread.pk).update(unread_by_user=False)
+    return render(request, "deputy/support.html", {
+        "site": PlatformSettings.get(),
+        "thread": thread,
+        "chat_messages": thread.messages.all() if thread else [],
+        "form": form,
+    })
+
+
+@never_cache
+def support_messages(request):
+    thread = _own_support_thread(request)
+    if thread is None:
+        return JsonResponse({"messages": []})
+    SupportThread.objects.filter(pk=thread.pk, unread_by_user=True).update(unread_by_user=False)
+    return support_messages_json(thread, _int_param(request.GET.get("after")))
+
+
+def robots_txt(request):
+    return HttpResponse("\n".join(robots_lines(request)) + "\n", content_type="text/plain; charset=utf-8")
+
+
+def sitemap_xml(request):
+    return HttpResponse(sitemap_document(request), content_type="application/xml; charset=utf-8")
 
 
 def allow_expired(view):
@@ -241,6 +332,7 @@ def subscription(request):
                 amount=plan.price,
                 reference=form.cleaned_data["reference"],
             )
+            alert_platform_admin(f"درخواست پرداخت از «{school.name[:40]}»: {plan.name[:40]}، {toman(plan.price)} تومان.")
             messages.success(request, "درخواست پرداخت ثبت شد؛ پس از تأیید مدیر سامانه، اشتراک مدرسه تمدید می‌شود.")
             return redirect("subscription")
     return render(request, "deputy/subscription.html", {
@@ -491,6 +583,22 @@ def _trend(now, before):
         return {"dir": "up" if now else "flat", "text": f"+{now} نسبت به دیروز" if now else "بدون تغییر"}
     pct = round((now - before) * 100 / before)
     return {"dir": "up" if pct > 0 else ("down" if pct < 0 else "flat"), "text": f"{'+' if pct > 0 else ''}{pct}٪ نسبت به دیروز"}
+
+
+def home(request):
+    """The site's front door: visitors read about the platform, signed-in users get their panel."""
+    if request.user.is_authenticated:
+        return dashboard(request)
+    site = PlatformSettings.get()
+    plans = Plan.objects.filter(is_active=True)
+    faqs = landing_faqs(site)
+    return render(request, "deputy/landing.html", {
+        "site": site,
+        "plans": plans,
+        "faqs": faqs,
+        "seo": landing_seo(request, site, plans, faqs),
+        "today": timezone.localdate(),
+    })
 
 
 @school_required
@@ -989,6 +1097,8 @@ def sms_charge(request):
                 amount=form.cleaned_data["amount"],
                 reference=form.cleaned_data["reference"],
             )
+            amount = toman(form.cleaned_data["amount"])
+            alert_platform_admin(f"درخواست شارژ پیامک از «{school.name[:40]}»: {amount} تومان.")
             messages.success(request, "درخواست شارژ ثبت شد؛ پس از تأیید مدیر سامانه به اعتبار مدرسه اضافه می‌شود.")
             return redirect("sms_charge")
     return render(request, "deputy/sms_charge.html", {
@@ -1043,18 +1153,6 @@ def announcement_send(request, pk):
     return JsonResponse(send_queued(announcement))
 
 
-def accounting_required(view):
-    """The add-on's tools; without it, the deputy lands on the page that offers it for sale."""
-    @wraps(view)
-    def wrapped(request, *args, **kwargs):
-        if not request.school.has_accounting:
-            messages.error(request, "حسابداری برای این مدرسه فعال نیست.")
-            return redirect("accounting")
-        return view(request, *args, **kwargs)
-
-    return wrapped
-
-
 def _accounting_page(request, entry_form=None, bulk_form=None):
     school = request.school
     today = timezone.localdate()
@@ -1100,34 +1198,11 @@ def _debtors(school):
 @school_required
 @deputy_only
 def accounting(request):
-    school = request.school
-    site = PlatformSettings.get()
-    pending = _pending_request(school, PaymentRequest.ACCOUNTING)
-    if request.method == "POST":
-        form = AddonPurchaseForm(request.POST)
-        if pending:
-            messages.error(request, "یک درخواست خرید حسابداری در انتظار تأیید دارید.")
-        elif form.is_valid():
-            PaymentRequest.objects.create(
-                school=school,
-                kind=PaymentRequest.ACCOUNTING,
-                plan_name="حسابداری سالانه",
-                duration_days=ACCOUNTING_DAYS,
-                amount=site.accounting_price,
-                reference=form.cleaned_data["reference"],
-            )
-            messages.success(request, "درخواست خرید ثبت شد؛ پس از تأیید مدیر سامانه حسابداری فعال می‌شود.")
-        return redirect("accounting")
-    if school.has_accounting:
-        return _accounting_page(request)
-    return render(request, "deputy/accounting_locked.html", {
-        "form": AddonPurchaseForm(), "site": site, "pending": pending,
-    })
+    return _accounting_page(request)
 
 
 @school_required
 @deputy_only
-@accounting_required
 @require_POST
 def accounting_entry_add(request):
     form = AccountingEntryForm(request.POST, school=request.school, today=timezone.localdate())
@@ -1140,7 +1215,6 @@ def accounting_entry_add(request):
 
 @school_required
 @deputy_only
-@accounting_required
 @require_POST
 def accounting_bulk_charge(request):
     form = AccountingBulkChargeForm(request.POST, school=request.school, today=timezone.localdate())
@@ -1161,7 +1235,6 @@ def accounting_bulk_charge(request):
 
 @school_required
 @deputy_only
-@accounting_required
 @require_POST
 def accounting_entry_delete(request, pk):
     get_object_or_404(AccountingEntry, pk=pk, school=request.school).delete()
@@ -1171,7 +1244,6 @@ def accounting_entry_delete(request, pk):
 
 @school_required
 @deputy_only
-@accounting_required
 def accounting_student(request, pk):
     student = get_object_or_404(Student.objects.select_related("school_class"), pk=pk, school=request.school)
     form = AccountingNoteForm(request.POST or None)

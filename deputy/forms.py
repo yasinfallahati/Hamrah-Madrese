@@ -1,6 +1,5 @@
 import hashlib
 import re
-from datetime import timedelta
 from urllib.parse import urlsplit
 
 import jdatetime
@@ -11,7 +10,6 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.utils import timezone
 from django.utils.html import format_html
 
 from .models import (
@@ -34,6 +32,7 @@ from .models import (
 from .utils import (
     JMONTHS, SCHOOL_MONTHS, current_school_year, fa_number, jalali, normalize_mobile, parse_jalali, to_en_digits,
 )
+from .vocational_subjects import TECHNICAL_MAJORS, THEORETICAL_MAJORS
 
 
 class StudentForm(forms.ModelForm):
@@ -120,7 +119,7 @@ class PlatformSMSForm(forms.ModelForm):
     """The platform's own SMS panel and the schools that use it. A blank API key keeps the stored one."""
 
     schools = forms.ModelMultipleChoiceField(
-        label="مدارسی که از این پنل استفاده می‌کنند", queryset=School.objects.all(), required=False,
+        label="مدارسی که از این پنل استفاده می‌کنند", queryset=School.objects.filter(approval_status=School.APPROVED), required=False,
         widget=forms.CheckboxSelectMultiple,
     )
 
@@ -255,6 +254,11 @@ class SchoolAuthenticationForm(AuthenticationForm):
         super().confirm_login_allowed(user)
         if user.is_superuser:
             return
+        approval = SchoolAccount.objects.filter(user=user).values_list("school__approval_status", flat=True).first()
+        if approval == School.PENDING:
+            raise ValidationError("درخواست ثبت‌نام مدرسه در انتظار تأیید است؛ پس از تأیید، پیامک می‌گیرید.")
+        if approval == School.REJECTED:
+            raise ValidationError("درخواست ثبت‌نام این مدرسه تأیید نشد؛ برای پیگیری با پشتیبانی تماس بگیرید.")
         account = SchoolAccount.objects.select_related("school").filter(
             user=user, is_active=True, school__is_active=True,
         ).first()
@@ -265,10 +269,80 @@ class SchoolAuthenticationForm(AuthenticationForm):
             raise ValidationError("اشتراک مدرسه به پایان رسیده است؛ برای تمدید با معاون مدرسه هماهنگ کنید.")
 
 
+class SchoolSubjectsBulkForm(forms.Form):
+    """Several subjects of one grade and major at once, as the platform admin enters a new major."""
+
+    names = forms.CharField(
+        label="نام درس‌ها (هر درس در یک خط)", widget=forms.Textarea(attrs={"rows": 5}),
+    )
+    grade = forms.ChoiceField(label="پایه", choices=[("", "بدون پایه"), *SchoolSubject.GRADE_CHOICES], required=False)
+    major = forms.CharField(label="رشته", max_length=60, required=False)
+
+    def clean_names(self):
+        names = [line.strip() for line in self.cleaned_data["names"].splitlines() if line.strip()]
+        if any(len(name) > SchoolSubject._meta.get_field("name").max_length for name in names):
+            raise forms.ValidationError("نام درس بیش از حد طولانی است.")
+        if not names:
+            raise forms.ValidationError("دست‌کم یک درس بنویسید.")
+        return names
+
+    def save(self, school):
+        data = self.cleaned_data
+        return sum(
+            SchoolSubject.objects.get_or_create(
+                school=school, name=name, defaults={"grade": data["grade"], "major": data["major"].strip(), "order": order},
+            )[1]
+            for order, name in enumerate(data["names"])
+        )
+
+
+class SupportMessageForm(forms.Form):
+    """A support message; a visitor starting a conversation also says how to reach them."""
+
+    guest_name = forms.CharField(label="نام شما یا مدرسه", max_length=80)
+    guest_mobile = forms.CharField(
+        label="شمارهٔ موبایل",
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "autocomplete": "tel"}),
+    )
+    text = forms.CharField(label="پیام شما", max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def __init__(self, *args, ask_contact=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not ask_contact:
+            del self.fields["guest_name"]
+            del self.fields["guest_mobile"]
+
+    def clean_guest_mobile(self):
+        mobile = normalize_mobile(self.cleaned_data["guest_mobile"])
+        if not mobile:
+            raise forms.ValidationError("شمارهٔ موبایل معتبر نیست؛ نمونهٔ درست: 09123456789")
+        return mobile
+
+
+class SupportReplyForm(forms.Form):
+    text = forms.CharField(label="پاسخ شما", max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
+
+
 class SchoolSignupForm(forms.Form):
-    """Self-service sign-up: creates the school and its deputy account in one step."""
+    """Sign-up request: creates the school and its deputy account, closed until the platform admin approves."""
 
     school_name = forms.CharField(label="نام مدرسه", max_length=150)
+    contact_mobile = forms.CharField(
+        label="شمارهٔ موبایل مسئول ثبت‌نام",
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "autocomplete": "tel"}),
+        help_text="پیامک تأیید ثبت‌نام به همین شماره ارسال می‌شود.",
+    )
+    majors = forms.MultipleChoiceField(
+        label="رشته‌های مدرسه",
+        choices=[
+            ("فنی و حرفه‌ای", [(major, major) for major in TECHNICAL_MAJORS]),
+            ("نظری", [(major, major) for major in THEORETICAL_MAJORS]),
+        ],
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="درس‌های رشته‌های مدرسه را ما برایتان اضافه می‌کنیم.",
+    )
+    other_majors = forms.CharField(label="رشته‌ها یا پایه‌های دیگر", max_length=200, required=False)
     username = forms.CharField(
         label="نام کاربری معاون",
         max_length=150,
@@ -292,6 +366,12 @@ class SchoolSignupForm(forms.Form):
             raise forms.ValidationError("نام مدرسه الزامی است.")
         return name
 
+    def clean_contact_mobile(self):
+        mobile = normalize_mobile(self.cleaned_data["contact_mobile"])
+        if not mobile:
+            raise forms.ValidationError("شمارهٔ موبایل معتبر نیست؛ نمونهٔ درست: 09123456789")
+        return mobile
+
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
         if get_user_model().objects.filter(username__iexact=username).exists():
@@ -300,6 +380,8 @@ class SchoolSignupForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        if not cleaned.get("majors") and not cleaned.get("other_majors", "").strip() and not self.has_error("majors"):
+            self.add_error("majors", "دست‌کم یک رشته را انتخاب کنید یا در کادر پایین بنویسید.")
         password1, password2 = cleaned.get("password1"), cleaned.get("password2")
         if password1 and password2 and password1 != password2:
             self.add_error("password2", "تکرار رمز عبور با رمز عبور یکسان نیست.")
@@ -311,16 +393,18 @@ class SchoolSignupForm(forms.Form):
         return cleaned
 
     @transaction.atomic
-    def save(self, trial_days):
+    def save(self):
         data = self.cleaned_data
         school = School.objects.create(
             name=data["school_name"],
-            on_trial=True,
-            access_until=timezone.localdate() + timedelta(days=trial_days),
+            contact_mobile=data["contact_mobile"],
+            majors=[*data["majors"], *filter(None, [data["other_majors"].strip()])],
+            approval_status=School.PENDING,
+            is_active=False,
         )
         user = get_user_model().objects.create_user(username=data["username"], password=data["password1"])
         SchoolAccount.objects.create(user=user, school=school, role=SchoolAccount.DEPUTY)
-        return school, user
+        return school
 
 
 class PaymentRequestForm(forms.Form):
@@ -534,21 +618,21 @@ class PlatformSettingsForm(forms.ModelForm):
         model = PlatformSettings
         fields = [
             "card_number", "card_holder", "bank_name", "sheba", "payment_note", "support_phone",
-            "trial_days", "expiry_warning_days", "registration_open",
-            "sms_monthly_included", "sms_part_price", "sms_charge_minimum", "accounting_price",
+            "trial_days", "expiry_warning_days", "registration_open", "alert_mobile",
+            "sms_monthly_included", "sms_part_price", "sms_charge_minimum",
         ]
         widgets = {
             "sms_monthly_included": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
             "sms_part_price": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
             "sms_charge_minimum": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
-            "accounting_price": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
             "support_phone": forms.TextInput(attrs={"dir": "ltr", "placeholder": "09121234567"}),
             "payment_note": forms.Textarea(attrs={"rows": 3}),
             "trial_days": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
             "expiry_warning_days": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
         }
         help_texts = {
-            "trial_days": "مدرسه‌ای که تازه ثبت‌نام می‌کند این تعداد روز رایگان از سامانه استفاده می‌کند.",
+            "trial_days": "مدرسهٔ تازه از روز تأیید ثبت‌نام، این تعداد روز رایگان از سامانه استفاده می‌کند.",
+            "alert_mobile": "اعلان‌های پنل مدیر سامانه به این شماره پیامک می‌شود. خالی یعنی خاموش.",
             "registration_open": "اگر خاموش باشد، فرم ثبت‌نام مدرسهٔ تازه بسته می‌شود.",
         }
 
@@ -567,6 +651,15 @@ class PlatformSettingsForm(forms.ModelForm):
         if not re.fullmatch(r"IR\d{24}", value):
             raise forms.ValidationError("شماره شبا باید IR و ۲۴ رقم باشد.")
         return value
+
+    def clean_alert_mobile(self):
+        raw = self.cleaned_data.get("alert_mobile")
+        if not raw:
+            return ""
+        mobile = normalize_mobile(raw)
+        if not mobile:
+            raise forms.ValidationError("شمارهٔ موبایل معتبر نیست؛ نمونهٔ درست: 09123456789")
+        return mobile
 
     def clean_support_phone(self):
         return to_en_digits(self.cleaned_data.get("support_phone")).strip()
@@ -793,13 +886,18 @@ class TeachingAssignmentForm(forms.ModelForm):
             school=school, role=SchoolAccount.TEACHER, is_active=True, user__is_active=True,
         ).select_related("user")
         self.fields["school_class"].queryset = SchoolClass.objects.filter(school=school)
-        self.fields["subject"].queryset = SchoolSubject.objects.filter(school=school)
+        subjects = SchoolSubject.objects.filter(school=school)
+        self.fields["subject"].queryset = subjects
+        groups = {}
+        for subject in subjects:
+            groups.setdefault(subject.group_label, []).append((subject.pk, subject.name))
+        self.fields["subject"].choices = [("", "---------"), *groups.items()]
 
 
 class SchoolSubjectForm(forms.ModelForm):
     class Meta:
         model = SchoolSubject
-        fields = ["name"]
+        fields = ["name", "grade", "major"]
 
     def __init__(self, *args, school, **kwargs):
         super().__init__(*args, **kwargs)

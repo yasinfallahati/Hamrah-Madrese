@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/01-login.png" alt="Hamrah Madrese login" width="100%">
+<img src="docs/screenshots/11-home.png" alt="Hamrah Madrese home page" width="100%">
 
 # Hamrah Madrese · همراه مدرسه
 
@@ -27,7 +27,7 @@
 
 ### Overview
 
-Hamrah Madrese gives every school its own isolated panel. A **deputy (معاون)** records daily absences and late arrivals, approves attendance sheets submitted by teachers, and the system automatically texts the student's parent. A **platform super-admin** approves school sign-ups and oversees every school from one dashboard.
+Hamrah Madrese gives every school its own isolated panel. A **deputy (معاون)** records daily absences and late arrivals, approves attendance sheets submitted by teachers, and the system automatically texts the student's parent. Visitors to the domain first see a public page about the platform. Schools request an account at `/school-registration/`. A **platform super-admin** approves each request, which starts the free trial and texts the school from the central SMS panel, and oversees every school and payment from one dashboard.
 
 The super-admin connects one central SMS panel (Kavenegar, SMS.ir, ParsGreen or any HTTP web service) and chooses which schools use it — **no code or server change needed**.
 
@@ -35,13 +35,14 @@ The super-admin connects one central SMS panel (Kavenegar, SMS.ir, ParsGreen or 
 
 | Area | What you get |
 |---|---|
-| 🏫 **Multi-school** | Strict per-school data isolation, public school registration with super-admin approval, enable/disable schools and accounts |
+| 🏫 **Multi-school** | Strict per-school data isolation, public school registration with super-admin approval, a free trial from the approval day, enable/disable schools and accounts |
 | ✅ **Attendance** | One-tap present / absent / late per class, Jalali date navigation, teacher submissions with deputy approval before any SMS goes out |
 | 📲 **Parent SMS** | Editable absence template with `{name}`, `{klass}`, `{date}`, delivery log with status and errors, announcements to everyone or selected classes |
 | ⚙️ **Central SMS panel** | Super-admin only: Kavenegar, SMS.ir, ParsGreen or a custom URL with `{to}`, `{message}`, `{sender}`, `{api_key}` placeholders, per-school on/off and monthly limit, usage, credit and a one-click test SMS |
-| 💰 **Add-ons** | Yearly accounting add-on sold separately (income, expenses, student fees, debtors, follow-up notes), monthly SMS share with each subscription and paid SMS recharges |
+| 💰 **Plans** | Free 30-day test plan after approval, accounting in every plan (income, expenses, student fees, debtors, follow-up notes), 50,000 toman of SMS credit each month even on the test plan, and paid SMS recharges approved by the super-admin |
 | 👩‍🏫 **Teachers & grades** | Teacher accounts, class/subject assignments, assessments out of 20, printable report cards |
 | 📊 **Dashboard** | Today's absences and lateness, 7-day trend, per-class charts, daily to-do list |
+| 🎧 **Support** | Phone number and on-site chat for visitors and school users, replies from the super-admin panel, and free data entry by support (classes, students, subjects, teacher accounts, assignments) |
 | 📥 **Excel** | Import students from `.xlsx` (Persian digits and `+98` numbers normalised), full Excel backup per school |
 | 🔐 **Security** | HTTPS-only cookies, HSTS, CSRF, SSRF-safe custom SMS URLs, masked API keys, deputy usernames never shown in the UI |
 
@@ -54,10 +55,12 @@ The super-admin connects one central SMS panel (Kavenegar, SMS.ir, ParsGreen or 
 | ![Dashboard](docs/screenshots/02-dashboard.png) | ![Attendance](docs/screenshots/03-attendance.png) |
 | **Teacher sheet approval** | **SMS log & templates** |
 | ![Approvals](docs/screenshots/04-approvals.png) | ![SMS panel](docs/screenshots/06-sms-panel.png) |
-| **Students & report cards** | |
-| ![Students](docs/screenshots/05-students.png) | |
+| **Students & report cards** | **Central SMS panel** |
+| ![Students](docs/screenshots/05-students.png) | ![Central SMS panel](docs/screenshots/07-sms-gateway.png) |
 | **Teachers & assignments** | **Super-admin console** |
 | ![Teachers](docs/screenshots/08-teachers.png) | ![Super-admin](docs/screenshots/09-superadmin.png) |
+| **Support chat** | **Sign-in** |
+| ![Support](docs/screenshots/12-support.png) | ![Sign-in](docs/screenshots/01-login.png) |
 
 <p align="center"><img src="docs/screenshots/10-mobile-dashboard.png" alt="Mobile" width="280"><br><em>Fully responsive on phones</em></p>
 
@@ -78,19 +81,23 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/login/>. Log in as the super-admin, then create or approve a school at `/management/`.
+Open <http://127.0.0.1:8000/login/> and log in as the super-admin to reach `/management/`. To add a school, send a request at <http://127.0.0.1:8000/school-registration/> and approve it at `/management/`.
 
 ### Roles
 
 | Role | Lands on | Can do |
 |---|---|---|
-| Super-admin | `/management/` | Approve school sign-ups, view any school's students (not grades), enable/disable schools and accounts |
+| Super-admin | `/management/` | Approve school sign-ups and payments, set plans and SMS, view any school's students (not grades), enable/disable schools and accounts |
 | Deputy | `/` | Everything inside one school: students, classes, attendance, approvals, SMS, announcements, teachers, viewing and editing grades, report cards, backups |
 | Teacher | `/` | Submit attendance for assigned classes and enter grades |
 
 ### Versioning
 
 The current version is in `VERSION`, is shown in the super-admin menu, and each release has a `vX.Y.Z` git tag. See [CHANGELOG.md](CHANGELOG.md) for changes and deployment notes.
+
+### Super-admin alerts
+
+New school requests, payment and SMS recharge requests, support messages and low panel credit are texted to the number in the platform settings (default `09116721342`), at most 30 messages an hour. A support conversation sends one text until the super-admin reads it.
 
 ### SMS configuration
 
@@ -103,7 +110,7 @@ SMS is configured only by the super-admin; deputies edit the absence text and se
    ```
 3. Tick the schools that use the panel, save, and send a test SMS.
 
-Schools that are not ticked send no real SMS, and newly registered schools stay off until you tick them. Credentials are never shown to schools. The same page shows each school's usage this month and, for ParsGreen, the remaining credit. Each school's page sets its monthly limit and whether absences and late arrivals are texted.
+Schools that are not ticked send no real SMS. Approving a sign-up ticks the school automatically, and you can untick it here. The approval text itself always goes through the central panel and is not charged to the school. Credentials are never shown to schools. The same page shows each school's usage this month and, for ParsGreen, the remaining credit. Each school's page sets its monthly limit and whether absences and late arrivals are texted.
 
 Stored API keys are encrypted with `SMS_ENCRYPTION_KEY` (or `SECRET_KEY` when it is empty). If that secret changes, the keys must be entered again. Announcements are sent in batches while the page stays open; if it closes, sending resumes from the same page without repeating messages.
 
@@ -163,7 +170,7 @@ deputy/        Active app: models, views, forms, SMS gateway, Excel import/expor
 templates/     RTL templates (deputy/ is the active UI)
 static/        CSS, fonts, images, Chart.js
 deploy/        install.sh · update.sh · backup.sh for Ubuntu servers
-tests/         Multi-school and SMS gateway test suites
+tests/         Test suites for the active app
 ```
 
 Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository but are disabled in `INSTALLED_APPS`.
@@ -178,7 +185,7 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 
 ### معرفی
 
-«همراه مدرسه» برای هر مدرسه یک پنل مستقل می‌سازد. **معاون** غیبت و تأخیر روزانه را ثبت می‌کند و برگه‌های حضور و غیابی را که دبیران می‌فرستند تأیید می‌کند. بعد از ثبت، سامانه خودکار به ولی دانش‌آموز پیامک می‌دهد. **سوپرادمین** درخواست ثبت‌نام مدرسه‌ها را تأیید می‌کند و همهٔ مدرسه‌ها را از یک پیشخوان می‌بیند.
+کسی که وارد دامنه می‌شود اول صفحهٔ معرفی پلتفرم را می‌بیند. «همراه مدرسه» برای هر مدرسه یک پنل مستقل می‌سازد. **معاون** غیبت و تأخیر روزانه را ثبت می‌کند و برگه‌های حضور و غیابی را که دبیران می‌فرستند تأیید می‌کند. بعد از ثبت، سامانه خودکار به ولی دانش‌آموز پیامک می‌دهد. مدرسه‌ها از `/school-registration/` درخواست ثبت‌نام می‌فرستند. **سوپرادمین** هر درخواست را تأیید می‌کند؛ با این کار دورهٔ رایگان شروع می‌شود و از پنل پیامکی مرکزی به مدرسه پیامک می‌رود. او همهٔ مدرسه‌ها و پرداخت‌ها را هم از یک پیشخوان می‌بیند.
 
 سوپرادمین یک پنل پیامکی مرکزی، مثل کاوه‌نگار، SMS.ir، پارس‌گرین یا هر وب‌سرویس دیگر، وصل می‌کند و مشخص می‌کند کدام مدرسه‌ها از آن استفاده کنند. **نیازی به تغییر کد یا سرور نیست.**
 
@@ -186,13 +193,14 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 
 | بخش | امکانات |
 |---|---|
-| 🏫 **چندمدرسه‌ای** | جداسازی کامل داده‌های هر مدرسه، ثبت‌نام عمومی مدرسه با تأیید سوپرادمین، فعال و غیرفعال کردن مدرسه و حساب |
+| 🏫 **چندمدرسه‌ای** | جداسازی کامل داده‌های هر مدرسه، ثبت‌نام عمومی مدرسه با تأیید سوپرادمین، دورهٔ رایگان از روز تأیید، فعال و غیرفعال کردن مدرسه و حساب |
 | ✅ **حضور و غیاب** | ثبت حاضر، غایب و تأخیر با یک کلیک، جابه‌جایی بین روزها با تاریخ شمسی، ارسال برگه توسط دبیر و تأیید معاون پیش از ارسال پیامک |
 | 📲 **پیامک اولیا** | متن قابل ویرایش برای غیبت، گزارش ارسال با وضعیت و خطا، اطلاع‌رسانی برای همه یا کلاس‌های انتخابی |
 | ⚙️ **پنل پیامکی مرکزی** | فقط برای سوپرادمین: کاوه‌نگار، SMS.ir، پارس‌گرین یا هر نشانی دلخواه، روشن و خاموش کردن و سقف ماهانهٔ هر مدرسه، گزارش مصرف، اعتبار و پیامک آزمایشی |
-| 💰 **افزونه‌ها** | حسابداری سالانه که جدا فروخته می‌شود (دریافتی، هزینه، شهریه، بدهکاران و یادداشت پیگیری)، شارژ پیامک ماهانهٔ همراه اشتراک و خرید شارژ اضافه |
+| 💰 **پلن‌ها** | پلن تست رایگان ۳۰ روزه پس از تأیید، حسابداری در همهٔ پلن‌ها (دریافتی، هزینه، شهریه، بدهکاران و یادداشت پیگیری)، ۵۰٬۰۰۰ تومان شارژ پیامک ماهانه حتی در پلن تست و خرید شارژ اضافه با تأیید سوپرادمین |
 | 👩‍🏫 **دبیران و نمره** | حساب دبیر، تخصیص کلاس و درس، ارزیابی از ۲۰ و کارنامهٔ قابل چاپ |
 | 📊 **داشبورد** | غیبت و تأخیر امروز، روند هفت روز اخیر، نمودار کلاس‌ها و فهرست کارهای روز |
+| 🎧 **پشتیبانی** | شمارهٔ تماس و چت در سایت برای مهمان‌ها و کاربران مدرسه، پاسخ‌گویی از پنل سوپرادمین و ورود رایگان اطلاعات توسط پشتیبانی (کلاس، دانش‌آموز، درس، حساب دبیر و تخصیص درس) |
 | 📥 **اکسل** | ورود دانش‌آموزان از فایل اکسل و پشتیبان کامل اکسل برای هر مدرسه |
 | 🔐 **امنیت** | کوکی فقط روی HTTPS، محافظت CSRF، مسدود کردن نشانی‌های داخلی در پیامک، پنهان ماندن کلید API و نام کاربری معاون |
 
@@ -217,19 +225,23 @@ python manage.py runserver
 
 </div>
 
-سپس نشانی `http://127.0.0.1:8000/login/` را باز کنید و با حساب سوپرادمین وارد شوید.
+سپس نشانی `http://127.0.0.1:8000/login/` را باز کنید و با حساب سوپرادمین وارد شوید. برای افزودن مدرسه، از `http://127.0.0.1:8000/school-registration/` درخواست بفرستید و آن را در پیشخوان سوپرادمین تأیید کنید.
 
 ### نقش‌ها
 
 | نقش | صفحهٔ اول | دسترسی |
 |---|---|---|
-| سوپرادمین | پیشخوان سوپرادمین | تأیید مدرسه‌ها، دیدن دانش‌آموزان همهٔ مدرسه‌ها (بدون نمره)، فعال و غیرفعال کردن حساب‌ها |
+| سوپرادمین | پیشخوان سوپرادمین | تأیید ثبت‌نام مدرسه‌ها و پرداخت‌ها، تنظیم پلن‌ها و پیامک، دیدن دانش‌آموزان همهٔ مدرسه‌ها (بدون نمره)، فعال و غیرفعال کردن مدرسه‌ها و حساب‌ها |
 | معاون | داشبورد مدرسه | همهٔ بخش‌های یک مدرسه: دانش‌آموزان، حضور و غیاب، تأیید، پیامک، اطلاع‌رسانی، دبیران، دیدن و ویرایش نمره‌ها، کارنامه و پشتیبان |
 | دبیر | داشبورد دبیر | ثبت حضور و غیاب کلاس‌های خودش و ثبت نمره |
 
 ### نسخه‌ها
 
 نسخهٔ فعلی در فایل `VERSION` است و در منوی سوپرادمین نمایش داده می‌شود. هر انتشار هم یک تگ گیت به شکل `vX.Y.Z` دارد. تغییرات و نکته‌های دیپلوی هر نسخه در [CHANGELOG.md](CHANGELOG.md) آمده است.
+
+### پیامک اعلان به سوپرادمین
+
+درخواست ثبت‌نام مدرسه، درخواست پرداخت و شارژ پیامک، پیام پشتیبانی و کم شدن اعتبار پنل به شمارهٔ تنظیمات سامانه (پیش‌فرض `09116721342`) پیامک می‌شود؛ حداکثر ۳۰ پیامک در ساعت. هر گفت‌وگوی پشتیبانی تا وقتی سوپرادمین آن را نخوانده فقط یک پیامک می‌فرستد.
 
 ### راه‌اندازی پنل پیامکی
 
@@ -239,7 +251,7 @@ python manage.py runserver
 2. سرویس‌دهنده را انتخاب کنید و کلید API و شماره خط را از پنل پیامکی خود وارد کنید. برای سرویس‌های دیگر، نشانی ارسال را بنویسید و به‌جای شماره گیرنده `{to}` و به‌جای متن `{message}` بگذارید.
 3. مدارسی را که از این پنل استفاده می‌کنند تیک بزنید، ذخیره کنید و یک پیامک آزمایشی بفرستید.
 
-مدرسهٔ بدون تیک پیامک واقعی نمی‌فرستد و مدرسهٔ تازه‌ثبت‌نام‌شده تا وقتی تیکش را نزنید خاموش می‌ماند. اطلاعات پنل به مدرسه نشان داده نمی‌شود. مصرف این ماه هر مدرسه و برای پارس‌گرین اعتبار باقی‌مانده هم در همین صفحه دیده می‌شود. سقف ماهانه و ارسال پیامک برای غیبت و تأخیر از صفحهٔ خود هر مدرسه تنظیم می‌شود.
+مدرسهٔ بدون تیک پیامک واقعی نمی‌فرستد. با تأیید ثبت‌نام، تیک مدرسه خودکار زده می‌شود و می‌توانید آن را همین‌جا بردارید. خود پیامک تأیید همیشه از پنل مرکزی می‌رود و هزینه‌اش از شارژ مدرسه کم نمی‌شود. اطلاعات پنل به مدرسه نشان داده نمی‌شود. مصرف این ماه هر مدرسه و برای پارس‌گرین اعتبار باقی‌مانده هم در همین صفحه دیده می‌شود. سقف ماهانه و ارسال پیامک برای غیبت و تأخیر از صفحهٔ خود هر مدرسه تنظیم می‌شود.
 
 کلیدهای API با `SMS_ENCRYPTION_KEY` (یا اگر خالی باشد با `SECRET_KEY`) رمز می‌شوند و اگر این مقدار عوض شود باید کلیدها را دوباره وارد کنید. اطلاعیه‌ها تا وقتی صفحه باز است مرحله‌به‌مرحله ارسال می‌شوند؛ اگر صفحه بسته شود، ارسال از همان صفحه بدون پیامک تکراری ادامه پیدا می‌کند.
 

@@ -223,13 +223,13 @@ class PlatformControlTests(Fixture):
         response = self.client.post(reverse("platform_settings"), {
             "trial_days": site.trial_days, "expiry_warning_days": site.expiry_warning_days,
             "payment_note": site.payment_note, "sms_monthly_included": "60000", "sms_part_price": "250",
-            "sms_charge_minimum": "30000", "accounting_price": "800000",
+            "sms_charge_minimum": "30000",
         })
         self.assertRedirects(response, reverse("platform_settings"))
         site.refresh_from_db()
         self.assertEqual(
-            (site.sms_monthly_included, site.sms_part_price, site.sms_charge_minimum, site.accounting_price),
-            (60000, 250, 30000, 800000),
+            (site.sms_monthly_included, site.sms_part_price, site.sms_charge_minimum),
+            (60000, 250, 30000),
         )
 
     def test_migration_rewords_only_untouched_default_plans(self):

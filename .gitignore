@@ -17,3 +17,6 @@ dev/
 # Local data backups (contain student data and password hashes) — never commit
 backups/
 .omc/
+
+# Local handover copy of the database (contains student data and password hashes)
+بده به سامان/

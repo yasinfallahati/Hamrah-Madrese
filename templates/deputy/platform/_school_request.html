@@ -1,0 +1,12 @@
+{% load jalali %}<article class="pay-item status-pending">
+ <div class="pay-main">
+  <a class="pay-school" href="{% url 'platform_school_detail' school.pk %}">{{ school.name }}</a>
+  <span class="muted sm">درخواست: {{ school.created_at|jdate }}</span>
+  <span class="sm">موبایل مسئول: <bdi dir="ltr" class="mono">{{ school.contact_mobile }}</bdi></span>
+  {% if school.majors %}<span class="sm">رشته‌ها: {{ school.majors|join:"، " }}</span>{% endif %}
+ </div>
+ <div class="pay-actions">
+  <form method="post" action="{% url 'review_school' school.pk 'approve' %}" onsubmit="return confirm('«{{ school.name|escapejs }}» تأیید شود؟ دورهٔ رایگان از امروز شروع می‌شود و پیامک تأیید ارسال می‌شود.')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn primary sm" type="submit"><svg><use href="#i-check"/></svg>تأیید و ارسال پیامک</button></form>
+  {% if school.approval_status == 'pending' %}<form method="post" action="{% url 'review_school' school.pk 'reject' %}" onsubmit="return confirm('درخواست «{{ school.name|escapejs }}» رد شود؟ به این مدرسه پیامکی ارسال نمی‌شود.')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit">رد درخواست</button></form>{% endif %}
+ </div>
+</article>

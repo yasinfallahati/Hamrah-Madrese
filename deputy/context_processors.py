@@ -13,6 +13,7 @@ from .models import (
     SchoolAccount,
     SchoolClass,
     SMSLog,
+    SupportThread,
 )
 from .utils import jalali, jalali_display, jalali_month_label
 
@@ -45,6 +46,11 @@ def panel_sidebar(request):
     today = timezone.localdate()
     _, calendar_days = _jalali_calendar(today)
     context = {
+        "panel_sidebar_support_unread": (
+            SupportThread.objects.filter(unread_by_staff=True).count()
+            if user.is_superuser
+            else SupportThread.objects.filter(user=user, unread_by_user=True).count()
+        ),
         "panel_sidebar_today": jalali_display(today, include_weekday=True),
         "panel_sidebar_today_short": jalali_display(today),
         "panel_sidebar_month": jalali_month_label(today).translate(
@@ -145,5 +151,6 @@ def panel_sidebar(request):
         context["panel_sidebar_pending_payments"] = PaymentRequest.objects.filter(
             status=PaymentRequest.PENDING,
         ).count()
+        context["panel_sidebar_pending_schools"] = School.objects.filter(approval_status=School.PENDING).count()
 
     return context

@@ -1,6 +1,5 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}حسابداری{% endblock %}{% block crumb %}حسابداری{% endblock %}{% block content %}
-<div class="page-head"><div><h1>حسابداری مدرسه</h1><p class="muted">فعال تا {{ request.school.accounting_until|jdate }}</p></div>
- <form method="post" class="actions" onsubmit="return confirm('درخواست تمدید سالانه به مبلغ {{ site.accounting_price|toman }} تومان ثبت شود؟')">{% csrf_token %}<button class="btn ghost" type="submit">درخواست تمدید سالانه</button></form></div>
+<div class="page-head"><div><h1>حسابداری مدرسه</h1><p class="muted">دریافتی، هزینه، شهریه و بدهی دانش‌آموزان. این بخش جزو همهٔ پلن‌هاست.</p></div></div>
 <div class="chips"><a class="chip{% if period == 'month' %} on{% endif %}" href="{% url 'accounting' %}">این ماه</a><a class="chip{% if period == 'all' %} on{% endif %}" href="?period=all">همهٔ زمان‌ها</a></div>
 <div class="stats">
  <div class="stat"><div class="st-ic emerald"><svg><use href="#i-wallet"/></svg></div><div><span>دریافتی (تومان)</span><b class="money">{{ income|toman }}</b></div></div>

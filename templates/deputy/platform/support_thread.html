@@ -1,0 +1,14 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}پشتیبانی: {{ thread.title }}{% endblock %}{% block crumb %}<a href="{% url 'platform_support' %}">پشتیبانی</a> / {{ thread.title }}{% endblock %}{% block content %}
+<div class="page-head"><div><h1>{{ thread.title }}</h1><p class="muted">{{ thread.sender_label }}{% if thread.guest_mobile %} · <a href="tel:{{ thread.guest_mobile }}"><bdi dir="ltr">{{ thread.guest_mobile }}</bdi></a>{% endif %}</p></div>
+ <div class="actions">
+  {% if thread.school_id %}<a class="btn ghost" href="{% url 'platform_school_detail' thread.school_id %}">صفحهٔ مدرسه</a>{% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="{% if thread.status == 'open' %}closed{% else %}open{% endif %}"><button class="btn ghost" type="submit">{% if thread.status == 'open' %}بستن گفت‌وگو{% else %}باز کردن گفت‌وگو{% endif %}</button></form>
+ </div></div>
+<section class="card support-thread-card">
+ {% url 'platform_support_messages' thread.pk as poll_url %}{% include "deputy/_support_chat.html" with poll_url=poll_url staff_view=True %}
+ <form method="post" class="nice-form support-form">{% csrf_token %}
+  {% include "deputy/_field.html" with field=form.text %}
+  <button class="btn primary" type="submit">ارسال پاسخ</button>
+ </form>
+</section>
+{% endblock %}

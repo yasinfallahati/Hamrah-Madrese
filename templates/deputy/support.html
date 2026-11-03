@@ -1,0 +1,36 @@
+{% extends "deputy/base.html" %}{% block document_title %}پشتیبانی همراه مدرسه | چت و تماس تلفنی{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}<meta name="description" content="پشتیبانی همراه مدرسه: پیام در سایت، تماس تلفنی و ورود اطلاعات مدرسه توسط پشتیبانی.">{% endblock %}{% block crumb %}پشتیبانی{% endblock %}{% block body_class %}{% if not user.is_authenticated %}login-page{% endif %}{% endblock %}{% block content %}
+<div class="support-page">
+ <div class="page-head"><div><h1>پشتیبانی همراه مدرسه</h1><p class="muted">اگر جایی به مشکل خوردید، پیام بفرستید یا تماس بگیرید.</p></div>{% if not user.is_authenticated %}<a class="btn ghost" href="{% url 'dashboard' %}">صفحهٔ اصلی</a>{% endif %}</div>
+ <div class="support-layout">
+  <section class="card">
+   <div class="card-h"><h2 class="support-title">گفت‌وگو با پشتیبانی</h2>{% if thread %}<span class="badge {% if thread.status == 'open' %}present{% else %}absent{% endif %}">{{ thread.get_status_display }}</span>{% endif %}</div>
+   {% if thread %}{% url 'support_messages' as poll_url %}{% include "deputy/_support_chat.html" with poll_url=poll_url staff_view=False %}{% endif %}
+   <form method="post" class="nice-form support-form" novalidate>{% csrf_token %}
+    {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    {% if form.guest_name %}<div class="form-grid">
+     {% include "deputy/_field.html" with field=form.guest_name %}
+     {% include "deputy/_field.html" with field=form.guest_mobile %}
+    </div>{% endif %}
+    {% include "deputy/_field.html" with field=form.text %}
+    <button class="btn primary" type="submit">ارسال پیام</button>
+   </form>
+   {% if not user.is_authenticated %}<p class="muted sm">گفت‌وگو فقط روی همین مرورگر دیده می‌شود. پشتیبانی می‌تواند با شماره‌ای که نوشته‌اید هم تماس بگیرد.</p>{% endif %}
+  </section>
+  <aside class="support-aside">
+   {% if site.support_phone %}<section class="card">
+    <h2 class="support-title">تماس تلفنی</h2>
+    <a class="landing-phone" href="tel:{{ site.support_phone }}"><bdi dir="ltr">{{ site.support_phone }}</bdi></a>
+   </section>{% endif %}
+   <section class="card">
+    <h2 class="support-title">ورود اطلاعات توسط پشتیبانی</h2>
+    <p class="muted sm">این کارها را می‌توانید به‌صورت رایگان به پشتیبانی بسپارید:</p>
+    <ul class="support-list">
+     <li>ورود اسامی کلاس‌ها و دانش‌آموزان و شمارهٔ اولیا</li>
+     <li>تعریف درس‌های هر پایه و رشته</li>
+     <li>ساخت حساب برای دبیرها</li>
+     <li>تخصیص درس و کلاس به هر دبیر</li>
+    </ul>
+   </section>
+  </aside>
+ </div>
+</div>{% endblock %}

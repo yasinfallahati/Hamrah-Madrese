@@ -1,5 +1,5 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}پیشخوان مدیر سامانه{% endblock %}{% block crumb %}پیشخوان{% endblock %}{% block content %}
-<div class="page-head"><div><h1>پیشخوان</h1><p class="muted">کارهای فوری بالای صفحه هستند: پرداخت‌هایی که منتظر تأیید شما هستند.</p></div>
+<div class="page-head"><div><h1>پیشخوان</h1><p class="muted">کارهای فوری بالای صفحه هستند: مدرسه‌ها و پرداخت‌هایی که منتظر تأیید شما هستند.</p></div>
  <div class="actions"><a class="btn ghost" href="{% url 'platform_schools' %}"><svg><use href="#i-school"/></svg>همهٔ مدارس</a><a class="btn ghost" href="{% url 'platform_plans' %}"><svg><use href="#i-tag"/></svg>قیمت پلن‌ها</a></div></div>
 
 {% if sms_credit_low %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>اعتبار پنل پیامکی کم است.</b> پیش از تمام شدن اعتبار، پنل را شارژ کنید تا پیامک مدارس قطع نشود. <a href="{% url 'platform_sms' %}">پنل پیامکی مدارس</a></div></div>{% endif %}
@@ -9,6 +9,12 @@
  <div class="stat"><div class="st-ic emerald"><svg><use href="#i-star"/></svg></div><div><span>درآمد این ماه (تومان)</span><b class="money">{{ revenue_month|toman }}</b></div></div>
  <div class="stat"><div class="st-ic rose"><svg><use href="#i-list"/></svg></div><div><span>درآمد کل (تومان)</span><b class="money">{{ revenue_total|toman }}</b></div></div>
 </div>
+
+<section class="card">
+ <div class="card-h"><div><h3>درخواست‌های ثبت‌نام مدرسه</h3><span class="muted sm">با تأیید شما دورهٔ رایگان مدرسه شروع می‌شود و از پنل پیامکی به مسئول ثبت‌نام پیامک می‌رود.</span></div>{% if school_requests %}<span class="badge late">{{ school_requests|length|fa }} مورد</span>{% endif %}</div>
+ {% if school_requests %}<div class="pay-list">{% for school in school_requests %}{% include "deputy/platform/_school_request.html" %}{% endfor %}</div>
+ {% else %}<div class="chart-empty">درخواست ثبت‌نامی در انتظار تأیید نیست.</div>{% endif %}
+</section>
 
 <section class="card">
  <div class="card-h"><div><h3>پرداخت‌های در انتظار تأیید</h3><span class="muted sm">واریز را در حساب بانکی بررسی کنید و سپس تأیید بزنید؛ اشتراک مدرسه خودکار تمدید می‌شود.</span></div>{% if pending %}<span class="badge late">{{ pending|length|fa }} مورد</span>{% endif %}</div>

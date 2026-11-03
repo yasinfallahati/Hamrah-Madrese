@@ -1,0 +1,28 @@
+{% load jalali %}<div class="support-chat" id="support-chat" data-url="{{ poll_url }}" data-staff-view="{{ staff_view|yesno:'1,0' }}" data-title="{{ thread.title }}" aria-live="polite">
+ {% for message in chat_messages %}<div class="support-bubble{% if message.from_staff == staff_view %} is-mine{% endif %}" data-id="{{ message.pk }}"><p>{{ message.text }}</p><small>{% if message.from_staff %}پشتیبانی{% else %}{{ thread.title }}{% endif %} · {{ message.created_at|jdate }}</small></div>
+ {% empty %}<p class="muted support-empty">هنوز پیامی نیست. اولین پیام را بنویسید.</p>{% endfor %}
+</div>
+<script>
+(function(){
+ const box=document.getElementById('support-chat');
+ const staffView=box.dataset.staffView==='1';
+ box.scrollTop=box.scrollHeight;
+ function lastId(){const all=box.querySelectorAll('[data-id]');return all.length?all[all.length-1].dataset.id:0}
+ function add(message){
+  const empty=box.querySelector('.support-empty');if(empty)empty.remove();
+  const bubble=document.createElement('div');
+  bubble.className='support-bubble'+(message.from_staff===staffView?' is-mine':'');
+  bubble.dataset.id=message.id;
+  const text=document.createElement('p');text.textContent=message.text;
+  const meta=document.createElement('small');meta.textContent=(message.from_staff?'پشتیبانی':box.dataset.title||'')+' · '+message.time;
+  bubble.append(text,meta);box.append(bubble);box.scrollTop=box.scrollHeight;
+ }
+ setInterval(function(){
+  if(document.hidden)return;
+  fetch(box.dataset.url+'?after='+lastId(),{headers:{'Accept':'application/json'}})
+   .then(function(r){return r.ok?r.json():{messages:[]}})
+   .then(function(data){data.messages.forEach(add)})
+   .catch(function(){});
+ },8000);
+})();
+</script>

@@ -1,4 +1,4 @@
-{% extends "deputy/base.html" %}{% load static %}{% block title %}ورود{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
+{% extends "deputy/base.html" %}{% load static %}{% block document_title %}ورود به پنل مدرسه | همراه مدرسه{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}<meta name="description" content="ورود معاون و دبیر به پنل همراه مدرسه، سامانه حضور و غیاب، نمره و پیامک به اولیا.">{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
 <svg class="login-scene" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
  <defs>
   <linearGradient id="scene-corner" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d9f3f2"/><stop offset="1" stop-color="#a9e5e6"/></linearGradient>
@@ -35,8 +35,8 @@
   </form>
   <div class="login-divider" aria-hidden="true"><span>یا</span></div>
   <a class="btn ghost wide lg login-register-btn" href="{% url 'school_registration' %}">پنل ثبت‌نام مدارس</a>
-  <p class="login-register-hint">هنوز حساب مدرسه ندارید؟ مشخصات را بفرستید تا پس از تأیید، نام کاربری و رمز برایتان ساخته شود.</p>
+  <p class="login-register-hint">هنوز حساب مدرسه ندارید؟ درخواست ثبت‌نام بفرستید؛ پس از تأیید، پیامک می‌گیرید و وارد پنل می‌شوید.</p>
   <p class="login-security"><svg><use href="#i-lock"/></svg>اطلاعات ورود شما به‌صورت امن نگهداری می‌شود.</p>
-  <div class="login-footer"><svg><use href="#i-school"/></svg><span>مدیریت هوشمند مدرسه</span></div>
+  <div class="login-footer"><a href="{% url 'dashboard' %}">دربارهٔ همراه مدرسه</a><span aria-hidden="true">|</span><a href="{% url 'support' %}">پشتیبانی</a></div>
  </section>
 </div>{% endblock %}

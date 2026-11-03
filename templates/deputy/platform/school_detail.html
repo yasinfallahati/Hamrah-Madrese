@@ -2,10 +2,15 @@
 <div class="page-head"><div><h1>{{ school.name }}</h1><p class="muted">شناسه <bdi dir="ltr">{{ school.code }}</bdi> · ثبت {{ school.created_at|jdate:"%Y/%m/%d" }}</p></div>
  <div class="actions"><a class="btn ghost" href="{% url 'platform_school_export' school.pk %}"><svg><use href="#i-download"/></svg>اکسل اطلاعات مدرسه</a></div></div>
 
+{% if not school.is_approved %}<section class="card">
+ <div class="card-h"><div><h3>{% if school.approval_status == 'pending' %}این مدرسه منتظر تأیید شماست{% else %}درخواست این مدرسه رد شده است{% endif %}</h3><span class="muted sm">تا پیش از تأیید، کاربران این مدرسه نمی‌توانند وارد شوند.</span></div>{% include "deputy/_state_badge.html" %}</div>
+ <div class="pay-list">{% include "deputy/platform/_school_request.html" %}</div>
+</section>{% endif %}
+
 <div class="grid g-2">
  <section class="card">
   <div class="card-h"><h3>اشتراک و دسترسی</h3>{% include "deputy/_state_badge.html" %}</div>
-  <p class="sub-line">{% if not school.is_active %}این مدرسه غیرفعال است؛ کاربرانش نمی‌توانند وارد شوند.{% elif school.access_until is None %}بدون محدودیت زمانی.{% elif school.is_expired %}اشتراک در <b>{{ school.access_until|jdate }}</b> تمام شده است.{% else %}دسترسی تا <b>{{ school.access_until|jdate }}</b> ({{ school.days_left|fa }} روز){% endif %}</p>
+  <p class="sub-line">{% if not school.is_approved %}دورهٔ رایگان از روز تأیید شروع می‌شود.{% elif not school.is_active %}این مدرسه غیرفعال است؛ کاربرانش نمی‌توانند وارد شوند.{% elif school.access_until is None %}بدون محدودیت زمانی.{% elif school.is_expired %}اشتراک در <b>{{ school.access_until|jdate }}</b> تمام شده است.{% else %}دسترسی تا <b>{{ school.access_until|jdate }}</b> ({{ school.days_left|fa }} روز){% endif %}</p>
   <div class="quick-extend">
    <span class="muted sm">تمدید سریع:</span>
    <form method="post" action="{% url 'platform_school_access' school.pk %}">{% csrf_token %}<input type="hidden" name="action" value="extend"><input type="hidden" name="days" value="30"><button class="btn ghost sm" type="submit">+ ۳۰ روز</button></form>
@@ -24,10 +29,10 @@
    {% include "deputy/_field.html" with field=profile_form.sms_monthly_limit %}
    <button class="btn primary sm" type="submit">ذخیرهٔ نام و تنظیمات پیامک</button>
   </form>
-  <div class="danger-zone">
+  {% if school.is_approved %}<div class="danger-zone">
    <form method="post" action="{% url 'toggle_school' school.pk %}"{% if school.is_active %} onsubmit="return confirm('مدرسه غیرفعال شود؟ هیچ اطلاعاتی پاک نمی‌شود و هر وقت بخواهید دوباره فعال می‌شود.')"{% endif %}>{% csrf_token %}<button class="btn {% if school.is_active %}danger{% else %}success{% endif %}" type="submit">{% if school.is_active %}غیرفعال کردن مدرسه{% else %}فعال کردن مدرسه{% endif %}</button></form>
    <span class="muted sm">غیرفعال کردن هیچ اطلاعاتی را پاک نمی‌کند.</span>
-  </div>
+  </div>{% endif %}
  </section>
  <section class="card">
   <div class="card-h"><h3>خلاصهٔ مدرسه</h3></div>
@@ -43,20 +48,34 @@
 </div>
 
 <section class="card">
- <div class="card-h"><h3>حسابداری و شارژ پیامک</h3></div>
+ <div class="card-h"><h3>شارژ پیامک</h3></div>
  <dl class="kv">
-  <div><dt>حسابداری</dt><dd>{% if school.has_accounting %}فعال تا {{ school.accounting_until|jdate }}{% elif school.accounting_until %}در {{ school.accounting_until|jdate }} تمام شده{% else %}خریداری نشده{% endif %}</dd></div>
   <div><dt>شارژ ماهانهٔ مصرف‌شده</dt><dd>{{ school.sms_included_spent_now|toman }} تومان</dd></div>
   <div><dt>شارژ اضافه</dt><dd>{{ school.sms_balance|toman }} تومان</dd></div>
  </dl>
- <div class="quick-extend">
-  <form method="post" action="{% url 'platform_school_addons' school.pk %}">{% csrf_token %}<input type="hidden" name="action" value="accounting_on"><button class="btn primary sm" type="submit">فعال‌سازی حسابداری برای یک سال</button></form>
-  {% if school.accounting_until %}<form method="post" action="{% url 'platform_school_addons' school.pk %}" onsubmit="return confirm('حسابداری این مدرسه غیرفعال شود؟ اطلاعاتش پاک نمی‌شود.')">{% csrf_token %}<input type="hidden" name="action" value="accounting_off"><button class="btn ghost sm" type="submit">غیرفعال کردن حسابداری</button></form>{% endif %}
- </div>
  <form method="post" action="{% url 'platform_school_addons' school.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="sms_add">
   <div class="fld-row"><label for="sms-add-amount">افزودن شارژ پیامک (تومان)</label><input id="sms-add-amount" name="amount" dir="ltr" inputmode="numeric" required></div>
   <button class="btn primary sm" type="submit">افزودن شارژ</button>
  </form>
+</section>
+
+<section class="card" id="subjects">
+ <div class="card-h"><div><h3>درس‌های مدرسه</h3><span class="muted sm">{% if school.majors %}رشته‌های اعلام‌شده: {{ school.majors|join:"، " }}{% else %}این مدرسه رشته‌ای اعلام نکرده است.{% endif %}</span></div><span class="badge">{{ subjects|length|fa }} درس</span></div>
+ {% if school.majors_to_add %}<div class="banner warn"><svg><use href="#i-list"/></svg><div>درس‌های «{{ school.majors_to_add|join:"، " }}» آماده نیست و باید اضافه شود.</div></div>{% endif %}
+ <div class="grid g-2">
+  <form method="post" action="{% url 'platform_school_subjects' school.pk %}" class="nice-form">{% csrf_token %}<input type="hidden" name="action" value="official">
+   <h4 class="subjects-form-title">درس‌های آماده</h4>
+   {% for major in ready_majors %}<label class="major-choice"><input type="checkbox" name="majors" value="{{ major }}"{% if major in school.majors %} checked{% endif %}> {{ major }}</label>{% endfor %}
+   <button class="btn primary sm" type="submit">افزودن درس‌های رسمی</button>
+  </form>
+  <form method="post" action="{% url 'platform_school_subjects' school.pk %}" class="nice-form">{% csrf_token %}<input type="hidden" name="action" value="add">
+   <h4 class="subjects-form-title">افزودن درس رشته‌های دیگر</h4>
+   {% include "deputy/_field.html" with field=subjects_form.names %}
+   <div class="form-grid">{% include "deputy/_field.html" with field=subjects_form.grade %}{% include "deputy/_field.html" with field=subjects_form.major %}</div>
+   <button class="btn primary sm" type="submit">افزودن درس‌ها</button>
+  </form>
+ </div>
+ {% regroup subjects by group_label as subject_groups %}<div class="subject-groups">{% for group in subject_groups %}<details><summary>{{ group.grouper }} <i>{{ group.list|length|fa }}</i></summary><ul>{% for subject in group.list %}<li>{{ subject.name }}</li>{% endfor %}</ul></details>{% endfor %}</div>
 </section>
 
 <section class="card">

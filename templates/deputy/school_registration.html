@@ -1,27 +1,40 @@
-{% extends "deputy/base.html" %}{% load jalali %}{% block title %}ثبت‌نام مدرسه{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
+{% extends "deputy/base.html" %}{% load jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
+<meta name="description" content="{{ seo.description }}">
+<link rel="canonical" href="{{ seo.url }}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fa_IR">
+<meta property="og:site_name" content="{{ seo.site_name }}">
+<meta property="og:title" content="{{ seo.social_title }}">
+<meta property="og:description" content="{{ seo.description }}">
+<meta property="og:url" content="{{ seo.url }}">
+<meta property="og:image" content="{{ seo.image }}">
+{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
 <div class="registration-page">
- <div class="page-head"><div><h1>ثبت‌نام مدرسه</h1><p class="muted">حساب معاون مدرسه را بسازید و همین حالا وارد پنل شوید.</p></div><a class="btn ghost" href="{% url 'login' %}">قبلاً ثبت‌نام کرده‌ام</a></div>
+ <div class="page-head"><div><h1>ثبت‌نام مدرسه در سامانه حضور و غیاب همراه مدرسه</h1><p class="muted">درخواست ثبت‌نام بفرستید؛ پس از تأیید با پیامک خبر می‌دهیم و وارد پنل می‌شوید. <a class="about-jump" href="{% url 'dashboard' %}">همراه مدرسه چیست؟</a></p></div><a class="btn ghost" href="{% url 'login' %}">قبلاً ثبت‌نام کرده‌ام</a></div>
  {% if not site.registration_open %}
  <section class="card registration-card"><p class="banner warn">ثبت‌نام مدرسهٔ تازه در حال حاضر بسته است.{% if site.support_phone %} برای هماهنگی تماس بگیرید: <bdi dir="ltr">{{ site.support_phone }}</bdi>{% endif %}</p></section>
  {% else %}
- <div class="signup-layout">
-  <section class="card registration-card"><form method="post" class="nice-form" novalidate>{% csrf_token %}
+ <div class="signup-layout" id="signup">
+  <section class="card registration-card" aria-label="فرم ثبت‌نام مدرسه"><form method="post" class="nice-form" novalidate>{% csrf_token %}
    {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
    <div class="form-grid">
     {% include "deputy/_field.html" with field=form.school_name wide=True %}
+    {% include "deputy/_field.html" with field=form.contact_mobile wide=True %}
+    <fieldset class="fld-row is-wide major-choices"><legend>{{ form.majors.label }}</legend>{{ form.majors }}<small class="helptext">{{ form.majors.help_text }}</small>{% for error in form.majors.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</fieldset>
+    {% include "deputy/_field.html" with field=form.other_majors wide=True %}
     {% include "deputy/_field.html" with field=form.username wide=True %}
     {% include "deputy/_field.html" with field=form.password1 %}
     {% include "deputy/_field.html" with field=form.password2 %}
    </div>
-   <div class="registration-notice">این حساب، حساب <b>معاون مدرسه</b> است. بعد از ورود، از بخش «دبیران» برای دبیرها حساب می‌سازید. نام کاربری و رمز فقط در اختیار خود مدرسه است.</div>
-   <button class="btn primary wide lg" type="submit">ساخت حساب و شروع {{ site.trial_days|fa }} روز رایگان</button>
+   <div class="registration-notice">این حساب، حساب <b>معاون مدرسه</b> است و بعد از تأیید مدیر سامانه فعال می‌شود. پس از ورود، از بخش «دبیران» برای دبیرها حساب می‌سازید. نام کاربری و رمز فقط در اختیار خود مدرسه است.</div>
+   <button class="btn primary wide lg" type="submit">ارسال درخواست ثبت‌نام</button>
   </form></section>
   <aside class="signup-aside">
-   {% if site.trial_days %}<div class="trial-hero"><span class="trial-days">{{ site.trial_days|fa }}</span><div><b>روز استفادهٔ رایگان</b><small>بدون پرداخت، با همهٔ امکانات</small></div></div>{% endif %}
-   <h3>بعد از دورهٔ رایگان</h3>
-   {% include "deputy/_plan_cards.html" %}
+   <h2>پلن‌ها</h2>
+   {% include "deputy/_plan_cards.html" with show_trial=True %}
    <p class="muted sm">پس از پایان اشتراک اطلاعات مدرسه پاک نمی‌شود؛ پنل تا تمدید بسته می‌ماند.</p>
   </aside>
  </div>
  {% endif %}
+ <p class="muted sm registration-support">برای راهنمایی و ورود اطلاعات مدرسه: <a href="{% url 'support' %}">پشتیبانی</a>{% if site.support_phone %} یا <a href="tel:{{ site.support_phone }}"><bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}</p>
 </div>{% endblock %}

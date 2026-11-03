@@ -1,4 +1,12 @@
-{% load jalali %}<div class="plan-grid">{% for plan in plans %}
+{% load jalali %}<div class="plan-grid">{% if show_trial and site.trial_days %}
+ <div class="plan-card is-best">
+  <span class="plan-off">رایگان</span>
+  <span class="plan-name">پلن تست رایگان</span>
+  <span class="plan-days">{{ site.trial_days|fa }} روز دسترسی، از روز تأیید ثبت‌نام</span>
+  <span class="plan-prices"><span class="plan-price"><b>رایگان</b></span></span>
+  <span class="plan-desc"><svg><use href="#i-check"/></svg>دسترسی کامل به امکانات اصلی سامانه</span>
+  {% include "deputy/_plan_perks.html" %}
+ </div>{% endif %}{% for plan in plans %}
  <{% if selectable %}label{% else %}div{% endif %} class="plan-card{% if plan.discount_percent %} is-best{% endif %}">
   {% if selectable %}<input type="radio" name="plan" value="{{ plan.pk }}" data-amount="{{ plan.price }}" data-amount-label="{{ plan.price|toman }}"{% if selected == plan.pk|stringformat:'s' %} checked{% endif %} required>{% endif %}
   {% if plan.discount_percent %}<span class="plan-off">{{ plan.discount_percent|fa }}٪ تخفیف</span>{% endif %}
@@ -6,7 +14,7 @@
   <span class="plan-days">{{ plan.duration_days|fa }} روز دسترسی</span>
   <span class="plan-prices">{% if plan.original_price %}<s class="plan-old">{{ plan.original_price|toman }} تومان</s>{% endif %}<span class="plan-price"><b>{{ plan.price|toman }}</b> تومان</span></span>
   {% if plan.description %}<span class="plan-desc"><svg><use href="#i-check"/></svg>{{ plan.description }}</span>{% endif %}
-  {% if site %}<span class="plan-desc"><svg><use href="#i-mail"/></svg>{{ site.sms_monthly_included|toman }} تومان شارژ پیامک در ماه؛ شارژ بیشتر و حسابداری جدا خریداری می‌شوند.</span>{% endif %}
+  {% include "deputy/_plan_perks.html" %}
   {% if selectable %}<span class="plan-pick">انتخاب این پلن</span>{% endif %}
  </{% if selectable %}label{% else %}div{% endif %}>
-{% empty %}<p class="muted">در حال حاضر پلنی برای خرید تعریف نشده است.</p>{% endfor %}</div>
+{% empty %}{% if not show_trial %}<p class="muted">در حال حاضر پلنی برای خرید تعریف نشده است.</p>{% endif %}{% endfor %}</div>

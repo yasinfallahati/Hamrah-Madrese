@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
@@ -26,7 +27,9 @@ from .forms import (
     PlatformSMSForm,
     SchoolAccessForm,
     SchoolProfileForm,
+    SchoolSubjectsBulkForm,
     SMSTestForm,
+    SupportReplyForm,
 )
 from .models import (
     PaymentRequest,
@@ -35,10 +38,20 @@ from .models import (
     School,
     SchoolAccount,
     SMSLog,
+    SupportThread,
 )
-from .sms import CREDIT_CACHE_KEY, deliver, month_start, platform_config, platform_credit, platform_credit_is_low
+from .sms import (
+    CREDIT_CACHE_KEY,
+    deliver,
+    month_start,
+    platform_config,
+    platform_credit,
+    platform_credit_is_low,
+    send_school_approved_sms,
+)
 from .utils import jalali, to_en_digits
-from .views import ACCOUNTING_DAYS, XLSX, _back, _int_param, platform_admin_required
+from .vocational_subjects import READY_MAJORS
+from .views import XLSX, _back, _int_param, platform_admin_required, support_messages_json
 
 MAX_EXTEND_DAYS = 3650
 
@@ -47,7 +60,9 @@ def _state_q(state, today):
     """Database filter matching School.state() for one state."""
     live = Q(is_active=True)
     return {
-        School.DISABLED: Q(is_active=False),
+        School.PENDING: Q(approval_status=School.PENDING),
+        School.REJECTED: Q(approval_status=School.REJECTED),
+        School.DISABLED: Q(is_active=False, approval_status=School.APPROVED),
         School.UNLIMITED: live & Q(access_until__isnull=True),
         School.EXPIRED: live & Q(access_until__lt=today),
         School.TRIAL: live & Q(access_until__gte=today, on_trial=True),
@@ -65,7 +80,8 @@ def school_management(request):
     return render(request, "deputy/platform/overview.html", {
         "counts": counts,
         "states": [(key, label, counts[key]) for key, label in School.STATE_LABELS.items()],
-        "school_total": sum(counts.values()),
+        "school_total": sum(counts.values()) - counts[School.PENDING] - counts[School.REJECTED],
+        "school_requests": School.objects.filter(approval_status=School.PENDING).order_by("created_at"),
         "revenue_month": approved.filter(reviewed_at__date__gte=month_start).aggregate(s=Sum("amount"))["s"] or 0,
         "revenue_total": approved.aggregate(s=Sum("amount"))["s"] or 0,
         "pending": PaymentRequest.objects.filter(status=PaymentRequest.PENDING).select_related("school"),
@@ -132,6 +148,9 @@ def platform_school_detail(request, pk):
         "profile_form": SchoolProfileForm(instance=school),
         "payments": school.payment_requests.all()[:20],
         "attendance_count": school.attendance_records.count(),
+        "subjects": school.subjects.all(),
+        "ready_majors": READY_MAJORS,
+        "subjects_form": SchoolSubjectsBulkForm(),
     })
 
 
@@ -180,19 +199,30 @@ def platform_school_update(request, pk):
 
 @platform_admin_required
 @require_POST
+def platform_school_subjects(request, pk):
+    school = get_object_or_404(School, pk=pk)
+    if request.POST.get("action") == "official":
+        majors = [major for major in request.POST.getlist("majors") if major in READY_MAJORS]
+        if majors:
+            messages.success(request, f"{school.add_official_subjects(majors)} درس تازه اضافه شد.")
+        else:
+            messages.error(request, "دست‌کم یک رشته را انتخاب کنید.")
+    else:
+        form = SchoolSubjectsBulkForm(request.POST)
+        if form.is_valid():
+            messages.success(request, f"{form.save(school)} درس تازه اضافه شد؛ درس‌های تکراری نادیده گرفته شدند.")
+        else:
+            messages.error(request, next(iter(form.errors.values()))[0])
+    return redirect("platform_school_detail", pk)
+
+
+@platform_admin_required
+@require_POST
 def platform_school_addons(request, pk):
     action = request.POST.get("action")
     with transaction.atomic():
         school = get_object_or_404(School.objects.select_for_update(), pk=pk)
-        if action == "accounting_on":
-            school.extend_accounting(ACCOUNTING_DAYS)
-            school.save(update_fields=["accounting_until"])
-            messages.success(request, f"حسابداری «{school.name}» تا {jalali(school.accounting_until)} فعال شد.")
-        elif action == "accounting_off":
-            school.accounting_until = None
-            school.save(update_fields=["accounting_until"])
-            messages.success(request, f"حسابداری «{school.name}» غیرفعال شد؛ اطلاعات آن پاک نمی‌شود.")
-        elif action == "sms_add":
+        if action == "sms_add":
             amount = _int_param(to_en_digits(request.POST.get("amount")))
             if not amount or amount <= 0:
                 messages.error(request, "مبلغ شارژ معتبر نیست.")
@@ -205,8 +235,47 @@ def platform_school_addons(request, pk):
 
 @platform_admin_required
 @require_POST
+def review_school(request, pk, action):
+    if action not in {"approve", "reject"}:
+        return HttpResponseForbidden("عملیات نامعتبر است.")
+    site = PlatformSettings.get()
+    with transaction.atomic():
+        school = get_object_or_404(School.objects.select_for_update(), pk=pk)
+        if school.is_approved:
+            messages.info(request, f"«{school.name}» قبلاً تأیید شده است.")
+            return _back(request, "school_management")
+        if action == "reject":
+            school.approval_status = School.REJECTED
+            school.save(update_fields=["approval_status"])
+            messages.success(request, f"درخواست «{school.name}» رد شد.")
+            return _back(request, "school_management")
+        school.approve(site.trial_days)
+        school.save(update_fields=["approval_status", "is_active", "on_trial", "uses_platform_sms", "access_until"])
+        added = school.add_official_subjects(school.ready_majors)
+    # Sent after the commit: a slow or failed SMS must not undo the approval.
+    entry = send_school_approved_sms(school, request.build_absolute_uri(reverse("login")), site.trial_days)
+    if entry.status == "sent":
+        messages.success(request, f"«{school.name}» تأیید شد و پیامک تأیید به {school.contact_mobile} ارسال شد.")
+    else:
+        messages.warning(
+            request,
+            f"«{school.name}» تأیید شد، ولی پیامک ارسال نشد. پنل پیامکی را بررسی کنید و با {school.contact_mobile} تماس بگیرید.",
+        )
+    if added:
+        messages.success(request, f"{added} درس رشته‌های آماده برای «{school.name}» اضافه شد.")
+    if school.majors_to_add:
+        majors = "، ".join(school.majors_to_add)
+        messages.warning(request, f"درس‌های «{majors}» آماده نیست؛ از صفحهٔ مدرسه آن‌ها را اضافه کنید.")
+    return _back(request, "school_management")
+
+
+@platform_admin_required
+@require_POST
 def toggle_school(request, pk):
     school = get_object_or_404(School, pk=pk)
+    if not school.is_approved:
+        messages.error(request, f"«{school.name}» هنوز تأیید نشده است؛ اول درخواست ثبت‌نام را بررسی کنید.")
+        return _back(request, "platform_school_detail", pk)
     school.is_active = not school.is_active
     school.save(update_fields=["is_active"])
     messages.success(request, f"مدرسه «{school.name}» {'فعال' if school.is_active else 'غیرفعال'} شد.")
@@ -266,6 +335,55 @@ def review_payment(request, pk, action):
     else:
         messages.success(request, f"پرداخت تأیید شد؛ «{school.name}» محدودیت زمانی ندارد.")
     return _back(request, "platform_payments")
+
+
+@platform_admin_required
+def platform_support(request):
+    status = request.GET.get("status", SupportThread.OPEN)
+    threads = SupportThread.objects.select_related("school").annotate(
+        message_count=Count("messages"),
+    ).order_by("-last_message_at", "-pk")
+    statuses = dict(SupportThread.STATUS_CHOICES)
+    if status in statuses:
+        threads = threads.filter(status=status)
+    return render(request, "deputy/platform/support.html", {
+        "threads": Paginator(threads, 30).get_page(request.GET.get("page")),
+        "chips": [(key, label, SupportThread.objects.filter(status=key).count()) for key, label in statuses.items()],
+        "status": status,
+    })
+
+
+@never_cache
+@platform_admin_required
+def platform_support_thread(request, pk):
+    thread = get_object_or_404(SupportThread.objects.select_related("school"), pk=pk)
+    form = SupportReplyForm()
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action in {SupportThread.OPEN, SupportThread.CLOSED}:
+            thread.status = action
+            thread.save(update_fields=["status"])
+            messages.success(request, "وضعیت گفت‌وگو تغییر کرد.")
+            return redirect("platform_support_thread", pk)
+        form = SupportReplyForm(request.POST)
+        if form.is_valid():
+            thread.add_message(form.cleaned_data["text"].strip(), True)
+            return redirect("platform_support_thread", pk)
+    if thread.unread_by_staff:
+        SupportThread.objects.filter(pk=pk).update(unread_by_staff=False)
+    return render(request, "deputy/platform/support_thread.html", {
+        "thread": thread,
+        "chat_messages": thread.messages.all(),
+        "form": form,
+    })
+
+
+@never_cache
+@platform_admin_required
+def platform_support_messages(request, pk):
+    thread = get_object_or_404(SupportThread, pk=pk)
+    SupportThread.objects.filter(pk=pk, unread_by_staff=True).update(unread_by_staff=False)
+    return support_messages_json(thread, _int_param(request.GET.get("after")))
 
 
 @platform_admin_required

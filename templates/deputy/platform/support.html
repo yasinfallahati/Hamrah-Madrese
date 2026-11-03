@@ -1,0 +1,17 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}پشتیبانی{% endblock %}{% block crumb %}پشتیبانی{% endblock %}{% block content %}
+<div class="page-head"><div><h1>پشتیبانی</h1><p class="muted">پیام‌های مدرسه‌ها و بازدیدکننده‌های سایت. گفت‌وگوهای خوانده‌نشده علامت دارند.</p></div></div>
+<div class="chips scroll-chips">{% for key, label, n in chips %}<a class="chip{% if key == status %} on{% endif %}" href="?status={{ key }}">{{ label }} <i>{{ n|fa }}</i></a>{% endfor %}</div>
+<section class="card">
+ {% if threads %}<div class="school-list">{% for thread in threads %}
+  <article class="school-row">
+   <a class="school-row-main" href="{% url 'platform_support_thread' thread.pk %}"><span class="rail-list-icon"><svg><use href="#i-mail"/></svg></span><span><b>{{ thread.title }}</b><small class="muted">{{ thread.sender_label }}{% if thread.guest_mobile %} · <bdi dir="ltr">{{ thread.guest_mobile }}</bdi>{% endif %}</small></span></a>
+   <div class="school-row-facts">
+    {% if thread.unread_by_staff %}<span class="badge late">پیام تازه</span>{% endif %}
+    <span class="sm muted">{{ thread.last_message_at|jdate }} · {{ thread.message_count|fa }} پیام</span>
+   </div>
+   <div class="school-row-actions"><a class="btn primary sm" href="{% url 'platform_support_thread' thread.pk %}">پاسخ</a></div>
+  </article>{% endfor %}</div>
+  {% include "deputy/_pager.html" with page=threads %}
+ {% else %}<div class="chart-empty">گفت‌وگویی در این بخش نیست.</div>{% endif %}
+</section>
+{% endblock %}

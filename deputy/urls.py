@@ -4,9 +4,14 @@ from django.urls import path
 from . import platform_admin, views
 
 urlpatterns = [
-    path("", views.dashboard, name="dashboard"),
+    path("", views.home, name="dashboard"),
+    path("support/", views.support, name="support"),
+    path("support/messages/", views.support_messages, name="support_messages"),
     path("login/", views.SchoolLoginView.as_view(), name="login"),
     path("school-registration/", views.school_registration, name="school_registration"),
+    path("school-registration/done/", views.school_registration_done, name="school_registration_done"),
+    path("robots.txt", views.robots_txt, name="robots_txt"),
+    path("sitemap.xml", views.sitemap_xml, name="sitemap_xml"),
     path("account/", views.account_settings, name="account_settings"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("subscription/", views.subscription, name="subscription"),
@@ -38,7 +43,9 @@ urlpatterns = [
         platform_admin.platform_school_addons,
         name="platform_school_addons",
     ),
+    path("management/schools/<int:pk>/subjects/", platform_admin.platform_school_subjects, name="platform_school_subjects"),
     path("management/schools/<int:pk>/toggle/", platform_admin.toggle_school, name="toggle_school"),
+    path("management/schools/<int:pk>/review/<str:action>/", platform_admin.review_school, name="review_school"),
     path(
         "management/schools/<int:pk>/export.xlsx",
         platform_admin.platform_school_export,
@@ -53,6 +60,13 @@ urlpatterns = [
     path("management/plans/", platform_admin.platform_plans, name="platform_plans"),
     path("management/settings/", platform_admin.platform_settings, name="platform_settings"),
     path("management/sms/", platform_admin.platform_sms, name="platform_sms"),
+    path("management/support/", platform_admin.platform_support, name="platform_support"),
+    path("management/support/<int:pk>/", platform_admin.platform_support_thread, name="platform_support_thread"),
+    path(
+        "management/support/<int:pk>/messages/",
+        platform_admin.platform_support_messages,
+        name="platform_support_messages",
+    ),
     path("teachers/", views.teachers, name="teachers"),
     path("teachers/<int:pk>/toggle/", views.toggle_teacher_account, name="toggle_teacher_account"),
     path("teachers/attendance/", views.teacher_attendance, name="teacher_attendance"),

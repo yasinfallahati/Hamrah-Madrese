@@ -37,23 +37,23 @@ class SubscriptionTests(TestCase):
         self.assertEqual((self.yearly.price, self.yearly.original_price), (10_000_000, 12_000_000))
         self.assertEqual(self.yearly.discount_percent, 17)
 
-    def test_signup_creates_deputy_with_trial_and_logs_in(self):
+    def test_signup_creates_deputy_waiting_for_approval(self):
         response = self.client.post(reverse("school_registration"), {
             "school_name": "مدرسه تازه",
+            "contact_mobile": "09123456789", "majors": ["حسابداری"],
             "username": "fresh-school",
             "password1": "Sabz-Kelas-2026",
             "password2": "Sabz-Kelas-2026",
         })
-        self.assertRedirects(response, reverse("dashboard"))
+        self.assertRedirects(response, reverse("school_registration_done"))
         account = SchoolAccount.objects.select_related("school").get(user__username="fresh-school")
         self.assertEqual(account.role, SchoolAccount.DEPUTY)
-        self.assertTrue(account.school.on_trial)
-        self.assertEqual(account.school.access_until, self.today + timedelta(days=30))
-        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
+        self.assertEqual(account.school.approval_status, School.PENDING)
 
     def test_signup_validates_username_and_password(self):
         response = self.client.post(reverse("school_registration"), {
             "school_name": "مدرسه تکراری",
+            "contact_mobile": "09123456789", "majors": ["حسابداری"],
             "username": "deputy-one",
             "password1": "short",
             "password2": "other",
@@ -66,14 +66,21 @@ class SubscriptionTests(TestCase):
         site = PlatformSettings.get()
         site.registration_open = False
         site.save()
-        data = {"school_name": "بسته", "username": "closed", "password1": "Closed-School-2026", "password2": "Closed-School-2026"}
+        data = {
+            "school_name": "بسته", "contact_mobile": "09123456789", "majors": ["حسابداری"], "username": "closed",
+            "password1": "Closed-School-2026", "password2": "Closed-School-2026",
+        }
         self.client.post(reverse("school_registration"), data)
         self.assertFalse(School.objects.filter(name="بسته").exists())
 
         site.registration_open, site.trial_days = True, 14
         site.save()
         self.client.post(reverse("school_registration"), data)
-        self.assertEqual(School.objects.get(name="بسته").access_until, self.today + timedelta(days=14))
+        school = School.objects.get(name="بسته")
+        self.client.force_login(self.admin)
+        self.client.post(reverse("review_school", args=[school.pk, "approve"]))
+        school.refresh_from_db()
+        self.assertEqual(school.access_until, self.today + timedelta(days=14))
 
     def test_expired_deputy_is_sent_to_subscription_and_teacher_is_blocked(self):
         self.expire()

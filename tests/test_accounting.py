@@ -9,7 +9,6 @@ from deputy.models import (
     AccountingEntry,
     AccountingNote,
     PaymentRequest,
-    PlatformSettings,
     School,
     SchoolAccount,
     SchoolClass,
@@ -38,124 +37,63 @@ class Fixture(TestCase):
         self.today = timezone.localdate()
         self.url = reverse("accounting")
 
-    def activate(self, school=None):
-        School.objects.filter(pk=(school or self.school).pk).update(accounting_until=self.today + timedelta(days=30))
-
     def entry(self, **fields):
         defaults = {"school": self.school, "kind": "income", "amount": 1000, "date": self.today, "title": "ثبت"}
         return AccountingEntry.objects.create(**{**defaults, **fields})
 
 
-class LockTests(Fixture):
-    def test_menu_shows_accounting_to_deputy_even_when_not_bought(self):
+class AccessTests(Fixture):
+    def test_menu_shows_accounting_without_a_lock(self):
         self.client.force_login(self.deputy)
-        self.assertContains(self.client.get(reverse("students")), self.url)
+        page = self.client.get(reverse("students"))
+        self.assertContains(page, self.url)
 
-    def test_locked_page_shows_price_and_no_tools(self):
-        self.client.force_login(self.deputy)
-
-        page = self.client.get(self.url)
-
-        self.assertContains(page, "۷۰۰٬۰۰۰")
-        self.assertContains(page, "name=\"reference\"")
-        self.assertNotContains(page, 'name="title"')
-
-    def test_tools_are_refused_until_active(self):
-        self.client.force_login(self.deputy)
-
-        response = self.client.post(reverse("accounting_entry_add"), {"kind": "income", "title": "x", "amount": "1", "date": jalali(self.today)})
-
-        self.assertRedirects(response, self.url)
-        self.assertFalse(AccountingEntry.objects.exists())
-
-    def test_expired_addon_locks_tools_but_keeps_data(self):
-        self.entry(title="ثبت قدیمی")
-        School.objects.filter(pk=self.school.pk).update(accounting_until=self.today - timedelta(days=1))
+    def test_accounting_is_open_without_any_purchase(self):
         self.client.force_login(self.deputy)
 
         page = self.client.get(self.url)
 
-        self.assertContains(page, "تمام شده")
-        self.assertNotContains(page, "ثبت قدیمی")
+        self.assertContains(page, 'name="title"')
+        self.assertNotContains(page, 'name="reference"')
+        self.assertNotContains(page, "تمدید سالانه")
+
+    def test_trial_school_can_use_the_tools(self):
+        School.objects.filter(pk=self.school.pk).update(on_trial=True, access_until=self.today + timedelta(days=30))
+        self.client.force_login(self.deputy)
+
+        self.client.post(reverse("accounting_entry_add"), {"kind": "income", "title": "x", "amount": "1", "date": jalali(self.today)})
+
         self.assertTrue(AccountingEntry.objects.exists())
 
-    def test_addon_is_independent_of_subscription(self):
-        self.activate()
-        self.school.refresh_from_db()
-        before = self.school.access_until
+    def test_old_expired_addon_date_does_not_lock_anything(self):
+        School.objects.filter(pk=self.school.pk).update(accounting_until=self.today - timedelta(days=1))
+        self.entry(title="ثبت قدیمی")
         self.client.force_login(self.deputy)
 
-        self.client.post(self.url, {"reference": "1"})
+        self.assertContains(self.client.get(self.url), "ثبت قدیمی")
 
-        self.school.refresh_from_db()
-        self.assertEqual(self.school.access_until, before)
+    def test_expired_subscription_still_closes_accounting(self):
+        School.objects.filter(pk=self.school.pk).update(access_until=self.today - timedelta(days=1))
+        self.client.force_login(self.deputy)
+
+        self.assertRedirects(self.client.get(self.url), reverse("subscription"))
 
     def test_teacher_cannot_open_accounting(self):
-        self.activate()
         self.client.force_login(self.teacher)
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
-
-class PurchaseTests(Fixture):
-    def buy(self):
-        self.client.force_login(self.deputy)
-        return self.client.post(self.url, {"reference": "4321"})
-
-    def test_buying_creates_a_yearly_request_at_the_set_price(self):
-        PlatformSettings.objects.update_or_create(pk=1, defaults={"accounting_price": 700000})
-
-        self.assertRedirects(self.buy(), self.url)
-
-        payment = PaymentRequest.objects.get()
-        self.assertEqual((payment.kind, payment.amount, payment.duration_days), ("accounting", 700000, 365))
-        self.school.refresh_from_db()
-        self.assertIsNone(self.school.accounting_until)
-
-    def test_only_one_pending_purchase(self):
-        self.buy()
-        self.buy()
-        self.assertEqual(PaymentRequest.objects.count(), 1)
-
-    def test_admin_approval_activates_for_a_year_and_keeps_subscription(self):
-        School.objects.filter(pk=self.school.pk).update(access_until=self.today + timedelta(days=5))
-        self.buy()
+    def test_old_pending_purchase_can_still_be_reviewed(self):
+        payment = PaymentRequest.objects.create(
+            school=self.school, kind=PaymentRequest.ACCOUNTING, plan_name="حسابداری سالانه", duration_days=365, amount=700000,
+        )
         self.client.force_login(self.admin)
 
-        self.client.post(reverse("review_payment", args=[PaymentRequest.objects.get().pk, "approve"]))
+        self.client.post(reverse("review_payment", args=[payment.pk, "reject"]))
 
-        self.school.refresh_from_db()
-        self.assertEqual(self.school.accounting_until, self.today + timedelta(days=365))
-        self.assertEqual(self.school.access_until, self.today + timedelta(days=5))
-        self.assertTrue(self.school.has_accounting)
-
-    def test_renewal_adds_to_remaining_time(self):
-        self.activate()
-        self.buy()
-        self.client.force_login(self.admin)
-
-        self.client.post(reverse("review_payment", args=[PaymentRequest.objects.get().pk, "approve"]))
-
-        self.school.refresh_from_db()
-        self.assertEqual(self.school.accounting_until, self.today + timedelta(days=395))
-
-    def test_admin_activates_and_disables_directly(self):
-        url = reverse("platform_school_addons", args=[self.school.pk])
-        self.client.force_login(self.admin)
-
-        self.client.post(url, {"action": "accounting_on"})
-        self.school.refresh_from_db()
-        self.assertEqual(self.school.accounting_until, self.today + timedelta(days=365))
-
-        self.client.post(url, {"action": "accounting_off"})
-        self.school.refresh_from_db()
-        self.assertFalse(self.school.has_accounting)
-
-    def test_deputy_cannot_activate_it(self):
-        self.client.force_login(self.deputy)
-        self.assertEqual(self.client.post(reverse("platform_school_addons", args=[self.school.pk]), {"action": "accounting_on"}).status_code, 403)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, PaymentRequest.REJECTED)
 
     def test_platform_admin_cannot_read_school_books(self):
-        self.activate()
         self.entry(title="رقم محرمانه")
         self.client.force_login(self.admin)
 
@@ -167,7 +105,6 @@ class PurchaseTests(Fixture):
 class BooksTests(Fixture):
     def setUp(self):
         super().setUp()
-        self.activate()
         self.client.force_login(self.deputy)
 
     def add(self, **data):
@@ -255,7 +192,6 @@ class BooksTests(Fixture):
         self.assertFalse(AccountingEntry.objects.exists())
 
     def test_other_school_data_is_invisible_and_untouchable(self):
-        self.activate(self.other_school)
         theirs = self.entry(school=self.other_school, title="مال مدرسه دو", student=self.other_student)
 
         self.assertNotContains(self.client.get(self.url, {"period": "all"}), "مال مدرسه دو")
@@ -274,7 +210,3 @@ class BooksTests(Fixture):
         self.assertContains(page, "شهریه آبان")
         self.assertContains(page, "با ولی تماس گرفته شد")
         self.assertEqual(AccountingNote.objects.get().student, self.student)
-
-    def test_student_page_refused_until_active(self):
-        School.objects.filter(pk=self.school.pk).update(accounting_until=None)
-        self.assertRedirects(self.client.get(reverse("accounting_student", args=[self.student.pk])), self.url)

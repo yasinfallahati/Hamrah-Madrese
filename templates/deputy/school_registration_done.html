@@ -1,0 +1,10 @@
+{% extends "deputy/base.html" %}{% block title %}درخواست ثبت‌نام{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
+<div class="registration-page">
+ <section class="card registration-card registration-result">
+  <div class="st-ic emerald"><svg><use href="#i-check"/></svg></div>
+  <h1>درخواست ثبت‌نام مدرسه ثبت شد</h1>
+  <p>این درخواست را مدیر سامانه بررسی می‌کند. پس از تأیید، به شمارهٔ موبایلی که وارد کرده‌اید پیامک می‌رسد و با همان نام کاربری و رمز وارد پنل می‌شوید. دورهٔ رایگان هم از روز تأیید شروع می‌شود و درس‌های رشته‌هایتان را ما اضافه می‌کنیم.</p>
+  {% if site.support_phone %}<p class="muted">برای پیگیری تماس بگیرید: <bdi dir="ltr">{{ site.support_phone }}</bdi></p>{% endif %}
+  <a class="btn ghost" href="{% url 'login' %}">رفتن به صفحهٔ ورود</a>
+ </section>
+</div>{% endblock %}
