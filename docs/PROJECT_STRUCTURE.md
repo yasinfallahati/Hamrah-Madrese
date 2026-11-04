@@ -1,4 +1,4 @@
-# ساختار پروژهٔ همراه مدرسه
+# ساختار پروژهٔ همیار مدرسه
 
 این سند می‌گوید هر بخش پروژه کجاست و با چه زبان یا فریم‌ورکی نوشته شده است.
 
@@ -87,14 +87,14 @@ marketing/       سورس ویدیوی معرفی با Remotion
 
 ## ویدیوی معرفی
 
-ویدیوی صفحهٔ کاتالوگ با TypeScript، React و Remotion ساخته شده و سورس آن در `marketing/promo-video/` است. این بخش جدا از برنامهٔ Django اجرا می‌شود و روی سرور لازم نیست. خروجی آن فقط فایل `static/videos/hamrah-madrese.mp4` است.
+ویدیوی صفحهٔ کاتالوگ با TypeScript، React و Remotion ساخته شده و سورس آن در `marketing/promo-video/` است. این بخش جدا از برنامهٔ Django اجرا می‌شود و روی سرور لازم نیست. خروجی آن فقط فایل `static/videos/hamyar-madrese.mp4` است.
 
 برای ساختن دوبارهٔ ویدیو، Node.js و Chrome لازم است:
 
 ```bash
 cd marketing/promo-video
 npm i
-npx remotion render HamrahPromo out/hamrah-madrese.mp4 --browser-executable=/usr/bin/google-chrome --chrome-mode=chrome-for-testing --codec=h264 --crf=24 --muted
+npx remotion render HamyarPromo out/hamyar-madrese.mp4 --browser-executable=/usr/bin/google-chrome --chrome-mode=chrome-for-testing --codec=h264 --crf=24 --muted
 ```
 
 ## دیتابیس

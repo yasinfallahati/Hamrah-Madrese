@@ -404,7 +404,7 @@ def _send_from_platform(phone, text, kind, school=None):
 def send_school_approved_sms(school, login_url, trial_days):
     """Tell the school it was approved."""
     trial = f" {fa_number(trial_days)} روز استفادهٔ رایگان از امروز فعال است." if trial_days else ""
-    text = f"مدرسهٔ «{school.name}» در همراه مدرسه تأیید شد.{trial}\nورود به پنل:\n{login_url}"
+    text = f"مدرسهٔ «{school.name}» در همیار مدرسه تأیید شد.{trial}\nورود به پنل:\n{login_url}"
     return _send_from_platform(school.contact_mobile, text, "approval", school=school)
 
 
@@ -422,7 +422,7 @@ def _send_platform_alert(text):
 
 def alert_platform_admin(text):
     """Text the platform admin about something waiting in the panel, once the change is committed."""
-    transaction.on_commit(lambda: _send_platform_alert(f"همراه مدرسه: {text}"))
+    transaction.on_commit(lambda: _send_platform_alert(f"همیار مدرسه: {text}"))
 
 
 def alert_if_credit_low():

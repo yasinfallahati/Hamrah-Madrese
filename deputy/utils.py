@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import timedelta
 from decimal import Decimal
@@ -5,6 +6,11 @@ from decimal import Decimal
 import jdatetime
 
 _FA = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+SEARCH_MAX_LENGTH = 100
+# Same escapes as Django's json_script.
+_JSON_SCRIPT_ESCAPES = {ord(">"): "\\u003E", ord("<"): "\\u003C", ord("&"): "\\u0026"}
 
 
 def to_en_digits(value):
@@ -34,9 +40,21 @@ def jalali_month_key(d):
     return f"{jd.year}-{jd.month:02d}"
 
 
+def clean_search(value, limit=SEARCH_MAX_LENGTH):
+    """A search box value: no null bytes, which PostgreSQL rejects, and no unbounded length."""
+    return str(value or "").replace("\x00", "").strip()[:limit]
+
+
+def json_for_script(data):
+    """JSON that is safe inside a <script> tag, even when it holds text people typed."""
+    return json.dumps(data, ensure_ascii=False).translate(_JSON_SCRIPT_ESCAPES)
+
+
 def parse_jalali(text):
     """'1405/07/28' -> gregorian date, or None."""
     t = to_en_digits(text).strip().replace("-", "/")
+    if len(t) > 20:
+        return None
     try:
         y, m, d = (int(x) for x in t.split("/"))
         return jdatetime.date(y, m, d).togregorian()

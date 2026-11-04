@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-shot production setup for Hamrah Madrese on a fresh Ubuntu 22.04/24.04 server.
+# One-shot production setup for Hamyar Madrese on a fresh Ubuntu 22.04/24.04 server.
 #
 #   sudo DOMAIN=school.example.ir EMAIL=you@example.com bash deploy/install.sh [data.json]
 #
@@ -111,7 +111,7 @@ fi
 log "Configuring Gunicorn service"
 cat > /etc/systemd/system/hamrah.service <<EOF
 [Unit]
-Description=Hamrah Madrese (Gunicorn)
+Description=Hamyar Madrese (Gunicorn)
 After=network.target postgresql.service
 
 [Service]

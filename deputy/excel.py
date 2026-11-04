@@ -1,5 +1,7 @@
 from collections import Counter, defaultdict
 from io import BytesIO
+from itertools import islice
+from zipfile import ZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference
@@ -7,9 +9,11 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from .models import Attendance, SchoolClass, SMSLog, Student
-from .utils import jalali, jalali_month_label, normalize_mobile, to_en_digits
+from .utils import fa_number, jalali, jalali_month_label, normalize_mobile, to_en_digits
 
 HEAD_FILL = PatternFill("solid", fgColor="4F46E5")
+IMPORT_MAX_ROWS = 5000
+IMPORT_MAX_UNZIPPED_BYTES = 50 * 1024 * 1024
 HEAD_FONT = Font(bold=True, color="FFFFFF", name="Tahoma", size=11)
 BODY_FONT = Font(name="Tahoma", size=10)
 ZEBRA = PatternFill("solid", fgColor="EEF2FF")
@@ -65,14 +69,22 @@ def template_xlsx():
 
 def import_students(fileobj, school):
     """Returns (created, updated, errors)."""
+    # An .xlsx is a zip, so a tiny upload could unpack to gigabytes; check before reading it.
+    with ZipFile(fileobj) as archive:
+        if sum(item.file_size for item in archive.infolist()) > IMPORT_MAX_UNZIPPED_BYTES:
+            raise ValueError("The workbook unpacks to too much data.")
+    fileobj.seek(0)
     wb = load_workbook(fileobj, read_only=True, data_only=True)
     try:
         ws = wb.worksheets[0]
-        rows = list(ws.iter_rows(values_only=True))
+        # One extra row beyond the limit, to tell a full file from an oversized one.
+        rows = list(islice(ws.iter_rows(values_only=True), IMPORT_MAX_ROWS + 2))
     finally:
         wb.close()
     if not rows:
         return 0, 0, ["فایل خالی است."]
+    if len(rows) > IMPORT_MAX_ROWS + 1:
+        return 0, 0, [f"این فایل بیش از {fa_number(IMPORT_MAX_ROWS)} ردیف دارد؛ آن را به چند فایل تقسیم کنید."]
     header = [str(h or "").strip() for h in rows[0]]
     try:
         idx = {h: header.index(h) for h in TEMPLATE_HEADERS}
@@ -88,6 +100,9 @@ def import_students(fileobj, school):
             continue
         if not (cname and first and last):
             errors.append(f"ردیف {n}: کلاس، نام و نام خانوادگی لازم است.")
+            continue
+        if len(cname) > 60 or len(first) > 80 or len(last) > 80:
+            errors.append(f"ردیف {n}: کلاس، نام یا نام خانوادگی بیش از حد طولانی است.")
             continue
         mobile = normalize_mobile(raw_mobile)
         if raw_mobile and not mobile:
@@ -150,7 +165,7 @@ def backup_xlsx(school):
     # ---- charts sheet
     ch = wb.create_sheet("نمودارها", 0)
     ch.sheet_view.rightToLeft = True
-    ch["A1"] = "گزارش تصویری غیبت‌ها — همراه مدرسه"
+    ch["A1"] = "گزارش تصویری غیبت‌ها — همیار مدرسه"
     ch["A1"].font = Font(bold=True, size=16, name="Tahoma", color="4F46E5")
 
     def bar(ws, title, cols, rows_n, anchor, ytitle="تعداد"):

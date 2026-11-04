@@ -4,7 +4,8 @@ from django.urls import path
 from . import platform_admin, views
 
 urlpatterns = [
-    path("", views.home, name="dashboard"),
+    path("", views.home, name="home"),
+    path("dashboard/", views.dashboard, name="dashboard"),
     path("catalog/", views.catalog, name="catalog"),
     path("support/", views.support, name="support"),
     path("support/messages/", views.support_messages, name="support_messages"),

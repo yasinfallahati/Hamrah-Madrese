@@ -1,5 +1,4 @@
 import hashlib
-import json
 from collections import Counter
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
@@ -86,7 +85,7 @@ from .sms import (
     sms_wallet,
 )
 from .subject_catalog import subject_sort_key
-from .utils import fa_number, jalali, parse_jalali, report_period, score_text
+from .utils import clean_search, fa_number, jalali, json_for_script, parse_jalali, report_period, score_text
 from .word import report_card_docx as report_card_docx_bytes
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -180,7 +179,7 @@ CATALOG_FEATURES = [
         "title": "روی موبایل هم کار می‌کند",
         "text": "پنل بدون نصب برنامه در مرورگر موبایل باز می‌شود، پس حضور و غیاب را از همان کلاس هم می‌شود ثبت کرد.",
         "image": "images/catalog/mobile-dashboard.webp",
-        "alt": "داشبورد همراه مدرسه روی صفحهٔ موبایل",
+        "alt": "داشبورد همیار مدرسه روی صفحهٔ موبایل",
         "phone": True,
         "width": 390,
         "height": 844,
@@ -188,15 +187,19 @@ CATALOG_FEATURES = [
 ]
 
 
+def _site_features():
+    return [{"width": 1440, "height": 900, **feature} for feature in CATALOG_FEATURES]
+
+
 def catalog(request):
     """The brochure page schools receive as a link."""
     site = PlatformSettings.get()
-    features = [{"width": 1440, "height": 900, **feature} for feature in CATALOG_FEATURES]
+    features = _site_features()
     return render(request, "deputy/catalog.html", {
         "site": site,
         "plans": Plan.objects.filter(is_active=True),
         "features": features,
-        "catalog_files": [feature["image"] for feature in features] + ["images/catalog/video-poster.webp", "videos/hamrah-madrese.mp4"],
+        "catalog_files": [feature["image"] for feature in features] + ["images/catalog/video-poster.webp", "videos/hamyar-madrese.mp4"],
         "seo": catalog_seo(request, site),
     })
 
@@ -462,7 +465,7 @@ def teachers(request):
         elif action == "update_teacher":
             account = get_object_or_404(
                 SchoolAccount.objects.select_related("user"),
-                pk=request.POST.get("teacher_id"),
+                pk=_int_param(request.POST.get("teacher_id")),
                 school=request.school,
                 role=SchoolAccount.TEACHER,
             )
@@ -634,10 +637,13 @@ def attendance_approval_action(request, pk, action):
     return redirect("attendance_approvals")
 
 
+MAX_ID_DIGITS = 18
+
+
 def _int_param(value):
     """Query-string id as int, or None when missing or not a number."""
     value = (value or "").strip()
-    return int(value) if value.isdigit() else None
+    return int(value) if value.isdigit() and len(value) <= MAX_ID_DIGITS else None
 
 
 def _xlsx(data, name):
@@ -654,9 +660,9 @@ def _trend(now, before):
 
 
 def home(request):
-    """The site's front door: visitors read about the platform, signed-in users get their panel."""
+    """The domain root: visitors read about the platform, signed-in users go on to their panel."""
     if request.user.is_authenticated:
-        return dashboard(request)
+        return redirect("school_management" if request.user.is_superuser else "dashboard")
     site = PlatformSettings.get()
     plans = Plan.objects.filter(is_active=True)
     faqs = landing_faqs(site)
@@ -665,7 +671,7 @@ def home(request):
         "plans": plans,
         "faqs": faqs,
         "seo": landing_seo(request, site, plans, faqs),
-        "today": timezone.localdate(),
+        "features": _site_features(),
     })
 
 
@@ -745,7 +751,7 @@ def dashboard(request):
         "today_abs": today_abs,
         "top_students": top,
         "dashboard_classes": SchoolClass.objects.filter(school=school),
-        "chart_json": json.dumps(chart, ensure_ascii=False),
+        "chart_json": json_for_script(chart),
         "provider": provider_name(school),
         "school": school,
         "pending_attendance_count": AttendanceSubmission.objects.filter(
@@ -762,7 +768,7 @@ def students(request):
     klass = request.GET.get("class")
     if not _int_param(klass):
         klass = None
-    q = request.GET.get("q", "").strip()
+    q = clean_search(request.GET.get("q"))
     qs = Student.objects.filter(school=request.school).select_related("school_class")
     if klass:
         qs = qs.filter(school_class_id=_int_param(klass))
@@ -833,7 +839,7 @@ def class_delete(request, pk):
 def import_view(request):
     form = ImportForm(request.POST, request.FILES)
     if not form.is_valid():
-        messages.error(request, "فایل انتخاب نشد.")
+        messages.error(request, form.errors["file"][0])
         return redirect("students")
     try:
         c, u, errors = import_students(form.cleaned_data["file"], request.school)
@@ -1347,7 +1353,7 @@ def school_grades(request):
     report_items = ReportCardItem.objects.filter(report_card__school=request.school).select_related(
         "report_card", "report_card__student", "report_card__student__school_class",
     ).order_by("-report_card__created_at", "report_card_id", "subject")
-    query = request.GET.get("q", "").strip()
+    query = clean_search(request.GET.get("q"))
     class_id = _int_param(request.GET.get("class"))
     if query:
         grades = grades.filter(Q(student__first_name__icontains=query) | Q(student__last_name__icontains=query))

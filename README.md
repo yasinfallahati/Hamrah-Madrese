@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/screenshots/11-home.png" alt="Hamrah Madrese home page" width="100%">
+<img src="docs/screenshots/11-home.png" alt="Hamyar Madrese home page" width="100%">
 
-# Hamrah Madrese · همراه مدرسه
+# Hamyar Madrese · همیار مدرسه
 
 **A multi-school attendance, grading and parent-SMS platform for Iranian schools — fully Persian, RTL and Jalali-calendar native.**
 
@@ -14,6 +14,8 @@
 ![RTL](https://img.shields.io/badge/UI-RTL%20%C2%B7%20Persian-1f9e8f)
 ![Calendar](https://img.shields.io/badge/Calendar-Jalali-0f766e)
 ![SMS](https://img.shields.io/badge/SMS-Kavenegar%20%C2%B7%20SMS.ir%20%C2%B7%20Any%20HTTP-14b8a6)
+
+[**schoolhelper.ir**](https://schoolhelper.ir)
 
 [**English**](#english) · [**فارسی**](#فارسی)
 
@@ -27,7 +29,7 @@
 
 ### Overview
 
-Hamrah Madrese gives every school its own isolated panel. A **deputy (معاون)** records daily absences and late arrivals, approves attendance sheets submitted by teachers, and the system automatically texts the student's parent. Visitors to the domain first see a public page about the platform. Schools request an account at `/school-registration/`. A **platform super-admin** approves each request, which starts the free trial and texts the school from the central SMS panel, and oversees every school and payment from one dashboard.
+Hamyar Madrese gives every school its own isolated panel. A **deputy (معاون)** records daily absences and late arrivals, approves attendance sheets submitted by teachers, and the system automatically texts the student's parent. The domain root is a public page about the platform, and the school panel lives at `/dashboard/`. Schools request an account at `/school-registration/`. A **platform super-admin** approves each request, which starts the free trial and texts the school from the central SMS panel, and oversees every school and payment from one dashboard.
 
 The super-admin connects one central SMS panel (Kavenegar, SMS.ir, ParsGreen or any HTTP web service) and chooses which schools use it — **no code or server change needed**.
 
@@ -88,8 +90,8 @@ Open <http://127.0.0.1:8000/login/> and log in as the super-admin to reach `/man
 | Role | Lands on | Can do |
 |---|---|---|
 | Super-admin | `/management/` | Approve school sign-ups and payments, set plans and SMS, view any school's students (not grades), enable/disable schools and accounts |
-| Deputy | `/` | Everything inside one school: students, classes, attendance, approvals, SMS, announcements, teachers, viewing and editing grades, report cards, backups |
-| Teacher | `/` | Submit attendance for assigned classes and enter grades |
+| Deputy | `/dashboard/` | Everything inside one school: students, classes, attendance, approvals, SMS, announcements, teachers, viewing and editing grades, report cards, backups |
+| Teacher | `/dashboard/` | Submit attendance for assigned classes and enter grades |
 
 ### Versioning
 
@@ -185,7 +187,7 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 
 ### معرفی
 
-کسی که وارد دامنه می‌شود اول صفحهٔ معرفی پلتفرم را می‌بیند. «همراه مدرسه» برای هر مدرسه یک پنل مستقل می‌سازد. **معاون** غیبت و تأخیر روزانه را ثبت می‌کند و برگه‌های حضور و غیابی را که دبیران می‌فرستند تأیید می‌کند. بعد از ثبت، سامانه خودکار به ولی دانش‌آموز پیامک می‌دهد. مدرسه‌ها از `/school-registration/` درخواست ثبت‌نام می‌فرستند. **سوپرادمین** هر درخواست را تأیید می‌کند؛ با این کار دورهٔ رایگان شروع می‌شود و از پنل پیامکی مرکزی به مدرسه پیامک می‌رود. او همهٔ مدرسه‌ها و پرداخت‌ها را هم از یک پیشخوان می‌بیند.
+کسی که وارد دامنه می‌شود اول صفحهٔ معرفی پلتفرم را می‌بیند. «همیار مدرسه» برای هر مدرسه یک پنل مستقل می‌سازد. **معاون** غیبت و تأخیر روزانه را ثبت می‌کند و برگه‌های حضور و غیابی را که دبیران می‌فرستند تأیید می‌کند. بعد از ثبت، سامانه خودکار به ولی دانش‌آموز پیامک می‌دهد. مدرسه‌ها از `/school-registration/` درخواست ثبت‌نام می‌فرستند. **سوپرادمین** هر درخواست را تأیید می‌کند؛ با این کار دورهٔ رایگان شروع می‌شود و از پنل پیامکی مرکزی به مدرسه پیامک می‌رود. او همهٔ مدرسه‌ها و پرداخت‌ها را هم از یک پیشخوان می‌بیند.
 
 سوپرادمین یک پنل پیامکی مرکزی، مثل کاوه‌نگار، SMS.ir، پارس‌گرین یا هر وب‌سرویس دیگر، وصل می‌کند و مشخص می‌کند کدام مدرسه‌ها از آن استفاده کنند. **نیازی به تغییر کد یا سرور نیست.**
 

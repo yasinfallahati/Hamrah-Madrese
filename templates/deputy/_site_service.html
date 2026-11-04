@@ -1,0 +1,23 @@
+<section class="site-service" id="services" aria-labelledby="services-title">
+ <div class="site-wrap site-service-grid">
+  <div>
+   <h2 id="services-title">ورود اطلاعات مدرسه را به پشتیبانی بسپارید</h2>
+   <p>برای شروع کار لازم نیست خودتان فهرست‌ها را وارد کنید. پشتیبانی این کارها را به‌صورت رایگان برای مدرسه انجام می‌دهد:</p>
+   <ul class="site-checks">
+    <li>ورود اسامی کلاس‌ها و دانش‌آموزان و شمارهٔ اولیا</li>
+    <li>تعریف درس‌های هر پایه و رشته</li>
+    <li>ساخت حساب برای دبیرها</li>
+    <li>تخصیص درس و کلاس به هر دبیر</li>
+   </ul>
+  </div>
+  <div class="site-service-side">
+   <h3>شروع کار در سه قدم</h3>
+   <ol class="site-steps">
+    <li>درخواست ثبت‌نام را با نام مدرسه و رشته‌ها می‌فرستید.</li>
+    <li>پس از تأیید، پیامک می‌گیرید و وارد پنل می‌شوید.</li>
+    <li>دورهٔ رایگان از همان روز شروع می‌شود.</li>
+   </ol>
+   {% if site.support_phone %}<a class="site-service-phone" href="tel:{{ site.support_phone }}"><svg aria-hidden="true"><use href="#i-phone"/></svg><bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}
+  </div>
+ </div>
+</section>

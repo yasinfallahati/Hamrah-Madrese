@@ -21,7 +21,7 @@ class CatalogTests(TestCase):
     def test_video_and_every_image_exist_as_static_files(self):
         response = self.page()
         self.assertContains(response, "<video")
-        self.assertContains(response, "/static/videos/hamrah-madrese.mp4")
+        self.assertContains(response, "/static/videos/hamyar-madrese.mp4")
         for path in response.context["catalog_files"]:
             self.assertIsNotNone(finders.find(path), path)
             self.assertContains(response, f"/static/{path}")
@@ -44,6 +44,11 @@ class CatalogTests(TestCase):
         self.assertContains(response, "به‌صورت رایگان")
         self.assertContains(response, reverse("support"))
 
+    def test_shows_the_site_address_on_screen_and_on_paper(self):
+        response = self.page()
+        self.assertContains(response, 'href="https://schoolhelper.ir"')
+        self.assertContains(response, "catalog-print-contact")
+
     def test_covers_the_main_features(self):
         response = self.page()
         for title in ("حضور و غیاب", "پیامک", "کارنامه", "حسابداری"):
@@ -63,6 +68,6 @@ class CatalogTests(TestCase):
         self.assertEqual(self.page().status_code, 200)
 
     def test_home_links_to_catalog_and_crawlers_can_reach_it(self):
-        self.assertContains(self.client.get(reverse("dashboard")), reverse("catalog"))
+        self.assertContains(self.client.get(reverse("home")), reverse("catalog"))
         self.assertIn("Allow: /catalog/$", self.client.get("/robots.txt").content.decode().splitlines())
         self.assertContains(self.client.get("/sitemap.xml"), "<loc>http://testserver/catalog/</loc>")

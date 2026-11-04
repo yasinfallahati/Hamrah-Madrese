@@ -1,4 +1,4 @@
-{% extends "deputy/base.html" %}{% load jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
+{% extends "deputy/base.html" %}{% load static jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
 <meta name="description" content="{{ seo.description }}">
 <link rel="canonical" href="{{ seo.url }}">
 <meta property="og:type" content="website">
@@ -13,66 +13,164 @@
 <meta property="og:image:alt" content="{{ seo.social_title }}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{{ seo.structured_data }}</script>
-{% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
-<div class="landing">
- <header class="landing-nav">
-  <a class="landing-brand" href="{% url 'dashboard' %}"><svg aria-hidden="true"><use href="#i-school"/></svg>همراه مدرسه</a>
-  <nav aria-label="بخش‌های صفحه"><a href="{% url 'catalog' %}">کاتالوگ و ویدیو</a><a href="#features">قابلیت‌ها</a><a href="#services">خدمات</a><a href="#plans">پلن‌ها</a><a href="{% url 'support' %}">پشتیبانی</a></nav>
-  <a class="btn ghost" href="{% url 'login' %}">ورود به پنل</a>
- </header>
+{% endblock %}{% block body_class %}site-page login-page{% endblock %}{% block content %}{% get_static_prefix as static_prefix %}
+<div class="site">
+ <div class="site-hero">
+  <div class="site-wrap">
+   {% include "deputy/_site_nav.html" %}
+   <div class="site-hero-grid">
+    <div class="site-hero-copy">
+     <h1>حضور و غیاب مدرسه، با پیامک همان‌روز به اولیا</h1>
+     <p>همیار مدرسه سامانهٔ فارسی مدیریت مدرسه است. معاون و دبیرها حضور و غیاب، نمره، کارنامه و حسابداری را در یک پنل انجام می‌دهند و غیبت دانش‌آموز با پیامک به ولی می‌رسد.</p>
+     <div class="site-actions">
+      {% if site.registration_open %}<a class="btn primary lg" href="{% url 'school_registration' %}">ارسال درخواست ثبت‌نام</a>{% endif %}
+      <a class="site-outline-btn" href="{% url 'catalog' %}"><svg aria-hidden="true"><use href="#i-play"/></svg>دیدن ویدیوی معرفی</a>
+     </div>
+     {% if site.support_phone %}<p class="site-hero-phone">سؤال دارید؟ <a href="tel:{{ site.support_phone }}"><bdi dir="ltr">{{ site.support_phone }}</bdi></a></p>{% endif %}
+    </div>
+    <figure class="demo" id="demo" aria-label="نمونهٔ زندهٔ ثبت غیبت و پیامک به ولی">
+     <figcaption class="demo-hint">امتحان کنید: وضعیت یک دانش‌آموز را عوض کنید.</figcaption>
+     <div class="demo-sheet">
+      <p class="demo-sheet-head"><b>برگهٔ حضور و غیاب</b><span>کلاس هفتم الف، امروز</span></p>
+      <div class="demo-rows">
+       <div class="demo-row"><span>نیما رضایی</span><button type="button" class="demo-toggle" data-name="نیما رضایی" aria-pressed="false">حاضر</button></div>
+       <div class="demo-row is-absent"><span>آرش بهرامی</span><button type="button" class="demo-toggle" data-name="آرش بهرامی" aria-pressed="true">غایب</button></div>
+       <div class="demo-row"><span>هادی توکلی</span><button type="button" class="demo-toggle" data-name="هادی توکلی" aria-pressed="false">حاضر</button></div>
+      </div>
+     </div>
+     <div class="demo-phone" aria-live="polite">
+      <div class="demo-phone-head"><svg aria-hidden="true"><use href="#i-mail"/></svg>پیامک به ولی دانش‌آموز</div>
+      <div class="demo-messages" id="demo-messages">
+       <p class="demo-bubble">ولی گرامی، آرش بهرامی دانش‌آموز کلاس هفتم الف امروز غایب بود.<br>معاونت مدرسه</p>
+      </div>
+     </div>
+    </figure>
+   </div>
+  </div>
+ </div>
 
- <section class="landing-hero">
-  <h1>همراه مدرسه؛ سامانه حضور و غیاب و پیامک به اولیا برای مدارس</h1>
-  <p>حضور و غیاب روزانه را ثبت کنید، غیبت را همان روز با پیامک به ولی خبر دهید و نمره، کارنامه و حسابداری مدرسه را در یک پنل فارسی داشته باشید.</p>
-  <div class="landing-actions">
-   {% if site.registration_open %}<a class="btn primary lg" href="{% url 'school_registration' %}">ارسال درخواست ثبت‌نام</a>{% endif %}
-   {% if site.support_phone %}<a class="btn ghost lg" href="tel:{{ site.support_phone }}"><svg aria-hidden="true"><use href="#i-phone"/></svg>تماس با پشتیبانی: <bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}
+ <div class="site-wrap site-facts-wrap">{% include "deputy/_site_facts.html" %}</div>
+
+ <section class="site-section site-wrap" id="about" aria-labelledby="about-title">
+  <div class="site-section-head">
+   <h2 id="about-title">همیار مدرسه چیست؟</h2>
+   <p>نرم‌افزار تحت وب حضور و غیاب و مدیریت مدرسه برای مدارس ایران. کاملاً فارسی، با تاریخ شمسی، روی موبایل و رایانه و بدون نصب برنامه. اطلاعات هر مدرسه از مدارس دیگر جداست. یک روز کاری با آن این شکلی است:</p>
+  </div>
+  <ol class="site-day">
+   <li><time>۷:۳۰</time><h3>ثبت حضور و غیاب</h3><p>دبیر برگهٔ کلاس را پر می‌کند و برای معاون می‌فرستد.</p></li>
+   <li><time>۷:۴۰</time><h3>تأیید معاون</h3><p>معاون برگه را می‌بیند و تأیید می‌کند یا برای اصلاح برمی‌گرداند.</p></li>
+   <li class="is-key"><time>۷:۴۱</time><h3>پیامک به ولی</h3><p>برای دانش‌آموز غایب، پیامک به شمارهٔ ولی ارسال می‌شود.</p></li>
+   <li><time>۱۱:۰۰</time><h3>ثبت نمره</h3><p>دبیر نمرهٔ ارزیابی کلاس را ثبت می‌کند تا در کارنامه بیاید.</p></li>
+   <li><time>۱۳:۳۰</time><h3>گزارش روز</h3><p>معاون غیبت‌ها، تأخیرها و روند هفته را در داشبورد می‌بیند.</p></li>
+  </ol>
+  <p class="site-note">ساعت‌ها نمونه‌اند و هر مدرسه طبق برنامهٔ خودش کار می‌کند.</p>
+ </section>
+
+ <section class="site-section site-tour-section" id="features" aria-labelledby="features-title">
+  <div class="site-wrap">
+   <div class="site-section-head">
+    <h2 id="features-title">قابلیت‌های همیار مدرسه</h2>
+    <p>هر بخش را انتخاب کنید و تصویر واقعی همان صفحه از پنل را ببینید.</p>
+   </div>
+   <div class="site-tour" id="tour">
+    <div class="site-tour-tabs" role="tablist" aria-label="قابلیت‌ها" aria-orientation="vertical">
+     {% for feature in features %}<button type="button" role="tab" id="tour-tab-{{ forloop.counter }}" aria-controls="tour-panel-{{ forloop.counter }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"{% if not forloop.first %} tabindex="-1"{% endif %}>{{ feature.title }}</button>{% endfor %}
+    </div>
+    <div class="site-tour-panels">
+     {% for feature in features %}<div class="site-tour-panel" role="tabpanel" id="tour-panel-{{ forloop.counter }}" aria-labelledby="tour-tab-{{ forloop.counter }}">
+      <p>{{ feature.text }}</p>
+      <figure class="site-frame{% if feature.phone %} is-phone{% endif %}"><img src="{{ static_prefix }}{{ feature.image }}" width="{{ feature.width }}" height="{{ feature.height }}"{% if not forloop.first %} loading="lazy"{% endif %} alt="{{ feature.alt }}"></figure>
+     </div>{% endfor %}
+    </div>
+   </div>
+   <p class="site-note">تصویرها از پنل واقعی با اطلاعات نمایشی گرفته شده‌اند و نام‌ها و شماره‌ها فرضی‌اند.</p>
   </div>
  </section>
 
- {% include "deputy/_school_about.html" %}
-
- <section class="about-block" id="features" aria-labelledby="features-title">
-  <h2 id="features-title">قابلیت‌های همراه مدرسه</h2>
-  <div class="landing-features">
-   <div><h3>حضور و غیاب</h3><p>ثبت حاضر، غایب و تأخیر با یک لمس، تاریخ شمسی، و تأیید برگهٔ دبیر توسط معاون.</p></div>
-   <div><h3>پیامک به اولیا</h3><p>پیامک غیبت و اطلاعیهٔ مدرسه، با {{ site.sms_monthly_included|toman }} تومان شارژ ماهانه برای هر مدرسه، حتی در پلن تست.</p></div>
-   <div><h3>نمره و کارنامه</h3><p>ثبت نمرهٔ ارزیابی توسط دبیر، ویرایش توسط معاون، و صدور و چاپ کارنامه.</p></div>
-   <div><h3>حسابداری مدرسه</h3><p>دریافتی و هزینه، شهریه و بدهی دانش‌آموزان، فهرست بدهکاران و پروندهٔ مالی.</p></div>
-   <div><h3>گزارش و پشتیبان</h3><p>داشبورد روزانه، سوابق غیبت، ورود فهرست از Excel و دریافت پشتیبان Excel.</p></div>
-   <div><h3>پشتیبانی</h3><p>پشتیبانی رایگان: اگر جایی به مشکل خوردید، در سایت پیام بفرستید یا مستقیم تماس بگیرید.</p></div>
+ <section class="site-section site-wrap" aria-labelledby="roles-title">
+  <div class="site-section-head"><h2 id="roles-title">برای هر نفر در مدرسه</h2></div>
+  <div class="site-roles">
+   <article class="is-main">
+    <h3>معاون مدرسه</h3>
+    <ul>
+     <li>ثبت حضور و غیاب و تأیید برگهٔ دبیرها</li>
+     <li>ساخت کلاس و ورود فهرست دانش‌آموزان از فایل Excel</li>
+     <li>ساخت حساب دبیر و تعیین کلاس و درس او</li>
+     <li>ویرایش نمره‌ها، صدور و چاپ کارنامه</li>
+     <li>اطلاع‌رسانی به همهٔ اولیا یا کلاس‌های انتخابی</li>
+     <li>ثبت دریافتی و هزینه، شهریه و بدهی دانش‌آموزان</li>
+     <li>دریافت پشتیبان Excel از اطلاعات مدرسه</li>
+    </ul>
+   </article>
+   <article>
+    <h3>دبیر</h3>
+    <ul>
+     <li>ثبت حضور و غیاب کلاس و فرستادن آن برای تأیید معاون</li>
+     <li>ثبت نمره‌های ارزیابی برای درس‌های خودش</li>
+    </ul>
+   </article>
+   <article>
+    <h3>ولی دانش‌آموز</h3>
+    <ul>
+     <li>دریافت پیامک غیبت فرزند</li>
+     <li>دریافت اطلاعیه‌های مدرسه با پیامک</li>
+     <li>بدون نصب برنامه و ساخت حساب</li>
+    </ul>
+   </article>
   </div>
  </section>
 
- <section class="landing-service" id="services" aria-labelledby="services-title">
-  <div>
-   <h2 id="services-title">ورود اطلاعات مدرسه را به پشتیبانی بسپارید</h2>
-   <p>برای شروع کار لازم نیست خودتان فهرست‌ها را وارد کنید. پشتیبانی این کارها را به‌صورت رایگان برای مدرسه انجام می‌دهد:</p>
-   <ul>
-    <li>ورود اسامی کلاس‌ها و دانش‌آموزان و شمارهٔ اولیا</li>
-    <li>تعریف درس‌های هر پایه و رشته</li>
-    <li>ساخت حساب برای دبیرها</li>
-    <li>تخصیص درس و کلاس به هر دبیر</li>
-   </ul>
-  </div>
-  <div class="landing-service-contact">
-   {% if site.support_phone %}<a class="landing-phone" href="tel:{{ site.support_phone }}"><bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}
-   <a class="btn ghost" href="{% url 'support' %}">پیام به پشتیبانی</a>
-  </div>
+ {% include "deputy/_site_service.html" %}
+
+ <section class="site-section site-wrap" id="plans" aria-labelledby="plans-title">
+  <div class="site-section-head"><h2 id="plans-title">پلن‌ها</h2><p>از پلن تست رایگان شروع کنید. پس از پایان اشتراک اطلاعات مدرسه پاک نمی‌شود و پنل تا تمدید بسته می‌ماند.</p></div>
+  <div class="site-plans">{% include "deputy/_plan_cards.html" with show_trial=True %}</div>
  </section>
 
- <section class="about-block" id="plans" aria-labelledby="plans-title">
-  <h2 id="plans-title">پلن‌ها</h2>
-  <div class="landing-plans">{% include "deputy/_plan_cards.html" with show_trial=True %}</div>
-  <p class="muted sm">پس از پایان اشتراک اطلاعات مدرسه پاک نمی‌شود؛ پنل تا تمدید بسته می‌ماند.</p>
- </section>
-
- <section class="about-block" aria-labelledby="faq-title">
-  <h2 id="faq-title">پرسش‌های پرتکرار</h2>
-  <div class="about-faq">{% for faq in faqs %}
+ <section class="site-section site-wrap site-faq-grid" aria-labelledby="faq-title">
+  <div class="site-section-head"><h2 id="faq-title">پرسش‌های پرتکرار</h2><p>پاسخ سؤالتان اینجا نیست؟ <a href="{% url 'support' %}">از پشتیبانی بپرسید</a>.</p></div>
+  <div class="site-faq">{% for faq in faqs %}
    <details><summary>{{ faq.question }}</summary><p>{{ faq.answer }}</p></details>{% endfor %}
   </div>
  </section>
 
- {% if site.registration_open %}<a class="btn primary lg about-cta" href="{% url 'school_registration' %}">ارسال درخواست ثبت‌نام</a>{% endif %}
-</div>{% endblock %}
+ {% include "deputy/_site_end.html" %}
+</div>{% endblock %}{% block scripts %}
+<script>
+(function(){
+ const box=document.getElementById('demo-messages');
+ const toggles=[...document.querySelectorAll('.demo-toggle')];
+ function render(){
+  box.replaceChildren();
+  const absent=toggles.filter(function(t){return t.getAttribute('aria-pressed')==='true'});
+  absent.forEach(function(t){
+   const bubble=document.createElement('p');bubble.className='demo-bubble';
+   bubble.append('ولی گرامی، '+t.dataset.name+' دانش‌آموز کلاس هفتم الف امروز غایب بود.',document.createElement('br'),'معاونت مدرسه');
+   box.append(bubble);
+  });
+  if(!absent.length){const empty=document.createElement('p');empty.className='demo-empty';empty.textContent='همه حاضرند؛ پیامکی ارسال نمی‌شود.';box.append(empty)}
+ }
+ toggles.forEach(function(toggle){toggle.addEventListener('click',function(){
+  const on=toggle.getAttribute('aria-pressed')!=='true';
+  toggle.setAttribute('aria-pressed',String(on));toggle.textContent=on?'غایب':'حاضر';
+  toggle.closest('.demo-row').classList.toggle('is-absent',on);
+  render();
+ })});
+
+ const tabs=[...document.querySelectorAll('#tour [role=tab]')];
+ const panels=[...document.querySelectorAll('#tour [role=tabpanel]')];
+ function select(index,focus){
+  tabs.forEach(function(tab,i){const on=i===index;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;panels[i].hidden=!on});
+  if(focus)tabs[index].focus();
+ }
+ tabs.forEach(function(tab,i){
+  tab.addEventListener('click',function(){select(i)});
+  tab.addEventListener('keydown',function(e){
+   const step={ArrowDown:1,ArrowLeft:1,ArrowUp:-1,ArrowRight:-1}[e.key];
+   if(step){e.preventDefault();select((i+step+tabs.length)%tabs.length,true)}
+  });
+ });
+ select(0);
+})();
+</script>
+{% endblock %}

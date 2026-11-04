@@ -10,7 +10,7 @@
 <meta property="og:image" content="{{ seo.image }}">
 {% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
 <div class="registration-page">
- <div class="page-head"><div><h1>ثبت‌نام مدرسه در سامانه حضور و غیاب همراه مدرسه</h1><p class="muted">درخواست ثبت‌نام بفرستید؛ پس از تأیید با پیامک خبر می‌دهیم و وارد پنل می‌شوید. <a class="about-jump" href="{% url 'dashboard' %}">همراه مدرسه چیست؟</a></p></div><a class="btn ghost" href="{% url 'login' %}">قبلاً ثبت‌نام کرده‌ام</a></div>
+ <div class="page-head"><div><h1>ثبت‌نام مدرسه در سامانه حضور و غیاب همیار مدرسه</h1><p class="muted">درخواست ثبت‌نام بفرستید؛ پس از تأیید با پیامک خبر می‌دهیم و وارد پنل می‌شوید. <a class="about-jump" href="{% url 'home' %}">همیار مدرسه چیست؟</a></p></div><a class="btn ghost" href="{% url 'login' %}">قبلاً ثبت‌نام کرده‌ام</a></div>
  {% if not site.registration_open %}
  <section class="card registration-card"><p class="banner warn">ثبت‌نام مدرسهٔ تازه در حال حاضر بسته است.{% if site.support_phone %} برای هماهنگی تماس بگیرید: <bdi dir="ltr">{{ site.support_phone }}</bdi>{% endif %}</p></section>
  {% else %}

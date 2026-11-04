@@ -1,24 +1,21 @@
-import json
-
 from django.conf import settings
 from django.urls import reverse
 from django.utils.safestring import mark_safe
 
 from .templatetags.jalali import fa, toman
+from .utils import json_for_script
 
-SITE_NAME = "همراه مدرسه"
-SOCIAL_IMAGE = "images/og-hamrah-madrese.png"
+SITE_NAME = "همیار مدرسه"
+SOCIAL_IMAGE = "images/og-hamyar-madrese.png"
 RIALS_PER_TOMAN = 10
-# Same escapes as Django's json_script, which can't set type="application/ld+json".
-_JSON_SCRIPT_ESCAPES = {ord(">"): "\\u003E", ord("<"): "\\u003C", ord("&"): "\\u0026"}
 
 
 def landing_faqs(site):
     """Questions shown on the home page; also published as FAQPage structured data."""
     faqs = [
         (
-            "برای استفاده از همراه مدرسه باید برنامه نصب کنیم؟",
-            "خیر. همراه مدرسه تحت وب است و در مرورگر موبایل و رایانه باز می‌شود. "
+            "برای استفاده از همیار مدرسه باید برنامه نصب کنیم؟",
+            "خیر. همیار مدرسه تحت وب است و در مرورگر موبایل و رایانه باز می‌شود. "
             "اولیا هم برای دریافت پیامک به برنامه یا حساب کاربری نیاز ندارند.",
         ),
     ]
@@ -56,7 +53,7 @@ def landing_faqs(site):
             "اطلاعات مدرسه پاک نمی‌شود. پنل تا زمان تمدید بسته می‌ماند و بعد از تمدید، کار را از همان‌جا ادامه می‌دهید.",
         ),
         (
-            "همراه مدرسه حسابداری هم دارد؟",
+            "همیار مدرسه حسابداری هم دارد؟",
             "بله. حسابداری جزو همهٔ پلن‌ها، از جمله پلن تست رایگان، است و هزینهٔ جدایی ندارد. "
             "دریافتی و هزینه، شهریه و بدهی دانش‌آموزان، فهرست بدهکاران و پروندهٔ مالی را پوشش می‌دهد.",
         ),
@@ -75,14 +72,14 @@ def landing_faqs(site):
 
 
 def _json_ld(data):
-    return mark_safe(json.dumps(data, ensure_ascii=False).translate(_JSON_SCRIPT_ESCAPES))
+    return mark_safe(json_for_script(data))
 
 
 def landing_seo(request, site, plans, faqs):
-    url = request.build_absolute_uri(reverse("dashboard"))
+    url = request.build_absolute_uri(reverse("home"))
     title = "سامانه حضور و غیاب مدرسه و پیامک به اولیا"
     description = (
-        "همراه مدرسه سامانه آنلاین حضور و غیاب، نمره، کارنامه، حسابداری و پیامک غیبت به اولیا برای مدارس ایران است."
+        "همیار مدرسه سامانه آنلاین حضور و غیاب، نمره، کارنامه، حسابداری و پیامک غیبت به اولیا برای مدارس ایران است."
     )
     if site.trial_days:
         description += f" درخواست ثبت‌نام بفرستید و پس از تأیید، {fa(site.trial_days)} روز رایگان استفاده کنید."
@@ -130,7 +127,7 @@ def landing_seo(request, site, plans, faqs):
 
 def registration_seo(request, site):
     title = "ثبت‌نام مدرسه در سامانه حضور و غیاب"
-    description = "فرم درخواست ثبت‌نام مدرسه در همراه مدرسه؛ سامانه حضور و غیاب، نمره، کارنامه و پیامک به اولیا."
+    description = "فرم درخواست ثبت‌نام مدرسه در همیار مدرسه؛ سامانه حضور و غیاب، نمره، کارنامه و پیامک به اولیا."
     if site.trial_days:
         description += f" پس از تأیید، {fa(site.trial_days)} روز رایگان استفاده کنید."
     return {
@@ -144,7 +141,7 @@ def registration_seo(request, site):
 
 
 def catalog_seo(request, site):
-    description = "کاتالوگ همراه مدرسه: ویدیوی معرفی، تصویر پنل، قابلیت‌ها و پلن‌های سامانه حضور و غیاب، نمره و پیامک به اولیا."
+    description = "کاتالوگ همیار مدرسه: ویدیوی معرفی، تصویر پنل، قابلیت‌ها و پلن‌های سامانه حضور و غیاب، نمره و پیامک به اولیا."
     return {
         "title": f"کاتالوگ سامانه حضور و غیاب مدرسه | {SITE_NAME}",
         "description": description,
@@ -174,7 +171,7 @@ def robots_lines(request):
 def sitemap_document(request):
     urls = "".join(
         f"  <url><loc>{request.build_absolute_uri(reverse(name))}</loc></url>\n"
-        for name in ("dashboard", "catalog", "school_registration", "support")
+        for name in ("home", "catalog", "school_registration", "support")
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'

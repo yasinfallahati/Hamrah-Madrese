@@ -1,7 +1,7 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}نمره‌ها{% endblock %}{% block crumb %}نمره‌ها{% endblock %}{% block content %}
 <div class="page-head"><div><h1>نمره‌ها</h1><p class="muted">{% if tab == 'report' %}تغییر نمرهٔ کارنامه، میانگین کل همان کارنامه را دوباره حساب می‌کند.{% else %}تغییر نمرهٔ دبیر روی کارنامه‌هایی که قبلاً صادر شده‌اند اثر ندارد.{% endif %}</p></div>
  <form method="get" class="toolbar">{% if tab == 'report' %}<input type="hidden" name="tab" value="report">{% endif %}
-  <div class="search"><svg><use href="#i-search"/></svg><input type="search" name="q" value="{{ query }}" placeholder="نام دانش‌آموز…" aria-label="جست‌وجوی دانش‌آموز"></div>
+  <div class="search"><svg><use href="#i-search"/></svg><input type="search" name="q" maxlength="100" value="{{ query }}" placeholder="نام دانش‌آموز…" aria-label="جست‌وجوی دانش‌آموز"></div>
   <select name="class" aria-label="کلاس" onchange="this.form.submit()"><option value="">همهٔ کلاس‌ها</option>{% for c in classes %}<option value="{{ c.pk }}"{% if c.pk == class_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
  </form></div>
 <div class="chips scroll-chips">

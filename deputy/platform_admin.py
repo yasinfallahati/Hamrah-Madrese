@@ -49,11 +49,12 @@ from .sms import (
     platform_credit_is_low,
     send_school_approved_sms,
 )
-from .utils import jalali, to_en_digits
+from .utils import clean_search, jalali, to_en_digits
 from .vocational_subjects import READY_MAJORS
 from .views import XLSX, _back, _int_param, platform_admin_required, support_messages_json
 
 MAX_EXTEND_DAYS = 3650
+MAX_SMS_CREDIT_ADD = 1_000_000_000
 
 
 def _state_q(state, today):
@@ -100,7 +101,7 @@ def school_management(request):
 def platform_schools(request):
     today = timezone.localdate()
     state = request.GET.get("state", "")
-    query = request.GET.get("q", "").strip()
+    query = clean_search(request.GET.get("q"))
     schools = School.objects.annotate(
         student_count=Count("students", distinct=True),
         teacher_count=Count("accounts", filter=Q(accounts__role=SchoolAccount.TEACHER), distinct=True),
@@ -128,7 +129,7 @@ def platform_school_detail(request, pk):
     students = school.students.select_related("school_class").order_by(
         "school_class__order", "school_class__name", "last_name", "first_name",
     )
-    query = request.GET.get("q", "").strip()
+    query = clean_search(request.GET.get("q"))
     class_id = _int_param(request.GET.get("class"))
     if query:
         students = students.filter(Q(first_name__icontains=query) | Q(last_name__icontains=query))
@@ -224,7 +225,7 @@ def platform_school_addons(request, pk):
         school = get_object_or_404(School.objects.select_for_update(), pk=pk)
         if action == "sms_add":
             amount = _int_param(to_en_digits(request.POST.get("amount")))
-            if not amount or amount <= 0:
+            if not amount or amount > MAX_SMS_CREDIT_ADD:
                 messages.error(request, "مبلغ شارژ معتبر نیست.")
             else:
                 school.sms_balance += amount
@@ -322,7 +323,7 @@ def review_payment(request, pk, action):
             payment.status = PaymentRequest.APPROVED
         else:
             payment.status = PaymentRequest.REJECTED
-            payment.review_note = request.POST.get("note", "").strip()[:200]
+            payment.review_note = clean_search(request.POST.get("note"), limit=200)
         payment.reviewed_at = timezone.now()
         payment.reviewed_by = request.user
         payment.save()
@@ -390,7 +391,7 @@ def platform_support_messages(request, pk):
 def platform_plans(request):
     bound = None
     if request.method == "POST":
-        plan = get_object_or_404(Plan, pk=request.POST["plan_id"]) if request.POST.get("plan_id") else None
+        plan = get_object_or_404(Plan, pk=_int_param(request.POST["plan_id"])) if request.POST.get("plan_id") else None
         bound = PlanForm(request.POST, instance=plan, prefix=f"plan{plan.pk}" if plan else "new")
         if bound.is_valid():
             saved = bound.save()
@@ -442,7 +443,7 @@ def platform_sms(request):
         if cfg is None:
             messages.error(request, "ابتدا اطلاعات پنل پیامکی را ذخیره کنید.")
         else:
-            _, error = deliver(cfg, test_form.cleaned_data["phone"], "پیامک آزمایشی پنل پیامکی همراه مدرسه")
+            _, error = deliver(cfg, test_form.cleaned_data["phone"], "پیامک آزمایشی پنل پیامکی همیار مدرسه")
             if error is None:
                 messages.success(request, "پیامک آزمایشی با موفقیت به درگاه تحویل شد.")
             else:

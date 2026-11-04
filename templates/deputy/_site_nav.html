@@ -1,0 +1,10 @@
+{% with here=request.resolver_match.url_name %}<header class="site-nav">
+ <a class="site-brand" href="{% url 'home' %}"><svg aria-hidden="true"><use href="#i-school"/></svg>همیار مدرسه</a>
+ <nav aria-label="منوی سایت">
+  {% if here == 'home' %}<a href="#about">معرفی</a><a href="#features">قابلیت‌ها</a><a href="#services">خدمات</a><a href="#plans">پلن‌ها</a><a href="{% url 'catalog' %}">کاتالوگ و ویدیو</a>{% else %}<a href="{% url 'home' %}">صفحهٔ اصلی</a><a href="#features">قابلیت‌ها</a><a href="#plans">پلن‌ها</a>{% endif %}
+  <a href="{% url 'support' %}">پشتیبانی</a>
+ </nav>
+ <div class="site-nav-actions">
+  {% if user.is_authenticated %}<a class="site-link-btn" href="{% url 'dashboard' %}">رفتن به پنل</a>{% else %}<a class="site-link-btn" href="{% url 'login' %}">ورود</a>{% if site.registration_open %}<a class="btn primary" href="{% url 'school_registration' %}">ثبت‌نام مدرسه</a>{% endif %}{% endif %}
+ </div>
+</header>{% endwith %}

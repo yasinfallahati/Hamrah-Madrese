@@ -178,7 +178,7 @@ class PlatformSubjectsTests(TestCase):
 
 class FreeSupportCopyTests(TestCase):
     def test_home_and_support_say_data_entry_is_free(self):
-        self.assertContains(self.client.get(reverse("dashboard")), "به‌صورت رایگان")
+        self.assertContains(self.client.get(reverse("home")), "به‌صورت رایگان")
         self.assertContains(self.client.get(reverse("support")), "به‌صورت رایگان")
 
 

@@ -84,7 +84,7 @@ const Intro: React.FC = () => (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", textAlign: "center", padding: 140 }}>
       <Reveal><Logo size={170} /></Reveal>
       <Reveal delay={0.3}>
-        <div style={{ fontSize: 170, fontWeight: 800, lineHeight: 1.4, marginTop: 24 }}>همراه مدرسه</div>
+        <div style={{ fontSize: 170, fontWeight: 800, lineHeight: 1.4, marginTop: 24 }}>همیار مدرسه</div>
       </Reveal>
       <Reveal delay={0.9}>
         <div style={{ fontSize: 66, fontWeight: 500, color: SOFT, lineHeight: 1.5 }}>
@@ -249,7 +249,7 @@ const Support: React.FC<{ phone: string }> = ({ phone }) => (
   </Scene>
 );
 
-const CallToAction: React.FC<{ phone: string; trialDays: string }> = ({ phone, trialDays }) => (
+const CallToAction: React.FC<{ phone: string; trialDays: string; domain: string }> = ({ phone, trialDays, domain }) => (
   <Scene background={NAVY}>
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", textAlign: "center", padding: 120 }}>
       <Reveal><div style={{ fontSize: 150, fontWeight: 800, lineHeight: 1.35 }}>{trialDays} روز رایگان</div></Reveal>
@@ -262,17 +262,19 @@ const CallToAction: React.FC<{ phone: string; trialDays: string }> = ({ phone, t
         </div>
       </Reveal>
       <Reveal delay={1.6}>
-        <div style={{ display: "flex", alignItems: "center", gap: 28, marginTop: 56 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 28, marginTop: 50 }}>
           <Logo size={84} />
-          <div style={{ fontSize: 66, fontWeight: 800 }}>همراه مدرسه</div>
-          <bdi dir="ltr" style={{ fontSize: 66, fontWeight: 800, color: MINT }}>{phone}</bdi>
+          <bdi dir="ltr" style={{ fontSize: 84, fontWeight: 800, color: MINT }}>{domain}</bdi>
+        </div>
+        <div style={{ fontSize: 58, fontWeight: 700, marginTop: 14 }}>
+          همیار مدرسه، تماس: <bdi dir="ltr">{phone}</bdi>
         </div>
       </Reveal>
     </AbsoluteFill>
   </Scene>
 );
 
-export const HamrahPromo: React.FC<{ phone: string; trialDays: string }> = ({ phone, trialDays }) => {
+export const HamyarPromo: React.FC<{ phone: string; trialDays: string; domain: string }> = ({ phone, trialDays, domain }) => {
   const { fps } = useVideoConfig();
   const cut = linearTiming({ durationInFrames: 12 });
   return (
@@ -299,7 +301,7 @@ export const HamrahPromo: React.FC<{ phone: string; trialDays: string }> = ({ ph
       <TransitionSeries.Transition presentation={fade()} timing={cut} />
       <TransitionSeries.Sequence name="پشتیبانی" durationInFrames={7 * fps}><Support phone={phone} /></TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={cut} />
-      <TransitionSeries.Sequence name="پایان" durationInFrames={7 * fps}><CallToAction phone={phone} trialDays={trialDays} /></TransitionSeries.Sequence>
+      <TransitionSeries.Sequence name="پایان" durationInFrames={7 * fps}><CallToAction phone={phone} trialDays={trialDays} domain={domain} /></TransitionSeries.Sequence>
     </TransitionSeries>
   );
 };

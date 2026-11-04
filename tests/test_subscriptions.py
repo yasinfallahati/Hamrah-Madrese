@@ -178,7 +178,7 @@ class SubscriptionTests(TestCase):
     def test_admin_uploads_card_image_and_number_shown_to_school(self):
         self.client.force_login(self.admin)
         response = self.client.post(reverse("platform_settings"), {
-            "card_number": "۶۰۳۷-۹۹۷۰ ۰۰۰۰ ۱۲۳۴", "card_holder": "همراه مدرسه", "bank_name": "ملی",
+            "card_number": "۶۰۳۷-۹۹۷۰ ۰۰۰۰ ۱۲۳۴", "card_holder": "همیار مدرسه", "bank_name": "ملی",
             "sheba": "", "payment_note": "پس از واریز اعلام کنید.", "support_phone": "",
             "trial_days": 30, "expiry_warning_days": 7, "registration_open": "on",
             "sms_monthly_included": 50000, "sms_part_price": 205, "sms_charge_minimum": 50000, "accounting_price": 700000,

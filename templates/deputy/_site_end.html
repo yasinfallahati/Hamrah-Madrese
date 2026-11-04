@@ -1,0 +1,32 @@
+<section class="site-cta" aria-labelledby="cta-title">
+ <div class="site-wrap">
+  <h2 id="cta-title">مدرسه‌تان را با همیار مدرسه شروع کنید</h2>
+  <p>درخواست را بفرستید؛ ثبت کلاس‌ها، دانش‌آموزان و درس‌ها را رایگان انجام می‌دهیم.</p>
+  <div class="site-actions">
+   {% if site.registration_open %}<a class="btn primary lg" href="{% url 'school_registration' %}">ارسال درخواست ثبت‌نام</a>{% endif %}
+   <a class="site-outline-btn" href="{% url 'support' %}">پیام به پشتیبانی</a>
+   <button class="site-outline-btn catalog-print" type="button" onclick="window.print()">چاپ کاتالوگ</button>
+  </div>
+ </div>
+</section>
+<footer class="site-footer">
+ <div class="site-wrap site-footer-grid">
+  <div>
+   <a class="site-brand" href="{% url 'home' %}"><svg aria-hidden="true"><use href="#i-school"/></svg>همیار مدرسه</a>
+   <p>سامانهٔ حضور و غیاب، نمره، کارنامه، حسابداری و پیامک به اولیا برای مدارس ایران.</p>
+  </div>
+  <nav aria-label="پیوندهای سایت">
+   <h3>سایت</h3>
+   <a href="{% url 'home' %}">صفحهٔ اصلی</a>
+   <a href="{% url 'catalog' %}">کاتالوگ و ویدیو</a>
+   {% if site.registration_open %}<a href="{% url 'school_registration' %}">ثبت‌نام مدرسه</a>{% endif %}
+   <a href="{% url 'login' %}">ورود به پنل</a>
+  </nav>
+  <div>
+   <h3>پشتیبانی</h3>
+   <a href="{% url 'support' %}">گفت‌وگو با پشتیبانی</a>
+   <a href="https://schoolhelper.ir"><bdi dir="ltr">schoolhelper.ir</bdi></a>
+   {% if site.support_phone %}<a href="tel:{{ site.support_phone }}"><bdi dir="ltr">{{ site.support_phone }}</bdi></a>{% endif %}
+  </div>
+ </div>
+</footer>

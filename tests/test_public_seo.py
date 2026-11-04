@@ -10,7 +10,7 @@ from deputy.models import Plan, PlatformSettings, School, SchoolAccount
 
 class HomePageTests(TestCase):
     def page(self):
-        return self.client.get(reverse("dashboard"))
+        return self.client.get(reverse("home"))
 
     def structured_data(self, response):
         match = re.search(
@@ -25,7 +25,7 @@ class HomePageTests(TestCase):
         response = self.page()
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "deputy/landing.html")
-        self.assertContains(response, "همراه مدرسه چیست؟")
+        self.assertContains(response, "همیار مدرسه چیست؟")
         self.assertContains(response, 'id="features"')
         self.assertContains(response, 'id="plans"')
         self.assertContains(response, reverse("login"))
@@ -40,13 +40,11 @@ class HomePageTests(TestCase):
         self.assertContains(response, "تخصیص درس و کلاس به هر دبیر")
         self.assertContains(response, reverse("support"))
 
-    def test_signed_in_user_gets_the_panel_at_the_same_address(self):
+    def test_signed_in_user_goes_on_to_the_dashboard(self):
         user = get_user_model().objects.create_user("deputy-home", password="SafeSchoolPassword123!")
         SchoolAccount.objects.create(user=user, school=School.objects.create(name="مدرسه خانه"))
         self.client.force_login(user)
-        response = self.page()
-        self.assertTemplateNotUsed(response, "deputy/landing.html")
-        self.assertEqual(response.status_code, 200)
+        self.assertRedirects(self.page(), reverse("dashboard"))
 
     def test_platform_admin_still_lands_on_management(self):
         self.client.force_login(get_user_model().objects.create_superuser("root-home", "r@example.test", "SafeSchoolPassword123!"))
@@ -54,16 +52,16 @@ class HomePageTests(TestCase):
 
     def test_home_is_indexable_with_search_and_social_tags(self):
         response = self.page()
-        self.assertContains(response, "<title>سامانه حضور و غیاب مدرسه و پیامک به اولیا | همراه مدرسه</title>", html=True)
+        self.assertContains(response, "<title>سامانه حضور و غیاب مدرسه و پیامک به اولیا | همیار مدرسه</title>", html=True)
         self.assertContains(response, '<meta name="robots" content="index,follow">')
         self.assertContains(response, '<meta name="description" content="')
         self.assertContains(response, '<link rel="canonical" href="http://testserver/">')
         self.assertContains(response, '<meta property="og:locale" content="fa_IR">')
-        self.assertContains(response, 'content="http://testserver/static/images/og-hamrah-madrese.png"')
+        self.assertContains(response, 'content="http://testserver/static/images/og-hamyar-madrese.png"')
         self.assertContains(response, "<h1", count=1)
 
     def test_canonical_ignores_query_string(self):
-        response = self.client.get(reverse("dashboard") + "?utm_source=telegram")
+        response = self.client.get(reverse("home") + "?utm_source=telegram")
         self.assertContains(response, '<link rel="canonical" href="http://testserver/">')
 
     def test_description_follows_trial_setting(self):

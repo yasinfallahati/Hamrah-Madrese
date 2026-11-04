@@ -26,6 +26,8 @@ def school_code():
 
 
 DEFAULT_SUPPORT_PHONE = "09116721342"
+MAX_TOMAN = 1_000_000_000_000
+MAX_SMS_TOMAN = 1_000_000_000
 
 
 class School(models.Model):
@@ -43,7 +45,7 @@ class School(models.Model):
     on_trial = models.BooleanField("دورهٔ رایگان", default=False)
     uses_platform_sms = models.BooleanField("استفاده از پنل پیامکی سامانه", default=False)
     sms_monthly_limit = models.PositiveIntegerField(
-        "سقف پیامک ماهانه از پنل سامانه", null=True, blank=True,
+        "سقف پیامک ماهانه از پنل سامانه", null=True, blank=True, validators=[MaxValueValidator(1_000_000)],
         help_text="تعداد پیامکی که این مدرسه در هر ماه شمسی می‌تواند از پنل شما بفرستد. خالی یعنی بدون سقف.",
     )
     # Bought credit in toman; it never expires and is used after the monthly share runs out.
@@ -177,10 +179,12 @@ class SchoolAccount(models.Model):
 class PlatformSettings(models.Model):
     """Site-wide settings the platform admin edits from the panel (a single row)."""
 
-    trial_days = models.PositiveSmallIntegerField("روزهای اشتراک رایگان مدرسهٔ تازه", default=30)
+    trial_days = models.PositiveSmallIntegerField(
+        "روزهای اشتراک رایگان مدرسهٔ تازه", default=30, validators=[MaxValueValidator(365)],
+    )
     registration_open = models.BooleanField("ثبت‌نام مدرسهٔ تازه باز است", default=True)
     expiry_warning_days = models.PositiveSmallIntegerField(
-        "هشدار به مدرسه چند روز قبل از پایان اشتراک", default=7,
+        "هشدار به مدرسه چند روز قبل از پایان اشتراک", default=7, validators=[MaxValueValidator(365)],
     )
     card_number = models.CharField("شماره کارت", max_length=16, blank=True)
     card_holder = models.CharField("به نام", max_length=100, blank=True)
@@ -190,7 +194,7 @@ class PlatformSettings(models.Model):
     card_image_type = models.CharField(max_length=30, blank=True)
     card_image_version = models.PositiveIntegerField(default=0)
     payment_note = models.TextField(
-        "راهنمای پرداخت برای مدارس", blank=True,
+        "راهنمای پرداخت برای مدارس", blank=True, max_length=1000,
         default="مبلغ پلن را به کارت زیر واریز کنید و سپس دکمهٔ «واریز کردم» را بزنید. "
                 "پس از بررسی و تأیید پرداخت، اشتراک مدرسه فعال می‌شود.",
     )
@@ -203,18 +207,20 @@ class PlatformSettings(models.Model):
     sms_api_url = models.CharField("نشانی وب‌سرویس (URL)", max_length=500, blank=True)
     sms_http_method = models.CharField("روش ارسال درخواست", max_length=4, choices=SMS_METHOD_CHOICES, default="GET")
     sms_credit_warning = models.PositiveBigIntegerField(
-        "هشدار کم شدن اعتبار پنل", default=100000,
+        "هشدار کم شدن اعتبار پنل", default=100000, validators=[MaxValueValidator(MAX_TOMAN)],
         help_text="وقتی اعتبار پنل از این مقدار کمتر شود، در پیشخوان هشدار می‌بینید. فعلاً فقط برای پارس‌گرین.",
     )
     sms_monthly_included = models.PositiveIntegerField(
-        "شارژ پیامک ماهانهٔ همراه اشتراک (تومان)", default=50000,
+        "شارژ پیامک ماهانهٔ همراه اشتراک (تومان)", default=50000, validators=[MaxValueValidator(MAX_SMS_TOMAN)],
         help_text="در هر ماه شمسی به هر مدرسه داده می‌شود و باقی‌ماندهٔ آن به ماه بعد نمی‌رود.",
     )
     sms_part_price = models.PositiveIntegerField(
-        "قیمت هر بخش پیامک (تومان)", default=205,
+        "قیمت هر بخش پیامک (تومان)", default=205, validators=[MaxValueValidator(1_000_000)],
         help_text="پیامک فارسی تا ۷۰ نویسه یک بخش است و پیامک بلندتر چند بخش حساب می‌شود.",
     )
-    sms_charge_minimum = models.PositiveIntegerField("کمترین مبلغ شارژ پیامک (تومان)", default=50000)
+    sms_charge_minimum = models.PositiveIntegerField(
+        "کمترین مبلغ شارژ پیامک (تومان)", default=50000, validators=[MaxValueValidator(MAX_SMS_TOMAN)],
+    )
     # Unused since accounting joined every plan; kept so past settings are not lost.
     accounting_price = models.PositiveBigIntegerField("قیمت سالانهٔ حسابداری (تومان)", default=700000)
     updated_at = models.DateTimeField(auto_now=True)
@@ -231,15 +237,15 @@ class PlatformSettings(models.Model):
 
 class Plan(models.Model):
     name = models.CharField("نام پلن", max_length=60)
-    duration_days = models.PositiveIntegerField("مدت (روز)")
-    price = models.PositiveBigIntegerField("قیمت (تومان)")
+    duration_days = models.PositiveIntegerField("مدت (روز)", validators=[MaxValueValidator(3650)])
+    price = models.PositiveBigIntegerField("قیمت (تومان)", validators=[MaxValueValidator(MAX_TOMAN)])
     original_price = models.PositiveBigIntegerField(
-        "قیمت قبل از تخفیف (تومان)", null=True, blank=True,
+        "قیمت قبل از تخفیف (تومان)", null=True, blank=True, validators=[MaxValueValidator(MAX_TOMAN)],
         help_text="اگر پر شود، روی کارت پلن خط می‌خورد و درصد تخفیف نمایش داده می‌شود.",
     )
     description = models.CharField("توضیح کوتاه", max_length=200, blank=True)
     is_active = models.BooleanField("نمایش به مدارس", default=True)
-    order = models.PositiveSmallIntegerField("ترتیب نمایش", default=0)
+    order = models.PositiveSmallIntegerField("ترتیب نمایش", default=0, validators=[MaxValueValidator(9999)])
 
     class Meta:
         ordering = ["order", "duration_days", "pk"]
@@ -306,7 +312,7 @@ class PaymentRequest(models.Model):
 class SchoolClass(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="classes")
     name = models.CharField("نام کلاس", max_length=60)
-    order = models.PositiveIntegerField("ترتیب", default=0)
+    order = models.PositiveIntegerField("ترتیب", default=0, validators=[MaxValueValidator(9999)])
 
     class Meta:
         ordering = ["order", "name"]
@@ -579,7 +585,7 @@ class ReportCardItem(models.Model):
 
 class Announcement(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="announcements")
-    text = models.TextField("متن پیام")
+    text = models.TextField("متن پیام", max_length=1000)
     classes = models.ManyToManyField(SchoolClass, blank=True, verbose_name="کلاس‌ها")
     recipients = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -683,11 +689,11 @@ class AccountingNote(models.Model):
 class SMSSettings(models.Model):
     school = models.OneToOneField(School, on_delete=models.CASCADE, related_name="sms_settings")
     absent_template = models.TextField(
-        "متن پیامک غیبت",
+        "متن پیامک غیبت", max_length=500,
         default="ولی گرامی، {name} دانش‌آموز کلاس {klass} در تاریخ {date} غایب بود.\nمعاونت مدرسه",
     )
     late_template = models.TextField(
-        "متن پیامک تأخیر",
+        "متن پیامک تأخیر", max_length=500,
         default="ولی گرامی، {name} دانش‌آموز کلاس {klass} در تاریخ {date} با تأخیر به مدرسه آمد.\nمعاونت مدرسه",
     )
     send_on_absent = models.BooleanField("ارسال پیامک برای غیبت", default=True)
@@ -767,7 +773,7 @@ class SupportThread(models.Model):
 
 class SupportMessage(models.Model):
     thread = models.ForeignKey(SupportThread, on_delete=models.CASCADE, related_name="messages")
-    text = models.TextField("متن پیام")
+    text = models.TextField("متن پیام", max_length=2000)
     from_staff = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

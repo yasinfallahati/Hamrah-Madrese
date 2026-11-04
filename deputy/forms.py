@@ -35,6 +35,10 @@ from .utils import (
 from .vocational_subjects import TECHNICAL_MAJORS, THEORETICAL_MAJORS
 
 
+PASSWORD_MAX_LENGTH = 128
+IMPORT_MAX_BYTES = 5 * 1024 * 1024
+
+
 class StudentForm(forms.ModelForm):
     class Meta:
         model = Student
@@ -82,6 +86,14 @@ class ClassForm(forms.ModelForm):
 
 class ImportForm(forms.Form):
     file = forms.FileField(label="فایل اکسل (.xlsx)")
+
+    def clean_file(self):
+        upload = self.cleaned_data["file"]
+        if not upload.name.lower().endswith(".xlsx"):
+            raise forms.ValidationError("فقط فایل اکسل با پسوند .xlsx پذیرفته می‌شود.")
+        if upload.size > IMPORT_MAX_BYTES:
+            raise forms.ValidationError("حجم فایل باید کمتر از ۵ مگابایت باشد.")
+        return upload
 
 
 class SMSSettingsForm(forms.ModelForm):
@@ -202,7 +214,7 @@ class SMSTestForm(forms.Form):
 
 
 class AnnouncementForm(forms.Form):
-    text = forms.CharField(label="متن پیام", widget=forms.Textarea(attrs={"rows": 4, "placeholder": "مثلاً: کارنامه‌ها امروز تحویل داده شد."}))
+    text = forms.CharField(label="متن پیام", max_length=1000, widget=forms.Textarea(attrs={"rows": 4, "placeholder": "مثلاً: کارنامه‌ها امروز تحویل داده شد."}))
     send_to_all = forms.BooleanField(label="ارسال برای همه", required=False)
     classes = forms.ModelMultipleChoiceField(label="یا فقط این کلاس‌ها", queryset=SchoolClass.objects.none(),
                                              required=False, widget=forms.CheckboxSelectMultiple)
@@ -237,6 +249,9 @@ class SchoolAuthenticationForm(AuthenticationForm):
         key = self._throttle_key()
         if cache.get(key, 0) >= self.MAX_FAILED_ATTEMPTS:
             raise ValidationError("تلاش ناموفق بیش از حد مجاز بود؛ ۱۵ دقیقه دیگر دوباره امتحان کنید.")
+        # Hashing a huge password is slow, so it is refused before the check.
+        if len(self.data.get("password") or "") > PASSWORD_MAX_LENGTH:
+            raise self.get_invalid_login_error()
         try:
             cleaned = super().clean()
         except ValidationError:
@@ -273,7 +288,7 @@ class SchoolSubjectsBulkForm(forms.Form):
     """Several subjects of one grade and major at once, as the platform admin enters a new major."""
 
     names = forms.CharField(
-        label="نام درس‌ها (هر درس در یک خط)", widget=forms.Textarea(attrs={"rows": 5}),
+        label="نام درس‌ها (هر درس در یک خط)", max_length=5000, widget=forms.Textarea(attrs={"rows": 5}),
     )
     grade = forms.ChoiceField(label="پایه", choices=[("", "بدون پایه"), *SchoolSubject.GRADE_CHOICES], required=False)
     major = forms.CharField(label="رشته", max_length=60, required=False)
@@ -302,6 +317,7 @@ class SupportMessageForm(forms.Form):
     guest_name = forms.CharField(label="نام شما یا مدرسه", max_length=80)
     guest_mobile = forms.CharField(
         label="شمارهٔ موبایل",
+        max_length=20,
         widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "autocomplete": "tel"}),
     )
     text = forms.CharField(label="پیام شما", max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
@@ -329,6 +345,7 @@ class SchoolSignupForm(forms.Form):
     school_name = forms.CharField(label="نام مدرسه", max_length=150)
     contact_mobile = forms.CharField(
         label="شمارهٔ موبایل مسئول ثبت‌نام",
+        max_length=20,
         widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "autocomplete": "tel"}),
         help_text="پیامک تأیید ثبت‌نام به همین شماره ارسال می‌شود.",
     )
@@ -351,12 +368,12 @@ class SchoolSignupForm(forms.Form):
         help_text="با همین نام کاربری وارد پنل می‌شوید. حروف انگلیسی، عدد و . _ - مجاز است.",
     )
     password1 = forms.CharField(
-        label="رمز عبور", strip=False,
+        label="رمز عبور", strip=False, max_length=PASSWORD_MAX_LENGTH,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         help_text="دست‌کم ۸ نویسه.",
     )
     password2 = forms.CharField(
-        label="تکرار رمز عبور", strip=False,
+        label="تکرار رمز عبور", strip=False, max_length=PASSWORD_MAX_LENGTH,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
 
@@ -466,7 +483,7 @@ def _money_field():
 
 def _date_field(today):
     return forms.CharField(
-        label="تاریخ (شمسی)", initial=jalali(today), widget=forms.TextInput(attrs={"dir": "ltr"}),
+        label="تاریخ (شمسی)", max_length=20, initial=jalali(today), widget=forms.TextInput(attrs={"dir": "ltr"}),
     )
 
 
@@ -522,7 +539,7 @@ class SchoolAccessForm(forms.Form):
     """Platform admin sets a school's last day of access (Jalali), or removes the limit."""
 
     access_until = forms.CharField(
-        label="پایان اشتراک (شمسی)", required=False,
+        label="پایان اشتراک (شمسی)", max_length=20, required=False,
         widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "1405/09/30"}),
         help_text="خالی بگذارید تا مدرسه بدون محدودیت زمانی کار کند.",
     )
@@ -713,14 +730,14 @@ class TeacherAccountForm(forms.Form):
     password1 = forms.CharField(
         label="رمز عبور",
         min_length=4,
-        strip=False,
+        strip=False, max_length=PASSWORD_MAX_LENGTH,
         error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
         widget=forms.PasswordInput,
     )
     password2 = forms.CharField(
         label="تکرار رمز عبور",
         min_length=4,
-        strip=False,
+        strip=False, max_length=PASSWORD_MAX_LENGTH,
         error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
         widget=forms.PasswordInput,
     )
@@ -759,7 +776,7 @@ class TeacherAccountForm(forms.Form):
 class AccountCredentialsForm(forms.Form):
     current_password = forms.CharField(
         label="رمز عبور فعلی",
-        strip=False,
+        strip=False, max_length=PASSWORD_MAX_LENGTH,
         widget=forms.PasswordInput,
     )
     username = forms.CharField(
@@ -773,7 +790,7 @@ class AccountCredentialsForm(forms.Form):
         label="رمز عبور جدید",
         required=False,
         min_length=4,
-        strip=False,
+        strip=False, max_length=PASSWORD_MAX_LENGTH,
         error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
         widget=forms.PasswordInput,
         help_text="اگر فقط نام کاربری را عوض می‌کنید، این دو فیلد را خالی بگذارید.",
@@ -781,7 +798,7 @@ class AccountCredentialsForm(forms.Form):
     password2 = forms.CharField(
         label="تکرار رمز عبور جدید",
         required=False,
-        strip=False,
+        strip=False, max_length=PASSWORD_MAX_LENGTH,
         widget=forms.PasswordInput,
     )
 
@@ -828,7 +845,7 @@ class TeacherCredentialUpdateForm(forms.Form):
         label="رمز عبور جدید",
         required=False,
         min_length=4,
-        strip=False,
+        strip=False, max_length=PASSWORD_MAX_LENGTH,
         error_messages={"min_length": "رمز عبور باید حداقل ۴ نویسه باشد."},
         widget=forms.PasswordInput,
         help_text="برای نگه داشتن رمز فعلی خالی بگذارید.",
@@ -836,7 +853,7 @@ class TeacherCredentialUpdateForm(forms.Form):
     password2 = forms.CharField(
         label="تکرار رمز عبور جدید",
         required=False,
-        strip=False,
+        strip=False, max_length=PASSWORD_MAX_LENGTH,
         widget=forms.PasswordInput,
     )
 
