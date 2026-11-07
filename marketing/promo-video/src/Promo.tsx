@@ -237,7 +237,7 @@ const Support: React.FC<{ phone: string }> = ({ phone }) => (
       <Reveal delay={0.5}><div style={{ fontSize: 76, fontWeight: 800, color: TEAL, marginTop: 10 }}>پشتیبانی رایگان</div></Reveal>
       <Reveal delay={1}>
         <div style={{ fontSize: 56, lineHeight: 1.75, marginTop: 40 }}>
-          کلاس‌ها و دانش‌آموزان، درس‌ها، حساب دبیرها و تخصیص درس
+          کلاس‌ها، دانش‌آموزان و شمارهٔ اولیا، درس‌های هر پایه و رشته
         </div>
       </Reveal>
       <Reveal delay={1.6}>

@@ -37,6 +37,6 @@
   <a class="btn ghost wide lg login-register-btn" href="{% url 'school_registration' %}">پنل ثبت‌نام مدارس</a>
   <p class="login-register-hint">هنوز حساب مدرسه ندارید؟ درخواست ثبت‌نام بفرستید؛ پس از تأیید، پیامک می‌گیرید و وارد پنل می‌شوید.</p>
   <p class="login-security"><svg><use href="#i-lock"/></svg>اطلاعات ورود شما به‌صورت امن نگهداری می‌شود.</p>
-  <div class="login-footer"><a href="{% url 'home' %}">دربارهٔ همیار مدرسه</a><span aria-hidden="true">|</span><a href="{% url 'support' %}">پشتیبانی</a></div>
+  <nav class="login-footer" aria-label="پیوندهای بیشتر"><a href="{% url 'home' %}"><svg aria-hidden="true"><use href="#i-school"/></svg>دربارهٔ همیار مدرسه</a><a href="{% url 'support' %}"><svg aria-hidden="true"><use href="#i-phone"/></svg>پشتیبانی</a></nav>
  </section>
 </div>{% endblock %}

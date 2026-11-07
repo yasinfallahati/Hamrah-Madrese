@@ -632,6 +632,8 @@ class SMSLog(models.Model):
         ("approval", "تأیید ثبت‌نام"),
         ("platform_alert", "اعلان مدیر سامانه"),
         ("exit", "خروج از مدرسه"),
+        ("debt", "یادآوری بدهی"),
+        ("payment", "رسید پرداخت"),
     ]
     STATUS_CHOICES = [
         ("simulated", "شبیه‌سازی"),
@@ -660,13 +662,16 @@ class SMSLog(models.Model):
     attendance = models.ForeignKey(Attendance, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
     announcement = models.ForeignKey(Announcement, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
     student_exit = models.ForeignKey(StudentExit, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
+    accounting_entry = models.ForeignKey(
+        "AccountingEntry", null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
 
     def clean(self):
-        for field in ("student", "attendance", "announcement", "student_exit"):
+        for field in ("student", "attendance", "announcement", "student_exit", "accounting_entry"):
             related = getattr(self, field, None)
             if related and related.school_id != self.school_id:
                 raise ValidationError({field: "رکورد باید متعلق به همین مدرسه باشد."})
@@ -727,6 +732,15 @@ class SMSSettings(models.Model):
         "متن پیامک خروج از مدرسه", max_length=500,
         default="ولی گرامی، {name} دانش‌آموز کلاس {klass} امروز ساعت {time} به علت {reason} از مدرسه خارج شد.\nمعاونت مدرسه",
     )
+    debt_template = models.TextField(
+        "متن پیامک یادآوری بدهی", max_length=500,
+        default="ولی گرامی، بدهی {name} ({klass}) به مدرسه {amount} تومان است. لطفاً برای پرداخت اقدام کنید.\nمعاونت مدرسه",
+    )
+    payment_template = models.TextField(
+        "متن پیامک رسید پرداخت", max_length=500,
+        default="ولی گرامی، مبلغ {amount} تومان بابت «{title}» برای {name} دریافت شد. مانده بدهی: {balance} تومان.\nمعاونت مدرسه",
+    )
+    send_on_payment = models.BooleanField("پیامک رسید هنگام ثبت پرداخت دانش‌آموز", default=True)
     send_on_absent = models.BooleanField("ارسال پیامک برای غیبت", default=True)
     send_on_late = models.BooleanField("ارسال پیامک برای تأخیر", default=False)
 

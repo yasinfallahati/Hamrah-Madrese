@@ -31,7 +31,9 @@ from .forms import (
     AccountCredentialsForm,
     AccountingBulkChargeForm,
     AccountingEntryForm,
+    AccountingDebtSMSForm,
     AccountingNoteForm,
+    AccountingSMSForm,
     AnnouncementForm,
     ClassForm,
     GradeAssessmentForm,
@@ -90,8 +92,8 @@ from .sms import (
 )
 from .subject_catalog import subject_sort_key
 from .utils import (
-    clean_search, client_ip, fa_number, fill_template, jalali, json_for_script, parse_jalali, report_period,
-    score_text,
+    JMONTHS, clean_search, client_ip, current_school_year, fa_number, fill_template, jalali, json_for_script,
+    parse_jalali, report_period, score_text,
 )
 from .word import report_card_docx as report_card_docx_bytes
 
@@ -1292,29 +1294,122 @@ def announcement_send(request, pk):
     return JsonResponse(send_queued(announcement))
 
 
-def _accounting_page(request, entry_form=None, bulk_form=None):
+ACCOUNTING_PERIODS = {"month": "این ماه", "year": "سال تحصیلی", "all": "همهٔ زمان‌ها"}
+CHART_MONTHS = 12
+CHART_CATEGORIES = 6
+
+
+def _period_start(period, today):
+    if period == "month":
+        return month_start(today)
+    if period == "year":
+        return jdatetime.date(current_school_year(today), 7, 1).togregorian()
+    return None
+
+
+def _month_label(year, month):
+    return f"{JMONTHS[month - 1]} {fa_number(str(year)[-2:])}"
+
+
+def _accounting_chart(school, entries, today):
+    """Income and expense of the last 12 Jalali months, and the period's expenses by category."""
+    now = jdatetime.date.fromgregorian(date=today)
+    months, year, month = [], now.year, now.month
+    for _ in range(CHART_MONTHS):
+        months.append((year, month))
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+    months.reverse()
+    sums = {key: {AccountingEntry.INCOME: 0, AccountingEntry.EXPENSE: 0} for key in months}
+    rows = school.accounting_entries.filter(
+        date__gte=jdatetime.date(*months[0], 1).togregorian(),
+        kind__in=[AccountingEntry.INCOME, AccountingEntry.EXPENSE],
+    ).values_list("date", "kind", "amount")
+    for day, kind, amount in rows:
+        jday = jdatetime.date.fromgregorian(date=day)
+        if (jday.year, jday.month) in sums:
+            sums[(jday.year, jday.month)][kind] += amount
+
+    categories = list(
+        entries.filter(kind=AccountingEntry.EXPENSE).order_by().values("category")
+        .annotate(total=Sum("amount")).order_by("-total")
+    )
+    top, rest = categories[:CHART_CATEGORIES], categories[CHART_CATEGORIES:]
+    category_labels = [row["category"] or "بدون دسته" for row in top]
+    category_totals = [row["total"] for row in top]
+    if rest:
+        category_labels.append("سایر")
+        category_totals.append(sum(row["total"] for row in rest))
+    income = [sums[key][AccountingEntry.INCOME] for key in months]
+    expense = [sums[key][AccountingEntry.EXPENSE] for key in months]
+    return {
+        "months": [_month_label(*key) for key in months],
+        "income": income,
+        "expense": expense,
+        "net": [i - e for i, e in zip(income, expense)],
+        "categories": category_labels,
+        "category_totals": category_totals,
+        "has_months": any(income) or any(expense),
+    }
+
+
+def _accounting_page(request, entry_form=None, bulk_form=None, sms_form=None):
     school = request.school
     today = timezone.localdate()
-    period = "all" if request.GET.get("period") == "all" else "month"
+    period = request.GET.get("period")
+    if period not in ACCOUNTING_PERIODS:
+        period = "month"
+    kind = request.GET.get("kind")
+    if kind not in dict(AccountingEntry.KIND_CHOICES):
+        kind = ""
     entries = school.accounting_entries.select_related("student")
-    if period == "month":
-        entries = entries.filter(date__gte=month_start(today))
+    start = _period_start(period, today)
+    if start:
+        entries = entries.filter(date__gte=start)
     totals = {
         row["kind"]: row["total"]
         for row in entries.order_by().values("kind").annotate(total=Sum("amount"))
     }
     income, expense = totals.get(AccountingEntry.INCOME, 0), totals.get(AccountingEntry.EXPENSE, 0)
     debtors = _debtors(school)
+    families = {student.parent_mobile for student in debtors if student.parent_mobile}
+    # Classes that have someone to remind, in the school's class order, with their debtor count.
+    per_class = Counter(student.school_class_id for student in debtors if student.parent_mobile)
+    debtor_classes = [
+        (klass, per_class[klass.pk]) for klass in SchoolClass.objects.filter(school=school, pk__in=per_class)
+    ]
+    # Collection: what families paid against what they were charged, over all time.
+    collected = school.accounting_entries.order_by().aggregate(
+        charged=Coalesce(Sum("amount", filter=Q(kind=AccountingEntry.CHARGE)), Value(0), output_field=BigIntegerField()),
+        paid=Coalesce(
+            Sum("amount", filter=Q(kind=AccountingEntry.INCOME, student__isnull=False)), Value(0),
+            output_field=BigIntegerField(),
+        ),
+    )
+    rate = min(round(collected["paid"] * 100 / collected["charged"]), 100) if collected["charged"] else None
+    chart = _accounting_chart(school, entries, today)
+    listed = entries.filter(kind=kind) if kind else entries
     return render(request, "deputy/accounting.html", {
         "period": period,
-        "page": Paginator(entries, 50).get_page(request.GET.get("page")),
+        "period_label": ACCOUNTING_PERIODS[period],
+        "periods": ACCOUNTING_PERIODS,
+        "kind": kind,
+        "kinds": AccountingEntry.KIND_CHOICES,
+        "page": Paginator(listed, 50).get_page(request.GET.get("page")),
         "income": income,
         "expense": expense,
         "net": income - expense,
         "debtors": debtors,
+        "debtor_families": len(families),
+        "debtor_classes": debtor_classes,
         "total_debt": sum(student.debt for student in debtors),
+        "collected": collected,
+        "collection_rate": rate,
+        "chart": chart,
+        "chart_json": json_for_script(chart),
         "entry_form": entry_form or AccountingEntryForm(school=school, today=today),
         "bulk_form": bulk_form or AccountingBulkChargeForm(school=school, today=today),
+        "sms_form": sms_form or AccountingSMSForm(instance=SMSSettings.get(school)),
+        "wallet": sms_wallet(school),
         "site": PlatformSettings.get(),
     })
 
@@ -1346,10 +1441,122 @@ def accounting(request):
 def accounting_entry_add(request):
     form = AccountingEntryForm(request.POST, school=request.school, today=timezone.localdate())
     if form.is_valid():
-        form.save()
+        entry = form.save()
         messages.success(request, "ثبت شد.")
+        if entry.kind == AccountingEntry.INCOME and entry.student_id and form.cleaned_data["send_receipt"]:
+            _send_payment_receipt(request, entry)
         return _back(request, "accounting")
     return _accounting_page(request, entry_form=form)
+
+
+def _student_balance(student):
+    """What the student still owes: charges minus payments (negative when they paid ahead)."""
+    amounts = {
+        row["kind"]: row["total"]
+        for row in student.accounting_entries.order_by().values("kind").annotate(total=Sum("amount"))
+    }
+    return amounts.get(AccountingEntry.CHARGE, 0) - amounts.get(AccountingEntry.INCOME, 0)
+
+
+def _report_sms(request, sms_log, done):
+    if sms_log.status == "sent":
+        messages.success(request, done)
+    elif sms_log.status == "simulated":
+        messages.warning(request, "پیامک این مدرسه خاموش است و پیامک فقط شبیه‌سازی شد.")
+    else:
+        messages.error(request, f"پیامک ارسال نشد: {sms_log.error}")
+
+
+def _send_payment_receipt(request, entry):
+    student = entry.student
+    if not student.parent_mobile:
+        messages.warning(request, f"شمارهٔ ولی {student.full_name} ثبت نشده و رسید پیامک نشد.")
+        return
+    text = fill_template(
+        SMSSettings.get(request.school).payment_template,
+        name=student.full_name, klass=student.school_class.name, amount=toman(entry.amount), title=entry.title,
+        balance=toman(max(_student_balance(student), 0)), date=fa_number(jalali(entry.date)),
+    )
+    sms_log = send_sms(
+        student.parent_mobile, text, "payment", school=request.school, student=student, accounting_entry=entry,
+    )
+    _report_sms(request, sms_log, "رسید پرداخت برای ولی پیامک شد.")
+
+
+def _debt_text(school, students, amount):
+    return fill_template(
+        SMSSettings.get(school).debt_template,
+        name=" و ".join(student.full_name for student in students),
+        klass="، ".join(dict.fromkeys(student.school_class.name for student in students)),
+        amount=toman(amount),
+    )
+
+
+def _debt_families(debtors):
+    """Debtors grouped by parent mobile, so brothers and sisters get one text with their total."""
+    families = {}
+    for student in debtors:
+        if student.parent_mobile:
+            families.setdefault(student.parent_mobile, []).append(student)
+    return [(phone, students, sum(s.debt for s in students)) for phone, students in families.items()]
+
+
+def _reminded_today(school, phone):
+    return SMSLog.objects.filter(
+        school=school, kind="debt", phone=phone, created_at__date=timezone.localdate(),
+        status__in=ATTENDANCE_SMS_STATES,
+    ).exists()
+
+
+@school_required
+@deputy_only
+@require_POST
+def accounting_debt_sms(request):
+    """Remind the families of the chosen classes' debtors; one text per parent mobile, at most once a day.
+
+    A family is reached when any of its children owes in a chosen class, and its text holds the debt of
+    all its children, so brothers and sisters in other classes are covered by the same text.
+    """
+    school = request.school
+    form = AccountingDebtSMSForm(request.POST, school=school)
+    if not form.is_valid():
+        messages.error(request, "دست‌کم یک کلاس را برای پیامک بدهی انتخاب کنید.")
+        return redirect(f"{reverse('accounting')}#debtors")
+    chosen = {klass.pk for klass in form.cleaned_data["classes"]}
+    queued, skipped = [], 0
+    for phone, students, amount in _debt_families(_debtors(school)):
+        if not any(student.school_class_id in chosen for student in students):
+            continue
+        if _reminded_today(school, phone):
+            skipped += 1
+            continue
+        queued.append(queue_sms(phone, _debt_text(school, students, amount), "debt", school=school, student=students[0]).pk)
+    if not queued:
+        messages.info(
+            request,
+            "خانواده‌ای برای یادآوری نماند؛ در این کلاس‌ها بدهکاری با شمارهٔ ولی نیست یا امروز یادآوری رفته است.",
+        )
+        return redirect(f"{reverse('accounting')}#debtors")
+    counts = _send_attendance_sms(queued)
+    note = f"، {fa_number(skipped)} خانواده امروز قبلاً یادآوری گرفته بود" if skipped else ""
+    messages.success(
+        request,
+        f"یادآوری بدهی برای {fa_number(len(queued))} خانواده ({counts['sent']} ارسال‌شده، "
+        f"{counts['simulated']} شبیه‌سازی، {counts['failed']} ناموفق{_waiting_note(counts)}){note}.",
+    )
+    return redirect(f"{reverse('accounting')}#debtors")
+
+
+@school_required
+@deputy_only
+@require_POST
+def accounting_sms_settings(request):
+    form = AccountingSMSForm(request.POST, instance=SMSSettings.get(request.school))
+    if not form.is_valid():
+        return _accounting_page(request, sms_form=form)
+    form.save()
+    messages.success(request, "متن پیامک‌های حسابداری ذخیره شد.")
+    return redirect(f"{reverse('accounting')}#accounting-sms")
 
 
 @school_required
@@ -1400,6 +1607,9 @@ def accounting_student(request, pk):
         "notes": student.accounting_notes.all(),
         "note_form": form,
         "debt": amounts.get(AccountingEntry.CHARGE, 0) - amounts.get(AccountingEntry.INCOME, 0),
+        "charged": amounts.get(AccountingEntry.CHARGE, 0),
+        "paid": amounts.get(AccountingEntry.INCOME, 0),
+        "money_sms": SMSLog.objects.filter(school=request.school, student=student, kind__in=["debt", "payment"])[:20],
         "entry_form": AccountingEntryForm(
             school=request.school, today=timezone.localdate(), initial={"student": student.pk, "kind": AccountingEntry.INCOME},
         ),

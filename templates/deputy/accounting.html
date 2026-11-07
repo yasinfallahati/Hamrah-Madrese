@@ -1,34 +1,109 @@
-{% extends "deputy/base.html" %}{% load jalali %}{% block title %}حسابداری{% endblock %}{% block crumb %}حسابداری{% endblock %}{% block content %}
-<div class="page-head"><div><h1>حسابداری مدرسه</h1><p class="muted">دریافتی، هزینه، شهریه و بدهی دانش‌آموزان. این بخش جزو همهٔ پلن‌هاست.</p></div></div>
-<div class="chips"><a class="chip{% if period == 'month' %} on{% endif %}" href="{% url 'accounting' %}">این ماه</a><a class="chip{% if period == 'all' %} on{% endif %}" href="?period=all">همهٔ زمان‌ها</a></div>
-<div class="stats">
+{% extends "deputy/base.html" %}{% load static jalali %}{% block title %}حسابداری{% endblock %}{% block crumb %}حسابداری{% endblock %}{% block content %}
+<div class="page-head"><div><h1>حسابداری مدرسه</h1><p class="muted">دریافتی، هزینه، شهریه و بدهی دانش‌آموزان، با پیامک بدهی و رسید پرداخت برای خانواده‌ها. این بخش جزو همهٔ پلن‌هاست.</p></div></div>
+<div class="chips" aria-label="بازهٔ گزارش">{% for key, label in periods.items %}<a class="chip{% if period == key %} on{% endif %}" href="{% querystring period=key page=None %}">{{ label }}</a>{% endfor %}</div>
+<div class="stats acc-stats">
  <div class="stat"><div class="st-ic emerald"><svg><use href="#i-wallet"/></svg></div><div><span>دریافتی (تومان)</span><b class="money">{{ income|toman }}</b></div></div>
  <div class="stat"><div class="st-ic rose"><svg><use href="#i-wallet"/></svg></div><div><span>هزینه (تومان)</span><b class="money">{{ expense|toman }}</b></div></div>
- <div class="stat"><div class="st-ic indigo"><svg><use href="#i-list"/></svg></div><div><span>مانده (تومان)</span><b class="money"><bdi dir="ltr">{{ net|toman }}</bdi></b></div></div>
+ <div class="stat"><div class="st-ic indigo"><svg><use href="#i-list"/></svg></div><div><span>مانده (تومان)</span><b class="money{% if net < 0 %} is-negative{% endif %}"><bdi dir="ltr">{{ net|toman }}</bdi></b></div></div>
  <div class="stat"><div class="st-ic amber"><svg><use href="#i-users"/></svg></div><div><span>بدهی دانش‌آموزان (تومان)</span><b class="money">{{ total_debt|toman }}</b></div></div>
 </div>
+
+<div class="grid g-3-2 acc-charts">
+ <section class="card"><div class="card-h"><div><h3>درآمد و هزینهٔ ۱۲ ماه اخیر</h3><span class="muted sm">ستون‌ها دریافتی و هزینهٔ هر ماه، خط مانده</span></div></div>
+  {% if chart.has_months %}<div class="chart acc-flow"><canvas id="cFlow" role="img" aria-label="نمودار دریافتی، هزینه و ماندهٔ ۱۲ ماه اخیر"></canvas></div>
+  {% else %}<div class="chart-empty">در ۱۲ ماه اخیر دریافتی یا هزینه‌ای ثبت نشده است.</div>{% endif %}
+ </section>
+ <section class="card"><div class="card-h"><div><h3>هزینه‌ها به تفکیک دسته</h3><span class="muted sm">{{ period_label }}</span></div></div>
+  {% if chart.categories %}<div class="chart acc-cats"><canvas id="cCats" role="img" aria-label="نمودار هزینه‌ها به تفکیک دسته"></canvas></div>
+  {% else %}<div class="chart-empty">در این بازه هزینه‌ای ثبت نشده است.</div>{% endif %}
+  <div class="acc-collect">
+   <div class="acc-collect-head"><b>وصول شهریه و بدهی‌ها</b><span>{% if collection_rate is not None %}{{ collection_rate|fa }}٪{% else %}—{% endif %}</span></div>
+   <div class="acc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ collection_rate|default:0 }}" aria-label="درصد وصول"><i style="width:{{ collection_rate|default:0 }}%"></i></div>
+   <p class="muted sm">{% if collected.charged %}{{ collected.paid|toman }} از {{ collected.charged|toman }} تومان بدهی ثبت‌شده پرداخت شده است.{% else %}هنوز بدهی یا شهریه‌ای برای دانش‌آموزان ثبت نشده است.{% endif %}</p>
+  </div>
+ </section>
+</div>
+
 <div class="grid g-2">
  <section class="card"><div class="card-h"><h3>ثبت تازه</h3></div>
-  <form method="post" action="{% url 'accounting_entry_add' %}" class="nice-form"><div class="form-grid">{% csrf_token %}
+  <form method="post" action="{% url 'accounting_entry_add' %}" class="nice-form acc-entry-form"><div class="form-grid">{% csrf_token %}
    {% include "deputy/_field.html" with field=entry_form.kind %}
    {% include "deputy/_field.html" with field=entry_form.title %}
    {% include "deputy/_field.html" with field=entry_form.amount %}
    {% include "deputy/_field.html" with field=entry_form.date %}
    {% include "deputy/_field.html" with field=entry_form.category %}
    {% include "deputy/_field.html" with field=entry_form.student %}
+   {% include "deputy/_field.html" with field=entry_form.send_receipt %}
   </div><button class="btn primary" type="submit">ثبت</button></form>
  </section>
  <section class="card"><div class="card-h"><div><h3>ثبت شهریه برای کلاس</h3><span class="muted sm">برای همهٔ دانش‌آموزان فعال کلاس‌های انتخابی بدهی ثبت می‌شود.</span></div></div>
   <form method="post" action="{% url 'accounting_bulk_charge' %}" class="nice-form" onsubmit="return confirm('بدهی برای همهٔ دانش‌آموزان این کلاس‌ها ثبت شود؟')">{% csrf_token %}{{ bulk_form.as_p }}<button class="btn primary" type="submit">ثبت بدهی</button></form>
  </section>
 </div>
-<section class="card"><div class="card-h"><div><h3>بدهکاران</h3><span class="muted sm">{{ debtors|length|fa }} دانش‌آموز</span></div></div>
+
+<section class="card" id="debtors"><div class="card-h acc-debtors-head"><div><h3>بدهکاران</h3><span class="muted sm">{{ debtors|length|fa }} دانش‌آموز از {{ debtor_families|fa }} خانوادهٔ دارای شمارهٔ ولی</span></div>
+</div>
+ {% if debtor_classes %}<form method="post" action="{% url 'accounting_debt_sms' %}" class="acc-debt-sms" onsubmit="return accDebtConfirm(this)">{% csrf_token %}
+  <p class="acc-debt-sms-title"><b>پیامک یادآوری بدهی به کلاس‌ها</b><span class="muted sm">کلاس‌ها را انتخاب کنید؛ هر خانواده یک پیامک با جمع بدهی همهٔ فرزندانش می‌گیرد و روزی بیش از یک یادآوری نمی‌گیرد.</span></p>
+  <div class="acc-debt-classes">
+   <label class="acc-class-all"><input type="checkbox" data-select-all>همهٔ کلاس‌ها</label>
+   {% for klass, count in debtor_classes %}<label><input type="checkbox" name="classes" value="{{ klass.pk }}" data-name="{{ klass.name }}">{{ klass.name }} <small>{{ count|fa }} بدهکار</small></label>{% endfor %}
+  </div>
+  <button class="btn primary sm" type="submit"><svg><use href="#i-mail"/></svg>ارسال پیامک بدهی به کلاس‌های انتخابی</button>
+ </form>{% endif %}
  {% if debtors %}<div class="tbl"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>موبایل ولی</th><th>بدهی (تومان)</th></tr></thead><tbody>{% for s in debtors %}<tr><td><a href="{% url 'accounting_student' s.pk %}">{{ s.full_name }}</a></td><td>{{ s.school_class.name }}</td><td><bdi dir="ltr">{{ s.parent_mobile|default:"—" }}</bdi></td><td>{{ s.debt|toman }}</td></tr>{% endfor %}</tbody></table></div>
  {% else %}<div class="chart-empty">بدهی ثبت‌شده‌ای وجود ندارد.</div>{% endif %}
 </section>
-<section class="card"><div class="card-h"><h3>ریز ثبت‌ها</h3></div>
+
+<section class="card" id="accounting-sms"><details{% if sms_form.errors %} open{% endif %}><summary class="acc-summary"><span><b>متن پیامک‌های حسابداری</b><small class="muted">یادآوری بدهی و رسید پرداخت</small></span></summary>
+ <form method="post" action="{% url 'accounting_sms_settings' %}" class="nice-form acc-sms-form">{% csrf_token %}
+  {% include "deputy/_field.html" with field=sms_form.debt_template %}
+  {% include "deputy/_field.html" with field=sms_form.payment_template %}
+  {% include "deputy/_field.html" with field=sms_form.send_on_payment %}
+  {% if wallet.active %}<p class="muted sm">هر بخش پیامک {{ wallet.part_price|toman }} تومان است و از شارژ پیامک مدرسه کم می‌شود.</p>{% endif %}
+  <button class="btn primary" type="submit">ذخیرهٔ متن‌ها</button>
+ </form>
+</details></section>
+
+<section class="card" id="entries"><div class="card-h"><h3>ریز ثبت‌ها</h3>
+ <div class="chips acc-kinds" aria-label="نوع ثبت"><a class="chip{% if not kind %} on{% endif %}" href="{% querystring kind=None page=None %}#entries">همه</a>{% for key, label in kinds %}<a class="chip{% if kind == key %} on{% endif %}" href="{% querystring kind=key page=None %}#entries">{{ label }}</a>{% endfor %}</div></div>
  {% if page.object_list %}<div class="tbl"><table><thead><tr><th>تاریخ</th><th>نوع</th><th>عنوان</th><th>دسته</th><th>دانش‌آموز</th><th>مبلغ (تومان)</th><th></th></tr></thead><tbody>{% for e in page %}<tr><td class="nowrap">{{ e.date|jdate|fa_number }}</td><td><span class="badge {% if e.kind == 'income' %}present{% elif e.kind == 'expense' %}absent{% else %}late{% endif %}">{{ e.get_kind_display }}</span></td><td>{{ e.title }}</td><td>{{ e.category|default:"—" }}</td><td>{% if e.student %}<a href="{% url 'accounting_student' e.student_id %}">{{ e.student.full_name }}</a>{% else %}—{% endif %}</td><td>{{ e.amount|toman }}</td><td><form method="post" action="{% url 'accounting_entry_delete' e.pk %}" onsubmit="return confirm('این ثبت حذف شود؟')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit">حذف</button></form></td></tr>{% endfor %}</tbody></table></div>
  {% include "deputy/_pager.html" with page=page %}
  {% else %}<div class="chart-empty">برای این بازه ثبتی وجود ندارد.</div>{% endif %}
 </section>
-{% endblock %}
+{% endblock %}{% block scripts %}<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script>
+const D={{ chart_json|safe }};
+(()=>{const form=document.querySelector('.acc-debt-sms');if(!form)return;
+const all=form.querySelector('[data-select-all]'),boxes=[...form.querySelectorAll('input[name=classes]')];
+all.addEventListener('change',()=>boxes.forEach(b=>b.checked=all.checked));
+boxes.forEach(b=>b.addEventListener('change',()=>{all.checked=boxes.every(x=>x.checked)}));})();
+function accDebtConfirm(form){const picked=[...form.querySelectorAll('input[name=classes]:checked')];
+if(!picked.length){alert('دست‌کم یک کلاس را انتخاب کنید.');return false;}
+const names=picked.map(b=>b.dataset.name).join('، ');
+return confirm(`پیامک یادآوری بدهی برای خانواده‌های بدهکار این کلاس‌ها فرستاده شود؟\n${names}`);}
+(()=>{const form=document.querySelector('.acc-entry-form');if(!form)return;
+const kind=form.querySelector('[name=kind]'),student=form.querySelector('[name=student]'),box=form.querySelector('[name=send_receipt]');if(!kind||!box)return;
+const row=box.closest('.fld-row');const sync=()=>{row.hidden=!(kind.value==='income'&&student&&student.value)};
+kind.addEventListener('change',sync);if(student)student.addEventListener('change',sync);sync();})();
+if(window.Chart){
+Chart.defaults.font.family="Vazirmatn,Tahoma,sans-serif";Chart.defaults.font.size=11;Chart.defaults.color="#64748b";
+Chart.defaults.plugins.legend.labels.usePointStyle=true;Chart.defaults.plugins.legend.labels.boxWidth=8;Chart.defaults.plugins.legend.rtl=true;
+Chart.defaults.plugins.tooltip.rtl=true;Chart.defaults.plugins.tooltip.backgroundColor="#173449";Chart.defaults.plugins.tooltip.padding=9;Chart.defaults.plugins.tooltip.cornerRadius=9;
+Chart.defaults.maintainAspectRatio=false;
+const fa=n=>Math.round(n).toLocaleString('fa-IR');
+const short=n=>{const a=Math.abs(n);if(a>=1e9)return fa(n/1e9)+' میلیارد';if(a>=1e6)return fa(n/1e6)+' م';if(a>=1e3)return fa(n/1e3)+' ه';return fa(n)};
+const money={callbacks:{label:c=>`${c.dataset.label||c.label}: ${fa(c.parsed.y??c.parsed)} تومان`}};
+const flow=document.getElementById('cFlow');
+if(flow)new Chart(flow,{data:{labels:D.months,datasets:[
+ {type:'bar',label:'دریافتی',data:D.income,backgroundColor:'#159a90',borderRadius:6,borderSkipped:false,maxBarThickness:22,order:2},
+ {type:'bar',label:'هزینه',data:D.expense,backgroundColor:'#e0607a',borderRadius:6,borderSkipped:false,maxBarThickness:22,order:2},
+ {type:'line',label:'مانده',data:D.net,borderColor:'#18384b',backgroundColor:'#18384b',borderWidth:2,pointRadius:3,pointBackgroundColor:'#fff',pointBorderWidth:2,tension:.3,order:1}]},
+ options:{interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{padding:12}},tooltip:money},
+  scales:{x:{reverse:true,grid:{display:false},border:{display:false}},y:{position:'right',grid:{color:'rgba(24,56,75,.065)'},border:{display:false},ticks:{callback:v=>short(v)}}}}});
+const cats=document.getElementById('cCats');
+if(cats)new Chart(cats,{type:'doughnut',data:{labels:D.categories,datasets:[{data:D.category_totals,
+ backgroundColor:['#e0607a','#f0a04b','#18384b','#58b9c4','#8b7fd6','#9bb3c3','#c7d2da'],borderColor:'#fff',borderWidth:3,hoverOffset:4}]},
+ options:{cutout:'64%',plugins:{legend:{position:'bottom',labels:{padding:10}},tooltip:{callbacks:{label:c=>`${c.label}: ${fa(c.parsed)} تومان`}}}}});
+}
+</script>{% endblock %}

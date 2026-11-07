@@ -543,6 +543,11 @@ class _StudentChoiceField(forms.ModelChoiceField):
 
 
 class AccountingEntryForm(_JalaliDateMixin, forms.ModelForm):
+    send_receipt = forms.BooleanField(
+        label="ارسال پیامک رسید به ولی", required=False,
+        help_text="فقط برای «دریافتی» که دانش‌آموز دارد؛ مبلغ و ماندهٔ بدهی برای ولی پیامک می‌شود.",
+    )
+
     class Meta:
         model = AccountingEntry
         fields = ["kind", "title", "amount", "date", "category", "student"]
@@ -556,6 +561,10 @@ class AccountingEntryForm(_JalaliDateMixin, forms.ModelForm):
             label="دانش‌آموز (برای شهریه و بدهی)", required=False, empty_label="بدون دانش‌آموز",
             queryset=Student.objects.filter(school=school).select_related("school_class"),
         )
+        self.fields["send_receipt"].initial = SMSSettings.get(school).send_on_payment
+        # No empty "---------" choice: most entries are income, so it is the starting value.
+        self.fields["kind"].choices = AccountingEntry.KIND_CHOICES
+        self.fields["kind"].initial = self.initial.get("kind", AccountingEntry.INCOME)
 
     def clean(self):
         cleaned = super().clean()
@@ -576,6 +585,51 @@ class AccountingBulkChargeForm(_JalaliDateMixin, forms.Form):
         self.fields["date"] = _date_field(today)
         self.fields["classes"].queryset = SchoolClass.objects.filter(school=school)
         self.order_fields(["title", "amount", "date", "classes"])
+
+
+class AccountingDebtSMSForm(forms.Form):
+    """Classes whose debtors' families get a debt reminder."""
+
+    classes = forms.ModelMultipleChoiceField(
+        label="کلاس‌ها", queryset=SchoolClass.objects.none(), widget=forms.CheckboxSelectMultiple,
+    )
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["classes"].queryset = SchoolClass.objects.filter(school=school)
+
+
+DEBT_PLACEHOLDERS = ("name", "klass", "amount")
+PAYMENT_PLACEHOLDERS = ("name", "klass", "amount", "title", "balance", "date")
+
+
+class AccountingSMSForm(forms.ModelForm):
+    """Texts the accounting page sends to families: debt reminders and payment receipts."""
+
+    class Meta:
+        model = SMSSettings
+        fields = ["debt_template", "payment_template", "send_on_payment"]
+        widgets = {
+            "debt_template": forms.Textarea(attrs={"rows": 3}),
+            "payment_template": forms.Textarea(attrs={"rows": 3}),
+        }
+        help_texts = {
+            "debt_template": "متغیرها: {name} نام دانش‌آموز، {klass} کلاس، {amount} مبلغ بدهی.",
+            "payment_template": "متغیرها: {name}، {klass}، {amount} مبلغ پرداخت، {title} عنوان، {balance} ماندهٔ بدهی، {date} تاریخ.",
+            "send_on_payment": "گزینهٔ «ارسال پیامک رسید به ولی» در فرم ثبت، از قبل تیک‌خورده باشد.",
+        }
+
+    def clean_debt_template(self):
+        template = self.cleaned_data["debt_template"]
+        if unknown_placeholders(template, DEBT_PLACEHOLDERS):
+            raise forms.ValidationError("در متن بدهی فقط از {name}، {klass} و {amount} استفاده کنید.")
+        return template
+
+    def clean_payment_template(self):
+        template = self.cleaned_data["payment_template"]
+        if unknown_placeholders(template, PAYMENT_PLACEHOLDERS):
+            raise forms.ValidationError("در متن رسید فقط از {name}، {klass}، {amount}، {title}، {balance} و {date} استفاده کنید.")
+        return template
 
 
 class AccountingNoteForm(forms.ModelForm):

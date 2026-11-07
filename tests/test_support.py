@@ -35,7 +35,10 @@ class PublicSupportTests(Fixture):
         self.assertContains(response, "tel:09116721342")
         self.assertContains(response, 'name="text"')
         self.assertContains(response, 'name="guest_mobile"')
-        self.assertContains(response, "ساخت حساب برای دبیرها")
+        self.assertContains(response, "تعریف درس‌های هر پایه و رشته")
+        # Teacher accounts and assignments are the school's own job, not part of the free service.
+        self.assertNotContains(response, "ساخت حساب برای دبیرها")
+        self.assertContains(response, "ساخت حساب دبیرها و تخصیص درس و کلاس به آن‌ها با خود مدرسه است")
 
     def test_default_support_phone(self):
         self.assertEqual(PlatformSettings.get().support_phone, "09116721342")

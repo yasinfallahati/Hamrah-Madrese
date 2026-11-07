@@ -36,8 +36,10 @@ class HomePageTests(TestCase):
         self.assertContains(response, "tel:09116721342")
         self.assertContains(response, "ورود اطلاعات مدرسه را به پشتیبانی بسپارید")
         self.assertContains(response, "ورود اسامی کلاس‌ها و دانش‌آموزان")
-        self.assertContains(response, "ساخت حساب برای دبیرها")
-        self.assertContains(response, "تخصیص درس و کلاس به هر دبیر")
+        self.assertContains(response, "تعریف درس‌های هر پایه و رشته")
+        self.assertNotContains(response, "ساخت حساب برای دبیرها")
+        self.assertNotContains(response, "تخصیص درس و کلاس به هر دبیر")
+        self.assertContains(response, "ساخت حساب دبیرها و تخصیص درس و کلاس به آن‌ها با خود مدرسه است")
         self.assertContains(response, reverse("support"))
 
     def test_signed_in_user_goes_on_to_the_dashboard(self):
