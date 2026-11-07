@@ -447,25 +447,31 @@ def announcement_progress(announcement):
     }
 
 
-def send_queued(announcement, seconds=BATCH_SECONDS):
-    """Send an announcement's queued messages for up to `seconds`, and at least one.
+def send_queued_logs(logs, seconds=BATCH_SECONDS):
+    """Send the queued messages in `logs` for up to `seconds`, and at least one.
 
-    Each message is claimed before sending, so overlapping requests never send it twice. A
-    message claimed by a request that died is failed instead of resent, since it may have gone out.
+    Each message is claimed before sending, so overlapping requests and the cron job never send it
+    twice. A message claimed by a process that died is failed instead of resent, since it may have gone out.
     """
-    logs = announcement.sms_logs
     logs.filter(status="sending", claimed_at__lt=timezone.now() - STALE_CLAIM).update(
         status="failed", error=STALE_CLAIM_ERROR,
     )
-    cfg = gateway_config(announcement.school)
+    configs = {}
     deadline = time.monotonic() + seconds
     while True:
         entry = logs.filter(status="queued").order_by("pk").select_related("school").first()
         if entry is None:
             break
         if logs.filter(pk=entry.pk, status="queued").update(status="sending", claimed_at=timezone.now()):
-            _dispatch(entry, cfg)
+            if entry.school_id not in configs:
+                configs[entry.school_id] = gateway_config(entry.school)
+            _dispatch(entry, configs[entry.school_id])
             entry.save()
         if time.monotonic() >= deadline:
             break
+
+
+def send_queued(announcement, seconds=BATCH_SECONDS):
+    """Send an announcement's queued messages for up to `seconds` and report its progress."""
+    send_queued_logs(announcement.sms_logs, seconds)
     return announcement_progress(announcement)

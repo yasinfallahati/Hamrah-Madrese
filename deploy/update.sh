@@ -13,5 +13,6 @@ as_app git -C "$APP_DIR" pull --ff-only origin "$BRANCH"
 as_app "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
 as_app "$APP_DIR/.venv/bin/python" "$APP_DIR/manage.py" migrate --noinput
 as_app "$APP_DIR/.venv/bin/python" "$APP_DIR/manage.py" collectstatic --noinput -v0
+APP_DIR="$APP_DIR" APP_USER="$APP_USER" bash "$APP_DIR/deploy/schedule.sh"
 systemctl restart hamrah
 echo "Updated and restarted."

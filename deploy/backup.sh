@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Write a full JSON backup of all app data to $APP_DIR/backups and keep the newest 30.
 #   sudo bash /srv/hamrah/deploy/backup.sh
-# Daily via cron:  0 2 * * * root /srv/hamrah/deploy/backup.sh >/dev/null 2>&1
+# deploy/schedule.sh runs it every night at 02:00. The files stay on this server: copy them
+# elsewhere too, so a lost server doesn't take the backups with it.
 set -euo pipefail
 APP_DIR="${APP_DIR:-/srv/hamrah}"
 APP_USER="${APP_USER:-hamrah}"

@@ -107,16 +107,20 @@ class DeputyPanelTests(Fixture):
         self.assertNotContains(page, "تنظیمات پنل پیامکی")
         self.assertContains(page, reverse("announcements"))
 
-    def test_sms_page_only_edits_absent_text(self):
+    def test_sms_page_only_edits_absent_and_exit_text(self):
         page = self.client.get(reverse("sms"))
         self.assertContains(page, 'name="absent_template"')
+        self.assertContains(page, 'name="exit_template"')
         for field in ("late_template", "send_on_absent", "send_on_late"):
             self.assertNotContains(page, f'name="{field}"')
 
     def test_deputy_saves_absent_text_without_touching_other_rules(self):
         SMSSettings.objects.update_or_create(school=self.school, defaults={"send_on_late": True})
 
-        response = self.client.post(reverse("sms"), {"absent_template": "غیبت {name} در {klass} تاریخ {date}"})
+        response = self.client.post(reverse("sms"), {
+            "absent_template": "غیبت {name} در {klass} تاریخ {date}",
+            "exit_template": SMSSettings.get(self.school).exit_template,
+        })
 
         self.assertRedirects(response, reverse("sms"))
         cfg = SMSSettings.objects.get(school=self.school)

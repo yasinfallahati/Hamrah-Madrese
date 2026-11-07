@@ -90,6 +90,7 @@ urlpatterns = [
     path("records/", views.records, name="records"),
     path("sms/", views.sms_panel, name="sms"),
     path("sms/charge/", views.sms_charge, name="sms_charge"),
+    path("sms/exit/", views.sms_exit, name="sms_exit"),
     path("accounting/", views.accounting, name="accounting"),
     path("accounting/entries/add/", views.accounting_entry_add, name="accounting_entry_add"),
     path("accounting/entries/<int:pk>/delete/", views.accounting_entry_delete, name="accounting_entry_delete"),

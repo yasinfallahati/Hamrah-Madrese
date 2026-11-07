@@ -2118,3 +2118,11 @@ details.fold[open]>summary{margin-bottom:14px}
  .site-plans .plan-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
  .catalog-feature,.site-service,.site-roles article,.plan-card,#plans{break-inside:avoid}
 }
+
+/* Early exit SMS */
+.exit-card .card-h{flex-wrap:wrap;gap:4px 12px}
+.exit-form .exit-student{flex:2 1 260px}
+.exit-form .exit-time{flex:0 1 140px}
+.exit-find{margin-bottom:6px}
+.exit-today{margin:22px 0 10px;font-size:14px;color:var(--ink2)}
+@media(max-width:640px){.exit-form .exit-time,.exit-form .btn{flex:1 1 100%}}

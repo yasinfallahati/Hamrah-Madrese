@@ -1,5 +1,6 @@
 import hashlib
 import re
+from datetime import time as dt_time
 from urllib.parse import urlsplit
 
 import jdatetime
@@ -30,7 +31,8 @@ from .models import (
     TeachingAssignment,
 )
 from .utils import (
-    JMONTHS, SCHOOL_MONTHS, current_school_year, fa_number, jalali, normalize_mobile, parse_jalali, to_en_digits,
+    JMONTHS, SCHOOL_MONTHS, client_ip, current_school_year, fa_number, jalali, normalize_mobile, parse_jalali,
+    to_en_digits, unknown_placeholders,
 )
 from .vocational_subjects import TECHNICAL_MAJORS, THEORETICAL_MAJORS
 
@@ -96,11 +98,59 @@ class ImportForm(forms.Form):
         return upload
 
 
+ABSENT_PLACEHOLDERS = ("name", "klass", "date")
+EXIT_PLACEHOLDERS = ("name", "klass", "date", "time", "reason")
+EXIT_REASONS = ("بیماری", "مراجعه به پزشک", "درخواست ولی", "کار اداری", "اردو یا مسابقه")
+EXIT_REASON_MAX_LENGTH = 100
+
+
 class SMSSettingsForm(forms.ModelForm):
     class Meta:
         model = SMSSettings
-        fields = ["absent_template"]
-        widgets = {"absent_template": forms.Textarea(attrs={"rows": 3})}
+        fields = ["absent_template", "exit_template"]
+        widgets = {
+            "absent_template": forms.Textarea(attrs={"rows": 3}),
+            "exit_template": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def clean_absent_template(self):
+        template = self.cleaned_data["absent_template"]
+        if unknown_placeholders(template, ABSENT_PLACEHOLDERS):
+            raise forms.ValidationError("در متن غیبت فقط از {name}، {klass} و {date} استفاده کنید.")
+        return template
+
+    def clean_exit_template(self):
+        template = self.cleaned_data["exit_template"]
+        if unknown_placeholders(template, EXIT_PLACEHOLDERS):
+            raise forms.ValidationError("در متن خروج فقط از {name}، {klass}، {date}، {time} و {reason} استفاده کنید.")
+        return template
+
+
+class StudentExitForm(forms.Form):
+    """Records that a student left school early, so the parent can be texted."""
+
+    student = forms.ModelChoiceField(label="دانش‌آموز", queryset=Student.objects.none(), empty_label="انتخاب دانش‌آموز")
+    time = forms.CharField(label="ساعت خروج", max_length=5)
+    reason = forms.CharField(label="علت خروج", max_length=EXIT_REASON_MAX_LENGTH)
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["student"].queryset = Student.objects.filter(
+            school=school, is_active=True,
+        ).select_related("school_class")
+
+    def clean_time(self):
+        raw = to_en_digits(self.cleaned_data["time"]).strip()
+        match = re.fullmatch(r"(\d{1,2}):(\d{2})", raw)
+        if not match or int(match.group(1)) > 23 or int(match.group(2)) > 59:
+            raise forms.ValidationError("ساعت را به شکل ۱۱:۰۰ وارد کنید.")
+        return dt_time(int(match.group(1)), int(match.group(2)))
+
+    def clean_reason(self):
+        reason = " ".join(self.cleaned_data["reason"].split())
+        if not reason:
+            raise forms.ValidationError("علت خروج را بنویسید.")
+        return reason
 
 
 def gateway_errors(gateway, api_key, line, url, method):
@@ -241,7 +291,7 @@ class SchoolAuthenticationForm(AuthenticationForm):
 
     def _throttle_key(self):
         username = (self.data.get("username") or "").strip().lower()
-        ip = self.request.META.get("REMOTE_ADDR", "") if self.request else ""
+        ip = client_ip(self.request) if self.request else ""
         digest = hashlib.sha256(f"{username}|{ip}".encode()).hexdigest()
         return f"login-fail:{digest}"
 

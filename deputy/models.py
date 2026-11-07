@@ -485,6 +485,31 @@ class Attendance(models.Model):
             raise ValidationError({"submission": "برگه حضور و غیاب باید متعلق به همین کلاس و مدرسه باشد."})
 
 
+class StudentExit(models.Model):
+    """A student leaving school before the day ends, such as at 11 for a doctor's visit."""
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="student_exits")
+    student = models.ForeignKey(Student, verbose_name="دانش‌آموز", on_delete=models.CASCADE, related_name="exits")
+    date = models.DateField("تاریخ")
+    time = models.TimeField("ساعت خروج")
+    reason = models.CharField("علت خروج", max_length=100)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-time", "-pk"]
+        # A double-clicked form must not text the parent twice.
+        constraints = [models.UniqueConstraint(fields=["student", "date", "time"], name="uniq_student_exit_time")]
+        verbose_name = "خروج از مدرسه"
+        verbose_name_plural = "خروج‌ها از مدرسه"
+
+    def clean(self):
+        if self.student_id and self.school_id and self.student.school_id != self.school_id:
+            raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
+
+
 class GradeAssessment(models.Model):
     assignment = models.ForeignKey(
         TeachingAssignment, on_delete=models.CASCADE, related_name="assessments",
@@ -606,6 +631,7 @@ class SMSLog(models.Model):
         ("test", "آزمایشی"),
         ("approval", "تأیید ثبت‌نام"),
         ("platform_alert", "اعلان مدیر سامانه"),
+        ("exit", "خروج از مدرسه"),
     ]
     STATUS_CHOICES = [
         ("simulated", "شبیه‌سازی"),
@@ -633,13 +659,14 @@ class SMSLog(models.Model):
     student = models.ForeignKey(Student, null=True, blank=True, on_delete=models.SET_NULL)
     attendance = models.ForeignKey(Attendance, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
     announcement = models.ForeignKey(Announcement, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
+    student_exit = models.ForeignKey(StudentExit, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
 
     def clean(self):
-        for field in ("student", "attendance", "announcement"):
+        for field in ("student", "attendance", "announcement", "student_exit"):
             related = getattr(self, field, None)
             if related and related.school_id != self.school_id:
                 raise ValidationError({field: "رکورد باید متعلق به همین مدرسه باشد."})
@@ -695,6 +722,10 @@ class SMSSettings(models.Model):
     late_template = models.TextField(
         "متن پیامک تأخیر", max_length=500,
         default="ولی گرامی، {name} دانش‌آموز کلاس {klass} در تاریخ {date} با تأخیر به مدرسه آمد.\nمعاونت مدرسه",
+    )
+    exit_template = models.TextField(
+        "متن پیامک خروج از مدرسه", max_length=500,
+        default="ولی گرامی، {name} دانش‌آموز کلاس {klass} امروز ساعت {time} به علت {reason} از مدرسه خارج شد.\nمعاونت مدرسه",
     )
     send_on_absent = models.BooleanField("ارسال پیامک برای غیبت", default=True)
     send_on_late = models.BooleanField("ارسال پیامک برای تأخیر", default=False)

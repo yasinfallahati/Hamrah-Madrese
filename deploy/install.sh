@@ -129,6 +129,9 @@ systemctl daemon-reload
 systemctl enable --now hamrah
 systemctl restart hamrah
 
+log "Scheduling the SMS queue and nightly backups"
+APP_DIR="$APP_DIR" APP_USER="$APP_USER" bash "$APP_DIR/deploy/schedule.sh"
+
 log "Configuring Nginx"
 cat > /etc/nginx/sites-available/hamrah <<EOF
 server {

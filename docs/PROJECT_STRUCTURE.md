@@ -110,7 +110,7 @@ npx remotion render HamyarPromo out/hamyar-madrese.mp4 --browser-executable=/usr
 
 | ابزار | کاربرد |
 |---|---|
-| Bash | اسکریپت‌های `deploy/install.sh`، `deploy/update.sh` و `deploy/backup.sh` |
+| Bash | اسکریپت‌های `deploy/install.sh`، `deploy/update.sh`، `deploy/backup.sh` و `deploy/schedule.sh` (cron صف پیامک و بکاپ شبانه) |
 | Gunicorn | اجرای برنامهٔ Django |
 | Nginx | دریافت درخواست‌ها و ارسال آن‌ها به Gunicorn |
 | systemd | اجرا و راه‌اندازی دوبارهٔ سرویس `hamrah` |

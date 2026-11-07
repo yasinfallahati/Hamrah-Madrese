@@ -13,7 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, BigIntegerField, Count, F, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
@@ -41,8 +41,10 @@ from .forms import (
     ReportCardIssueForm,
     ReportCardPeriodForm,
     ReportCardScoreEditForm,
+    EXIT_REASONS,
     SMSChargeForm,
     SMSSettingsForm,
+    StudentExitForm,
     SchoolSignupForm,
     SupportMessageForm,
     SchoolSubjectForm,
@@ -70,6 +72,7 @@ from .models import (
     SMSLog,
     SMSSettings,
     Student,
+    StudentExit,
     StudentGrade,
     TeachingAssignment,
 )
@@ -81,11 +84,15 @@ from .sms import (
     provider_name,
     queue_sms,
     send_queued,
+    send_queued_logs,
     send_sms,
     sms_wallet,
 )
 from .subject_catalog import subject_sort_key
-from .utils import clean_search, fa_number, jalali, json_for_script, parse_jalali, report_period, score_text
+from .utils import (
+    clean_search, client_ip, fa_number, fill_template, jalali, json_for_script, parse_jalali, report_period,
+    score_text,
+)
 from .word import report_card_docx as report_card_docx_bytes
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -115,12 +122,9 @@ def school_registration(request):
     site = PlatformSettings.get()
     form = SchoolSignupForm(request.POST or None)
     if request.method == "POST" and site.registration_open and form.is_valid():
-        ip = request.META.get("REMOTE_ADDR", "")
-        key = "signup:" + hashlib.sha256(ip.encode()).hexdigest()
-        if cache.get(key, 0) >= SIGNUPS_PER_IP_PER_HOUR:
+        if _over_hourly_limit("signup", request, SIGNUPS_PER_IP_PER_HOUR):
             form.add_error(None, "از این اتصال ثبت‌نام زیادی انجام شده است؛ یک ساعت دیگر دوباره امتحان کنید.")
         else:
-            cache.set(key, cache.get(key, 0) + 1, 60 * 60)
             school = form.save()
             alert_platform_admin(f"درخواست ثبت‌نام تازه از «{school.name[:40]}».")
             return redirect("school_registration_done")
@@ -147,9 +151,9 @@ CATALOG_FEATURES = [
     },
     {
         "title": "پیامک و اطلاع‌رسانی به اولیا",
-        "text": "متن پیامک غیبت را مدرسه تنظیم می‌کند و اطلاعیه را به همهٔ اولیا یا کلاس‌های انتخابی می‌فرستد. گزارش هر ارسال هم ثبت می‌شود.",
+        "text": "متن پیامک غیبت را مدرسه تنظیم می‌کند و اطلاعیه را به همهٔ اولیا یا کلاس‌های انتخابی می‌فرستد. اگر دانش‌آموزی وسط روز از مدرسه برود، با ساعت و علت خروج به ولی پیامک می‌رود. گزارش هر ارسال هم ثبت می‌شود.",
         "image": "images/catalog/sms-panel.webp",
-        "alt": "پنل پیامک مدرسه با شارژ ماهانه و گزارش ارسال‌ها",
+        "alt": "پنل پیامک مدرسه با شارژ ماهانه، ثبت خروج از مدرسه و خروج‌های امروز",
     },
     {
         "title": "دانش‌آموزان، نمره و کارنامه",
@@ -210,8 +214,7 @@ def school_registration_done(request):
 
 def _over_hourly_limit(prefix, request, limit):
     """Count one use for this connection; True once it has used up its hourly limit."""
-    ip = request.META.get("REMOTE_ADDR", "")
-    key = f"{prefix}:" + hashlib.sha256(ip.encode()).hexdigest()
+    key = f"{prefix}:" + hashlib.sha256(client_ip(request).encode()).hexdigest()
     used = cache.get(key, 0)
     if used >= limit:
         return True
@@ -600,41 +603,65 @@ def attendance_approval_action(request, pk, action):
         submission.save(update_fields=["status", "approved_by", "approved_at"])
 
     cfg = SMSSettings.get(request.school)
-    sent = simulated = failed = 0
-    for record in records:
-        should_send = cfg.send_on_absent if record.status == "absent" else cfg.send_on_late
-        if not should_send or not record.student.parent_mobile:
-            continue
-        if record.sms_logs.filter(
-            kind=record.status, status__in=["sent", "simulated"],
-        ).exists():
-            continue
-        template = cfg.absent_template if record.status == "absent" else cfg.late_template
-        text = template.format(
-            name=record.student.full_name,
-            klass=submission.school_class.name,
-            date=jalali(submission.date),
-        )
-        sms_log = send_sms(
-            record.student.parent_mobile,
-            text,
-            record.status,
-            school=request.school,
-            student=record.student,
-            attendance=record,
-        )
-        if sms_log.status == "sent":
-            sent += 1
-        elif sms_log.status == "simulated":
-            simulated += 1
-        else:
-            failed += 1
+    queued = [
+        _queue_attendance_sms(cfg, record, submission.school_class.name, request.school) for record in records
+    ]
+    counts = _send_attendance_sms([pk for pk in queued if pk])
     messages.success(
         request,
-        f"حضور و غیاب تأیید شد ({sent} پیامک ارسال‌شده، "
-        f"{simulated} شبیه‌سازی، {failed} ناموفق).",
+        f"حضور و غیاب تأیید شد ({counts['sent']} پیامک ارسال‌شده، "
+        f"{counts['simulated']} شبیه‌سازی، {counts['failed']} ناموفق{_waiting_note(counts)}).",
     )
     return redirect("attendance_approvals")
+
+
+# Parents' texts already on their way or delivered; a failed one is sent again when attendance is saved again.
+ATTENDANCE_SMS_STATES = ["sent", "simulated", "queued", "sending"]
+
+
+def _queue_attendance_sms(cfg, record, class_name, school):
+    """Queue the parent's absence or lateness text and return its id, or None when none is due."""
+    wanted = cfg.send_on_absent if record.status == Attendance.ABSENT else cfg.send_on_late
+    phone = record.student.parent_mobile
+    if not wanted or not phone:
+        return None
+    if record.sms_logs.filter(kind=record.status, status__in=ATTENDANCE_SMS_STATES).exists():
+        return None
+    template = cfg.absent_template if record.status == Attendance.ABSENT else cfg.late_template
+    text = fill_template(template, name=record.student.full_name, klass=class_name, date=jalali(record.date))
+    return queue_sms(phone, text, record.status, school=school, student=record.student, attendance=record).pk
+
+
+def _send_attendance_sms(ids):
+    """Send queued attendance texts for a few seconds and count them by status.
+
+    A slow SMS panel can't hold the request past the server's time limit; what is left in the
+    queue goes out with the `send_queued_sms` cron job.
+    """
+    if ids:
+        send_queued_logs(SMSLog.objects.filter(pk__in=ids))
+    return Counter(SMSLog.objects.filter(pk__in=ids).values_list("status", flat=True))
+
+
+def _waiting_note(counts):
+    waiting = counts["queued"] + counts["sending"]
+    return f"، {waiting} در صف ارسال" if waiting else ""
+
+
+def _attendance_day(request, today):
+    """The day an attendance page works on, and an error when the requested day can't be used.
+
+    A future day is refused: a mistyped date would otherwise text parents that their child "was absent".
+    """
+    raw = request.POST.get("date") or request.GET.get("date")
+    if not raw:
+        return today, None
+    day = parse_jalali(raw)
+    if not day:
+        return today, "تاریخ نامعتبر است؛ مثال: 1405/07/28"
+    if day > today:
+        return today, "حضور و غیاب روزهای آینده را نمی‌توان ثبت کرد."
+    return day, None
 
 
 MAX_ID_DIGITS = 18
@@ -868,11 +895,11 @@ def teacher_attendance(request):
         teaching_assignments__in=assignments,
     ).distinct()
     today = timezone.localdate()
-    date_txt = request.POST.get("date") or request.GET.get("date") or jalali(today)
-    day = parse_jalali(date_txt)
-    if not day:
-        messages.error(request, "تاریخ نامعتبر است؛ مثال: 1405/07/28")
-        day = today
+    day, date_error = _attendance_day(request, today)
+    if date_error:
+        messages.error(request, date_error)
+        if request.method == "POST":
+            return redirect(request.path)
 
     class_id = request.POST.get("class") or request.GET.get("class")
     if class_id:
@@ -1039,11 +1066,11 @@ def attendance(request):
     school = request.school
     classes = SchoolClass.objects.filter(school=school)
     today = timezone.localdate()
-    date_txt = request.POST.get("date") or request.GET.get("date") or jalali(today)
-    day = parse_jalali(date_txt)
-    if not day:
-        messages.error(request, "تاریخ نامعتبر است؛ مثال: 1405/07/28")
-        day = today
+    day, date_error = _attendance_day(request, today)
+    if date_error:
+        messages.error(request, date_error)
+        if request.method == "POST":
+            return redirect(request.path)
     klass = None
     cid = request.POST.get("class") or request.GET.get("class")
     if cid:
@@ -1064,7 +1091,8 @@ def attendance(request):
 
     if request.method == "POST" and klass:
         cfg = SMSSettings.get(school)
-        sent = simulated = failed = changed = 0
+        changed = 0
+        queued = []
         for s in studs:
             val = request.POST.get(f"s{s.pk}", "present")
             rec = existing.get(s.pk)
@@ -1083,32 +1111,22 @@ def attendance(request):
             else:
                 rec = Attendance.objects.create(school=school, student=s, date=day, status=val)
             changed += 1
-            want = cfg.send_on_absent if val == "absent" else cfg.send_on_late
-            if want and s.parent_mobile and not rec.sms_logs.filter(
-                kind=val, status__in=["sent", "simulated"],
-            ).exists():
-                tpl = cfg.absent_template if val == "absent" else cfg.late_template
-                text = tpl.format(name=s.full_name, klass=klass.name, date=jalali(day))
-                sms_log = send_sms(
-                    s.parent_mobile, text, val, school=school, student=s, attendance=rec,
-                )
-                if sms_log.status == "sent":
-                    sent += 1
-                elif sms_log.status == "simulated":
-                    simulated += 1
-                else:
-                    failed += 1
+            queued.append(_queue_attendance_sms(cfg, rec, klass.name, school))
+        counts = _send_attendance_sms([pk for pk in queued if pk])
         messages.success(
             request,
             f"حضور و غیاب کلاس {klass.name} در {jalali(day)} ثبت شد "
-            f"({changed} تغییر، {sent} ارسال‌شده، {simulated} شبیه‌سازی، {failed} ناموفق).",
+            f"({changed} تغییر، {counts['sent']} ارسال‌شده، {counts['simulated']} شبیه‌سازی، "
+            f"{counts['failed']} ناموفق{_waiting_note(counts)}).",
         )
         return redirect(f"{request.path}?class={klass.pk}&date={jalali(day)}")
 
     rows = [(s, existing[s.pk].status if s.pk in existing else "present") for s in studs]
     return render(request, "deputy/attendance.html", {
         "classes": classes, "klass": klass, "rows": rows, "date_j": jalali(day), "weekday": jalali(day, "%A"),
-        "prev": jalali(day - timedelta(days=1)), "next": jalali(day + timedelta(days=1)), "today": jalali(today)})
+        "prev": jalali(day - timedelta(days=1)),
+        "next": jalali(day + timedelta(days=1)) if day < today else None,
+        "today": jalali(today)})
 
 
 @school_required
@@ -1129,26 +1147,73 @@ def records(request):
 
 
 # ---------- sms
+def _sms_page(request, form=None, exit_form=None):
+    school = request.school
+    form = form or SMSSettingsForm(instance=SMSSettings.get(school))
+    exit_form = exit_form or StudentExitForm(school=school, initial={
+        "time": timezone.localtime().strftime("%H:%M"),
+        "student": _int_param(request.GET.get("student")),
+    })
+    today_exits = StudentExit.objects.filter(
+        school=school, date=timezone.localdate(),
+    ).select_related("student__school_class").prefetch_related("sms_logs")
+    logs = SMSLog.objects.filter(school=school).select_related("student")[:300]
+    return render(request, "deputy/sms.html", {
+        "form": form, "exit_form": exit_form, "exit_students": exit_form.fields["student"].queryset,
+        "exit_reasons": EXIT_REASONS, "today_exits": today_exits, "logs": logs, "school": school,
+        "provider": provider_name(school), "provider_label": provider_label(school),
+        "wallet": sms_wallet(school),
+    })
+
+
 @school_required
 @deputy_only
 def sms_panel(request):
     cfg = SMSSettings.get(request.school)
     form = SMSSettingsForm(request.POST or None, instance=cfg)
     if request.method == "POST" and form.is_valid():
-        try:
-            form.cleaned_data["absent_template"].format(name="x", klass="x", date="x")
-        except (KeyError, IndexError, ValueError):
-            messages.error(request, "در متن فقط از {name} و {klass} و {date} استفاده کنید.")
-        else:
-            form.save()
-            messages.success(request, "تنظیمات پیامک ذخیره شد.")
-            return redirect("sms")
-    logs = SMSLog.objects.filter(school=request.school).select_related("student")[:300]
-    return render(request, "deputy/sms.html", {
-        "form": form, "logs": logs, "school": request.school,
-        "provider": provider_name(request.school), "provider_label": provider_label(request.school),
-        "wallet": sms_wallet(request.school),
-    })
+        form.save()
+        messages.success(request, "تنظیمات پیامک ذخیره شد.")
+        return redirect("sms")
+    return _sms_page(request, form=form)
+
+
+@school_required
+@deputy_only
+@require_POST
+def sms_exit(request):
+    """Record that a student left school early and text the parent."""
+    school = request.school
+    form = StudentExitForm(request.POST, school=school)
+    if not form.is_valid():
+        return _sms_page(request, exit_form=form)
+    student, left_at, reason = (form.cleaned_data[key] for key in ("student", "time", "reason"))
+    today = timezone.localdate()
+    hour = fa_number(left_at.strftime("%H:%M"))
+    back = f"{reverse('sms')}#exit"
+    try:
+        with transaction.atomic():
+            record = StudentExit.objects.create(
+                school=school, student=student, date=today, time=left_at, reason=reason, created_by=request.user,
+            )
+    except IntegrityError:
+        messages.info(request, f"خروج {student.full_name} در ساعت {hour} امروز قبلاً ثبت شده است.")
+        return redirect(back)
+    if not student.parent_mobile:
+        messages.warning(request, f"خروج {student.full_name} ثبت شد، ولی شمارهٔ ولی ثبت نشده و پیامکی نرفت.")
+        return redirect(back)
+    text = fill_template(
+        SMSSettings.get(school).exit_template,
+        name=student.full_name, klass=student.school_class.name, date=jalali(today), time=hour, reason=reason,
+    )
+    sms_log = send_sms(student.parent_mobile, text, "exit", school=school, student=student, student_exit=record)
+    if sms_log.status == "sent":
+        messages.success(request, f"خروج {student.full_name} ثبت شد و پیامک برای ولی فرستاده شد.")
+    elif sms_log.status == "simulated":
+        messages.warning(request, f"خروج {student.full_name} ثبت شد؛ پیامک این مدرسه خاموش است و پیامک فقط شبیه‌سازی شد.")
+    else:
+        messages.error(request, f"خروج {student.full_name} ثبت شد، ولی پیامک ارسال نشد: {sms_log.error}")
+    return redirect(back)
 
 
 @school_required

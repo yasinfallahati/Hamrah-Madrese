@@ -169,6 +169,9 @@ X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = os.getenv("SECURE_REFERRER_POLICY", "same-origin")
 if os.getenv("SECURE_PROXY_SSL_HEADER", "").strip().lower() in {"1", "true", "yes", "on"}:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Behind the bundled Nginx every request arrives from 127.0.0.1, so rate limits read the X-Real-IP
+# header Nginx sets. It is only trusted when the peer is loopback.
+TRUST_X_REAL_IP = os.getenv("TRUST_X_REAL_IP", "True").strip().lower() in {"1", "true", "yes", "on"}
 
 EMAIL_BACKEND = os.getenv(
     "EMAIL_BACKEND",
@@ -206,3 +209,34 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Rate limits and alert caps count in the cache, so every Gunicorn worker must share one.
+# Local development keeps Django's in-memory cache unless CACHE_DIR is set.
+CACHE_DIR = os.getenv("CACHE_DIR", "").strip()
+if not CACHE_DIR and not DEBUG:
+    CACHE_DIR = "/tmp/hamyar-cache" if os.getenv("VERCEL") else str(BASE_DIR / "var" / "cache")
+if CACHE_DIR:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+            "LOCATION": CACHE_DIR,
+            "OPTIONS": {"MAX_ENTRIES": 10000},
+        },
+    }
+
+# Errors, with the traceback of every server error, go to stderr. Under systemd they land in
+# `journalctl -u hamrah`; without this Django drops them when DEBUG is off.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["stderr"], "level": os.getenv("LOG_LEVEL", "WARNING").strip().upper()},
+    "loggers": {
+        "django": {
+            "handlers": ["stderr"],
+            "level": os.getenv("DJANGO_LOG_LEVEL", "ERROR").strip().upper(),
+            "propagate": False,
+        },
+    },
+}

@@ -1,9 +1,11 @@
+import ipaddress
 import json
 import re
 from datetime import timedelta
 from decimal import Decimal
 
 import jdatetime
+from django.conf import settings
 
 _FA = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
@@ -121,6 +123,43 @@ def fa_number(value):
     if text.replace(".", "", 1).isdigit():
         return text.translate(_FA_NUMBER)
     return text.translate(_FA_DIGITS)
+
+
+def _ip(value):
+    try:
+        return ipaddress.ip_address(value)
+    except ValueError:
+        return None
+
+
+def client_ip(request):
+    """The visitor's address, used for rate limits.
+
+    Behind the local Nginx every request arrives from 127.0.0.1, so the X-Real-IP header Nginx sets is
+    used instead. It is only trusted from a loopback peer, where no visitor can set it themselves.
+    """
+    remote = request.META.get("REMOTE_ADDR", "")
+    peer = _ip(remote)
+    real = request.META.get("HTTP_X_REAL_IP", "").strip()
+    if settings.TRUST_X_REAL_IP and peer is not None and peer.is_loopback and _ip(real) is not None:
+        return real
+    return remote
+
+
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+def unknown_placeholders(template, allowed):
+    """Placeholders a message template uses that are not in `allowed`, plus any stray brace."""
+    names = {name for name in _PLACEHOLDER.findall(template) if name not in allowed}
+    if "{" in _PLACEHOLDER.sub("", template) or "}" in _PLACEHOLDER.sub("", template):
+        names.add("{")
+    return names
+
+
+def fill_template(template, **values):
+    """Put values in a message template's {name} placeholders. Unlike str.format, it reads no attributes."""
+    return _PLACEHOLDER.sub(lambda match: str(values.get(match.group(1), match.group(0))), template)
 
 
 def score_text(value):

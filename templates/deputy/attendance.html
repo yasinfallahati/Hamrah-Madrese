@@ -4,7 +4,7 @@
  <label class="fld"><span>کلاس</span><select name="class" onchange="this.form.submit()">{% for c in classes %}<option value="{{ c.pk }}" {% if c == klass %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
  <label class="fld"><span>تاریخ (شمسی)</span><div class="inp"><svg><use href="#i-cal"/></svg><input name="date" maxlength="20" value="{{ date_j }}" size="10" class="ltr"></div></label>
  <button class="btn ghost">نمایش</button>
- <div class="btn-group"><a class="btn ghost" href="?class={{ klass.pk }}&date={{ prev }}"><svg><use href="#i-chev-r"/></svg>روز قبل</a><a class="btn ghost" href="?class={{ klass.pk }}&date={{ today }}">امروز</a><a class="btn ghost" href="?class={{ klass.pk }}&date={{ next }}">روز بعد<svg><use href="#i-chev-l"/></svg></a></div>
+ <div class="btn-group"><a class="btn ghost" href="?class={{ klass.pk }}&date={{ prev }}"><svg><use href="#i-chev-r"/></svg>روز قبل</a><a class="btn ghost" href="?class={{ klass.pk }}&date={{ today }}">امروز</a>{% if next %}<a class="btn ghost" href="?class={{ klass.pk }}&date={{ next }}">روز بعد<svg><use href="#i-chev-l"/></svg></a>{% else %}<span class="btn ghost" aria-disabled="true" style="opacity:.45;pointer-events:none">روز بعد<svg><use href="#i-chev-l"/></svg></span>{% endif %}</div>
 </form>
 {% if not klass %}<div class="card">{% include "deputy/empty.html" with icon="layers" title="هنوز کلاسی تعریف نشده" text="از بخش دانش‌آموزان، فایل اکسل را وارد کنید یا یک کلاس بسازید." %}<div class="center"><a class="btn primary" href="{% url 'students' %}">رفتن به دانش‌آموزان</a></div></div>{% else %}
 <form method="post" class="card" id="attForm">{% csrf_token %}<input type="hidden" name="class" value="{{ klass.pk }}"><input type="hidden" name="date" value="{{ date_j }}">

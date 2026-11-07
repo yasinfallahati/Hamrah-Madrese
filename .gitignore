@@ -9,6 +9,8 @@ __pycache__/
 *.log
 media/
 .vercel
+# Runtime cache (rate limits) shared by the Gunicorn workers
+var/
 
 # Unrelated side projects and archives (not part of this app, ~11GB)
 dev/

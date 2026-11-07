@@ -152,11 +152,14 @@ The script installs PostgreSQL, Nginx, Gunicorn (systemd) and a Let's Encrypt ce
 **Updates and backups**
 
 ```bash
-sudo bash /srv/hamrah/deploy/update.sh   # backup, pull, migrate, restart
+sudo bash /srv/hamrah/deploy/update.sh   # backup, pull, migrate, schedule jobs, restart
 sudo bash /srv/hamrah/deploy/backup.sh   # JSON backup to /srv/hamrah/backups (keeps 30)
+sudo bash /srv/hamrah/deploy/schedule.sh # (re)write the cron jobs below
 ```
 
-Daily backup via cron: `0 2 * * * root /srv/hamrah/deploy/backup.sh >/dev/null 2>&1`
+`install.sh` and `update.sh` write `/etc/cron.d/hamrah`: every minute it sends SMS messages left in the queue
+(`manage.py send_queued_sms`), and every night at 02:00 it takes a backup. Logs: `journalctl -t hamrah-sms -t hamrah-backup`.
+App errors with tracebacks: `journalctl -u hamrah`. Backups stay on the server, so copy `/srv/hamrah/backups` elsewhere too.
 
 ### Tests
 
@@ -171,7 +174,7 @@ config/        Django settings, URLs, WSGI
 deputy/        Active app: models, views, forms, SMS gateway, Excel import/export
 templates/     RTL templates (deputy/ is the active UI)
 static/        CSS, fonts, images, Chart.js
-deploy/        install.sh · update.sh · backup.sh for Ubuntu servers
+deploy/        install.sh · update.sh · backup.sh · schedule.sh for Ubuntu servers
 tests/         Test suites for the active app
 ```
 
@@ -295,21 +298,14 @@ sudo DOMAIN=school.example.ir EMAIL=you@example.com bash /tmp/salam/deploy/insta
 <div dir="ltr">
 
 ```bash
-sudo bash /srv/hamrah/deploy/update.sh   # پشتیبان، دریافت کد جدید، migrate، راه‌اندازی دوباره
+sudo bash /srv/hamrah/deploy/update.sh   # پشتیبان، دریافت کد جدید، migrate، زمان‌بندی، راه‌اندازی دوباره
 sudo bash /srv/hamrah/deploy/backup.sh   # پشتیبان JSON در /srv/hamrah/backups
+sudo bash /srv/hamrah/deploy/schedule.sh # نوشتن دوبارهٔ کارهای زمان‌بندی‌شده
 ```
 
 </div>
 
-برای پشتیبان خودکار روزانه، این خط را به cron اضافه کنید:
-
-<div dir="ltr">
-
-```
-0 2 * * * root /srv/hamrah/deploy/backup.sh >/dev/null 2>&1
-```
-
-</div>
+`install.sh` و `update.sh` فایل `/etc/cron.d/hamrah` را می‌نویسند: هر دقیقه پیامک‌های ماندهٔ صف ارسال می‌شوند (`manage.py send_queued_sms`) و هر شب ساعت ۲ پشتیبان گرفته می‌شود. گزارش این کارها با `journalctl -t hamrah-sms -t hamrah-backup` و خطاهای برنامه با `journalctl -u hamrah` دیده می‌شود. پشتیبان‌ها روی همان سرور می‌مانند؛ پوشهٔ `/srv/hamrah/backups` را جای دیگری هم کپی کنید.
 
 ### اجرای تست‌ها
 
