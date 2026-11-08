@@ -23,11 +23,13 @@ from .models import (
     ReportCardItem,
     School,
     SchoolAccount,
+    SchoolBell,
     SchoolClass,
     SchoolSubject,
     SMSSettings,
     Student,
     StudentGrade,
+    StudentNote,
     TeachingAssignment,
 )
 from .utils import (
@@ -542,6 +544,34 @@ class _StudentChoiceField(forms.ModelChoiceField):
         return f"{obj.full_name} — {obj.school_class.name}"
 
 
+class StudentNoteForm(_JalaliDateMixin, forms.ModelForm):
+    class Meta:
+        model = StudentNote
+        fields = ["student", "date", "text"]
+        widgets = {"text": forms.Textarea(attrs={"rows": 3, "placeholder": "مثلاً: در زنگ تفریح با هم‌کلاسی درگیر شد."})}
+
+    def __init__(self, *args, school, today, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.today = today
+        self.fields["date"] = _date_field(today)
+        self.fields["student"] = _StudentChoiceField(
+            label="دانش‌آموز", empty_label="انتخاب دانش‌آموز",
+            queryset=Student.objects.filter(school=school, is_active=True).select_related("school_class"),
+        )
+
+    def clean_date(self):
+        day = super().clean_date()
+        if day > self.today:
+            raise forms.ValidationError("برای روزهای آینده نمی‌توان یادداشت ثبت کرد.")
+        return day
+
+    def clean_text(self):
+        text = self.cleaned_data["text"].strip()
+        if not text:
+            raise forms.ValidationError("متن یادداشت را بنویسید.")
+        return text
+
+
 class AccountingEntryForm(_JalaliDateMixin, forms.ModelForm):
     send_receipt = forms.BooleanField(
         label="ارسال پیامک رسید به ولی", required=False,
@@ -1013,6 +1043,34 @@ class TeachingAssignmentForm(forms.ModelForm):
         for subject in subjects:
             groups.setdefault(subject.group_label, []).append((subject.pk, subject.name))
         self.fields["subject"].choices = [("", "---------"), *groups.items()]
+
+
+class SchoolBellForm(forms.ModelForm):
+    class Meta:
+        model = SchoolBell
+        fields = ["number", "start_time", "end_time"]
+        widgets = {
+            "number": forms.NumberInput(attrs={"min": 1, "max": 12, "dir": "ltr"}),
+            "start_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+            "end_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+        }
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+        self.instance.school = school
+
+    def clean(self):
+        cleaned = super().clean()
+        others = SchoolBell.objects.filter(school=self.school).exclude(pk=self.instance.pk)
+        number, start, end = cleaned.get("number"), cleaned.get("start_time"), cleaned.get("end_time")
+        if number and others.filter(number=number).exists():
+            self.add_error("number", "این شمارهٔ زنگ قبلاً ثبت شده است.")
+        if start and end and start < end:
+            clash = others.filter(start_time__lt=end, end_time__gt=start).first()
+            if clash:
+                self.add_error(None, f"این ساعت با {clash} ({clash.time_range}) تداخل دارد.")
+        return cleaned
 
 
 class SchoolSubjectForm(forms.ModelForm):

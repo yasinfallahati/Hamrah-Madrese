@@ -6,6 +6,7 @@ from . import platform_admin, views
 urlpatterns = [
     path("", views.home, name="home"),
     path("dashboard/", views.dashboard, name="dashboard"),
+    path("calendar/", views.calendar_month, name="calendar_month"),
     path("catalog/", views.catalog, name="catalog"),
     path("support/", views.support, name="support"),
     path("support/messages/", views.support_messages, name="support_messages"),
@@ -70,10 +71,15 @@ urlpatterns = [
         name="platform_support_messages",
     ),
     path("teachers/", views.teachers, name="teachers"),
+    path("timetable/", views.timetable, name="timetable"),
+    path("notes/", views.notes, name="notes"),
+    path("notes/<int:pk>/delete/", views.note_delete, name="note_delete"),
     path("teachers/<int:pk>/toggle/", views.toggle_teacher_account, name="toggle_teacher_account"),
     path("teachers/attendance/", views.teacher_attendance, name="teacher_attendance"),
+    path("teachers/records/", views.teacher_records, name="teacher_records"),
     path("teachers/assignments/<int:assignment_id>/grades/", views.teacher_grades, name="teacher_grades"),
     path("attendance/approvals/", views.attendance_approvals, name="attendance_approvals"),
+    path("attendance/approvals/approve-all/", views.attendance_approve_all, name="attendance_approve_all"),
     path(
         "attendance/approvals/<int:pk>/<str:action>/",
         views.attendance_approval_action,

@@ -7,11 +7,7 @@
  <form method="post" action="{% url 'sms_exit' %}" class="inline-form exit-form">{% csrf_token %}
   {% with chosen=exit_form.student.value|stringformat:"s" %}
   <div class="fld-row exit-student"><label for="exit-student">دانش‌آموز</label>
-   <input type="search" class="exit-find" maxlength="60" placeholder="جستجوی نام…" aria-label="جستجوی دانش‌آموز" aria-controls="exit-student">
-   <select id="exit-student" name="student" required>
-    <option value="">انتخاب دانش‌آموز</option>
-    {% regroup exit_students by school_class as groups %}{% for group in groups %}<optgroup label="{{ group.grouper.name }}">{% for s in group.list %}<option value="{{ s.pk }}"{% if chosen == s.pk|stringformat:"s" %} selected{% endif %}>{{ s.full_name }}{% if not s.parent_mobile %} (بدون شمارهٔ ولی){% endif %}</option>{% endfor %}</optgroup>{% endfor %}
-   </select>{% for error in exit_form.student.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>
+   {% include "deputy/_student_picker.html" with picker_id="exit-student" students=exit_students show_missing_mobile=True %}{% for error in exit_form.student.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>
   {% endwith %}
   <div class="fld-row exit-time"><label for="exit-time">ساعت خروج</label><input id="exit-time" type="time" name="time" value="{{ exit_form.time.value|default:'' }}" required>{% for error in exit_form.time.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>
   <div class="fld-row"><label for="exit-reason">علت خروج</label><input id="exit-reason" name="reason" list="exit-reasons" maxlength="100" value="{{ exit_form.reason.value|default:'' }}" placeholder="مثلاً مراجعه به پزشک" required>
@@ -25,16 +21,9 @@
 </section>
 <div class="grid g-2-3">
 <div class="card"><div class="card-h"><h3>متن پیامک‌ها</h3></div>
-<p class="muted sm">متن غیبت: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی.<br>متن خروج: همین‌ها به‌اضافهٔ <code>{time}</code> ساعت خروج و <code>{reason}</code> علت خروج.</p>
+<p class="muted sm">متن غیبت: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی.<br>متن خروج: همین‌ها به‌اضافهٔ <code>{time}</code> ساعت خروج و <code>{reason}</code> علت خروج.<br>هر دانش‌آموز غایب، هر چند زنگ هم که نباشد، روزی یک پیامک می‌گیرد.</p>
 <form method="post" class="nice-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary">ذخیرهٔ متن</button></form></div>
 <div class="card"><div class="card-h"><h3>گزارش پیامک‌ها</h3><span class="muted sm">{{ logs|length }} مورد اخیر</span></div>
 {% if logs %}<div class="tbl tall"><table><thead><tr><th>زمان</th><th>شماره</th><th>نوع</th><th>وضعیت</th><th>متن</th></tr></thead><tbody>
 {% for l in logs %}<tr><td class="ltr nowrap">{{ l.created_at|jdate }}</td><td class="ltr">{{ l.phone }}</td><td><span class="badge {% if l.kind == 'absent' %}absent{% elif l.kind == 'late' or l.kind == 'exit' %}late{% else %}neutral{% endif %}">{{ l.get_kind_display }}</span></td><td><span class="badge {{ l.status }}">{{ l.get_status_display }}</span>{% if l.error %}<br><small class="muted">{{ l.error }}</small>{% endif %}</td><td class="msg">{{ l.message|linebreaksbr }}</td></tr>{% endfor %}</tbody></table></div>
 {% else %}{% include "deputy/empty.html" with icon="mail" title="هنوز پیامکی ثبت نشده" text="با ثبت غیبت یا ارسال اطلاعیه، پیامک‌ها اینجا نمایش داده می‌شوند." %}{% endif %}</div></div>{% endblock %}
-{% block scripts %}<script>
-(()=>{const find=document.querySelector('.exit-find'),select=document.getElementById('exit-student');if(!find||!select)return;
-const norm=s=>s.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
-find.addEventListener('input',()=>{const q=norm(find.value);let first=null;
-select.querySelectorAll('optgroup').forEach(g=>{let shown=0;g.querySelectorAll('option').forEach(o=>{const hit=!q||norm(o.textContent+' '+g.label).includes(q);o.hidden=!hit;if(hit){shown++;first=first||o}});g.hidden=!shown});
-const current=select.selectedOptions[0];if(q&&first&&(!current||!current.value||current.hidden))first.selected=true;});})();
-</script>{% endblock %}

@@ -1,0 +1,5 @@
+{% load jalali %}<div class="stat-cell"><h2>{{ title }}</h2>
+ {% if share.total %}<div class="donut"><div class="donut-chart"><canvas id="{{ canvas }}" role="img" aria-label="{{ title }}"></canvas><p class="donut-center"><b>{{ share.total|fa }}</b></p></div>
+  <ul class="donut-list">{% for slice in share.slices %}<li title="{{ slice.pct|fa }}٪"><i style="background:{{ slice.color }}"></i><span>{{ slice.label }}</span><b>{{ slice.n|fa }}</b></li>{% endfor %}</ul></div>
+ {% else %}<p class="day-empty">غیبتی نیست.</p>{% endif %}
+</div>

@@ -1,0 +1,10 @@
+<div class="rail-card-head rail-cal-head">
+ {% if cal.linked %}<button type="button" class="rail-cal-nav" data-cal-month="{{ cal.prev }}" aria-label="ماه قبل"><svg aria-hidden="true"><use href="#i-chev-r"/></svg></button>{% endif %}
+ <h2>{{ cal.label }}</h2>
+ {% if cal.linked %}<button type="button" class="rail-cal-nav" data-cal-month="{{ cal.next }}" aria-label="ماه بعد"><svg aria-hidden="true"><use href="#i-chev-l"/></svg></button>{% endif %}
+</div>
+<div class="rail-calendar-grid" aria-label="تقویم ماه شمسی">
+ {% for weekday in cal.weekdays %}<span class="rail-weekday">{{ weekday }}</span>{% endfor %}
+ {% for cell in cal.days %}{% if cell %}{% if cal.linked %}<a class="rail-day{% if cell.is_today %} is-today{% endif %}{% if cell.is_selected %} is-selected{% endif %}{% if cell.is_friday %} is-friday{% endif %}{% if cell.has_events %} has-events{% endif %}" href="{% url 'dashboard' %}?date={{ cell.date }}" title="مشاهدهٔ این روز"{% if cell.is_today %} aria-current="date"{% endif %}>{{ cell.label }}</a>{% else %}<span class="rail-day{% if cell.is_today %} is-today{% endif %}{% if cell.is_friday %} is-friday{% endif %}"{% if cell.is_today %} aria-current="date"{% endif %}>{{ cell.label }}</span>{% endif %}{% else %}<span class="rail-day is-empty" aria-hidden="true"></span>{% endif %}{% endfor %}
+</div>
+{% if cal.linked and not cal.is_current %}<a class="rail-cal-today" href="{% url 'dashboard' %}">برگشت به امروز</a>{% endif %}

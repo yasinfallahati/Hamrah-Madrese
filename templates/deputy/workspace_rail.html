@@ -1,19 +1,11 @@
 {% load jalali %}
 <aside class="workspace-rail" aria-label="تقویم، پیگیری‌ها و پیام‌ها">
- <section class="rail-card rail-calendar">
-  <div class="rail-card-head">
-   <div><span class="rail-eyebrow">امروز</span><h2>{{ panel_sidebar_month }}</h2></div>
-   <span class="rail-calendar-icon"><svg><use href="#i-cal"/></svg></span>
-  </div>
+ <section class="rail-card rail-calendar" data-cal-url="{% url 'calendar_month' %}" data-cal-selected="{{ panel_sidebar_calendar.selected }}">
   <p class="rail-date">{{ panel_sidebar_today }}</p>
-  <div class="rail-calendar-grid" aria-label="تقویم ماه شمسی">
-   {% for weekday in panel_sidebar_weekdays %}<span class="rail-weekday">{{ weekday }}</span>{% endfor %}
-   {% for cell in panel_sidebar_days %}
-    {% if cell %}<span class="rail-day{% if cell.is_today %} is-today{% endif %}"{% if cell.is_today %} aria-current="date"{% endif %}>{{ cell.day }}</span>
-    {% else %}<span class="rail-day is-empty" aria-hidden="true"></span>{% endif %}
-   {% endfor %}
-  </div>
+  <div class="rail-cal-body">{% include "deputy/_rail_calendar.html" with cal=panel_sidebar_calendar %}</div>
  </section>
+
+ {% if sd.teachers_now %}{% include "deputy/_teachers_now.html" with now=sd.teachers_now %}{% endif %}
 
  {% if panel_sidebar_is_admin %}
  <section class="rail-card">
@@ -25,7 +17,7 @@
   {% for school in panel_sidebar_schools %}<a class="rail-list-item" href="{% url 'platform_school_detail' school.pk %}"><span class="rail-list-icon"><svg><use href="#i-school"/></svg></span><span>{{ school.name }}</span><svg class="rail-arrow"><use href="#i-chev-l"/></svg></a>
   {% empty %}<p class="rail-empty">مدرسه‌ی فعالی ثبت نشده است.</p>{% endfor %}
  </section>
- {% else %}
+ {% elif request.resolver_match.url_name != 'dashboard' %}
  <section class="rail-card">
   <div class="rail-card-head"><div><span class="rail-eyebrow">برنامه‌ی امروز</span><h2>{{ panel_sidebar_agenda_title|default:"پیگیری‌ها" }}</h2></div>{% if panel_sidebar_pending_count %}<span class="rail-count">{{ panel_sidebar_pending_count }}</span>{% endif %}</div>
   <div class="rail-agenda">
@@ -44,3 +36,9 @@
  </section>
  {% endif %}
 </aside>
+<script>
+(()=>{const box=document.querySelector('.rail-calendar');if(!box)return;const body=box.querySelector('.rail-cal-body');
+body.addEventListener('click',async e=>{const b=e.target.closest('[data-cal-month]');if(!b)return;
+const q=new URLSearchParams({month:b.dataset.calMonth});if(box.dataset.calSelected)q.set('date',box.dataset.calSelected);
+b.disabled=true;try{const r=await fetch(box.dataset.calUrl+'?'+q,{credentials:'same-origin'});if(r.ok)body.innerHTML=await r.text();}finally{b.disabled=false;}});})();
+</script>

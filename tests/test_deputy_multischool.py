@@ -102,7 +102,6 @@ class MultiSchoolPanelTests(TestCase):
         self.assertEqual(len(chart["days"]), 7)
         self.assertEqual(len(chart["day_vals"]), 7)
         self.assertEqual(len(chart["week_late"]), 7)
-        self.assertEqual(response.context["dashboard_classes"].count(), 1)
 
     def test_class_delete_only_removes_empty_classes(self):
         self.client.force_login(self.school_user_one)

@@ -8,7 +8,7 @@ from openpyxl.chart import BarChart, LineChart, PieChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from .models import Attendance, SchoolClass, SMSLog, Student
+from .models import Attendance, SchoolClass, SMSLog, Student, StudentNote
 from .utils import fa_number, jalali, jalali_month_label, normalize_mobile, to_en_digits
 
 HEAD_FILL = PatternFill("solid", fgColor="4F46E5")
@@ -120,15 +120,21 @@ def backup_xlsx(school):
     wb = Workbook()
     wb.remove(wb.active)
     students = list(Student.objects.filter(school=school).select_related("school_class"))
-    records = list(Attendance.objects.filter(school=school, approved=True).select_related("student__school_class").order_by("date"))
+    records = list(Attendance.objects.filter(school=school, approved=True).select_related("student__school_class", "bell").order_by("date", "bell__number"))
 
     _sheet(wb, "دانش‌آموزان", ["ردیف", "کلاس", "نام", "نام خانوادگی", "موبایل ولی", "فعال"],
            [[i, s.school_class.name, s.first_name, s.last_name, s.parent_mobile, "بله" if s.is_active else "خیر"]
             for i, s in enumerate(students, 1)], [8, 16, 18, 22, 16, 8])
 
-    _sheet(wb, "همه غیبت و تأخیرها", ["ردیف", "تاریخ", "روز هفته", "کلاس", "دانش‌آموز", "وضعیت", "توضیح"],
+    _sheet(wb, "همه غیبت و تأخیرها", ["ردیف", "تاریخ", "روز هفته", "کلاس", "دانش‌آموز", "وضعیت", "توضیح", "زنگ"],
            [[i, jalali(r.date), jalali(r.date, "%A"), r.student.school_class.name, r.student.full_name,
-             r.get_status_display(), r.note] for i, r in enumerate(records, 1)], [8, 14, 12, 16, 26, 10, 30])
+             r.get_status_display(), r.note, r.bell.number if r.bell else ""] for i, r in enumerate(records, 1)],
+           [8, 14, 12, 16, 26, 10, 30, 8])
+
+    notes = StudentNote.objects.filter(school=school).select_related("student__school_class").order_by("date", "pk")
+    _sheet(wb, "یادداشت‌های دانش‌آموزان", ["ردیف", "تاریخ", "کلاس", "دانش‌آموز", "یادداشت"],
+           [[i, jalali(n.date), n.student.school_class.name, n.student.full_name, n.text] for i, n in enumerate(notes, 1)],
+           [8, 14, 16, 26, 60])
 
     per_student = defaultdict(lambda: [0, 0])
     for r in records:

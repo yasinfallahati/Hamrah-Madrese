@@ -1,9 +1,11 @@
-{% extends "deputy/base.html" %}{% load jalali %}{% block title %}سوابق{% endblock %}{% block crumb %}سوابق غیبت و تأخیر{% endblock %}{% block content %}
-<div class="page-head"><div><h1>سوابق غیبت و تأخیر</h1><p class="muted">همه موارد ثبت‌شده به‌صورت دائمی ذخیره می‌شوند.</p></div></div>
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}سوابق{% endblock %}{% block crumb %}{% if teacher_view %}سوابق کلاس‌ها{% else %}سوابق غیبت و تأخیر{% endif %}{% endblock %}{% block content %}
+<div class="page-head"><div><h1>{% if teacher_view %}سوابق کلاس‌های من{% else %}سوابق غیبت و تأخیر{% endif %}</h1><p class="muted">برای هر دانش‌آموز معلوم است در کدام زنگ‌ها غایب بوده و هر مورد چه ساعتی و توسط چه کسی ثبت شده است.</p></div></div>
 <form class="card toolbar" method="get">
 <label class="fld"><span>کلاس</span><select name="class"><option value="">همه کلاس‌ها</option>{% for c in classes %}<option value="{{ c.pk }}" {% if klass == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label class="fld"><span>تاریخ شمسی</span><input name="date" maxlength="20" value="{{ date_text }}" placeholder="1405/08/17" class="ltr" size="10"></label>
 <label class="fld"><span>وضعیت</span><select name="status"><option value="">همه</option><option value="absent" {% if status == 'absent' %}selected{% endif %}>غایب</option><option value="late" {% if status == 'late' %}selected{% endif %}>تأخیر</option></select></label>
 <button class="btn primary">اعمال فیلتر</button></form>
-<div class="card">{% if records %}<div class="tbl tall"><table><thead><tr><th>تاریخ</th><th>دانش‌آموز</th><th>کلاس</th><th>وضعیت</th></tr></thead><tbody>
-{% for r in records %}<tr><td class="ltr">{{ r.date|jdate }}</td><td><span class="who"><span class="avatar sm">{{ r.student.first_name|first }}</span>{{ r.student.full_name }}</span></td><td>{{ r.student.school_class }}</td><td><span class="badge {{ r.status }}">{{ r.get_status_display }}</span></td></tr>{% endfor %}</tbody></table></div>
+<div class="card">{% if groups %}<div class="tbl tall"><table class="rec-table"><thead><tr><th>روز</th><th>دانش‌آموز</th><th>کلاس</th><th>زنگ‌ها و زمان ثبت</th></tr></thead><tbody>
+{% for g in groups %}<tr><td class="nowrap"><b>{{ g.date|jdate|fa_number }}</b><small class="rec-day">{{ g.weekday }}</small></td><td><span class="who"><span class="avatar sm">{{ g.student.first_name|first }}</span>{{ g.student.full_name }}</span></td><td>{{ g.student.school_class }}</td>
+<td><ul class="rec-bells">{% for item in g.items %}<li class="is-{{ item.kind }}"><b>{% if item.bell %}{{ item.bell }}{% else %}کل روز{% endif %}</b><span class="badge {{ item.kind }}">{{ item.status }}</span><small>ساعت {{ item.recorded|time:"H:i"|fa }}{% if item.recorded_other_day %} روز {{ item.recorded_other_day|fa_number }}{% endif %}، {{ item.by }}{% if item.waiting %}، منتظر تأیید{% endif %}</small></li>{% endfor %}</ul></td></tr>{% endfor %}</tbody></table></div>
 {% else %}{% include "deputy/empty.html" with icon="list" title="موردی پیدا نشد" text="هنوز غیبت یا تأخیری با این فیلتر ثبت نشده است." %}{% endif %}</div>{% endblock %}

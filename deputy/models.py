@@ -10,7 +10,7 @@ from django.utils import timezone
 from .fields import EncryptedCharField
 from .subject_catalog import subject_sort_key
 from .vocational_subjects import READY_MAJORS, SUBJECTS
-from .utils import jalali_month_key
+from .utils import fa_number, jalali_month_key
 
 SMS_GATEWAY_CHOICES = [
     ("kavenegar", "کاوه‌نگار"),
@@ -389,6 +389,68 @@ class TeachingAssignment(models.Model):
         return f"{self.school_class} — {self.subject} — {self.school_account.user}"
 
 
+class SchoolBell(models.Model):
+    """One period of the school day, such as bell 2 from 09:30 to 10:45."""
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="bells")
+    number = models.PositiveSmallIntegerField(
+        "شمارهٔ زنگ", validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
+    start_time = models.TimeField("شروع")
+    end_time = models.TimeField("پایان")
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [models.UniqueConstraint(fields=["school", "number"], name="uniq_bell_number_per_school")]
+        verbose_name = "زنگ"
+        verbose_name_plural = "زنگ‌ها"
+
+    def clean(self):
+        if self.start_time and self.end_time and self.end_time <= self.start_time:
+            raise ValidationError({"end_time": "پایان زنگ باید بعد از شروع آن باشد."})
+
+    def __str__(self):
+        return f"زنگ {fa_number(self.number)}"
+
+    @property
+    def time_range(self):
+        return fa_number(f"{self.start_time:%H:%M} تا {self.end_time:%H:%M}")
+
+
+# The Iranian week; Friday has no lessons.
+WEEKDAY_CHOICES = [(0, "شنبه"), (1, "یکشنبه"), (2, "دوشنبه"), (3, "سه‌شنبه"), (4, "چهارشنبه"), (5, "پنجشنبه")]
+
+
+def weekday_index(day):
+    """A date's place in the Iranian week: Saturday is 0 and Friday is 6."""
+    return (day.weekday() + 2) % 7
+
+
+class TimetableSlot(models.Model):
+    """A lesson in the weekly timetable: which assignment a class has in a bell on a weekday."""
+
+    assignment = models.ForeignKey(TeachingAssignment, on_delete=models.CASCADE, related_name="slots")
+    bell = models.ForeignKey(SchoolBell, on_delete=models.CASCADE, related_name="slots")
+    weekday = models.PositiveSmallIntegerField("روز هفته", choices=WEEKDAY_CHOICES)
+    # Copied from the assignment so the database itself refuses double bookings.
+    school_class = models.ForeignKey(SchoolClass, on_delete=models.CASCADE, related_name="timetable_slots")
+    teacher = models.ForeignKey(SchoolAccount, on_delete=models.CASCADE, related_name="timetable_slots")
+
+    class Meta:
+        ordering = ["weekday", "bell__number"]
+        constraints = [
+            models.UniqueConstraint(fields=["school_class", "weekday", "bell"], name="uniq_class_weekday_bell"),
+            models.UniqueConstraint(fields=["teacher", "weekday", "bell"], name="uniq_teacher_weekday_bell"),
+        ]
+        verbose_name = "زنگ برنامهٔ هفتگی"
+        verbose_name_plural = "برنامهٔ هفتگی"
+
+    def save(self, *args, **kwargs):
+        self.school_class_id = self.assignment.school_class_id
+        self.teacher_id = self.assignment.school_account_id
+        super().save(*args, **kwargs)
+
+
 class Student(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="students")
     first_name = models.CharField("نام", max_length=80)
@@ -426,6 +488,11 @@ class AttendanceSubmission(models.Model):
     school_class = models.ForeignKey(SchoolClass, on_delete=models.CASCADE, related_name="attendance_submissions")
     teacher = models.ForeignKey(SchoolAccount, on_delete=models.PROTECT, related_name="attendance_submissions")
     date = models.DateField("تاریخ")
+    # Empty for a school that has not defined bells: one sheet per class and day.
+    bell = models.ForeignKey(
+        SchoolBell, verbose_name="زنگ", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="attendance_submissions",
+    )
     status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING)
     submitted_at = models.DateTimeField(auto_now=True)
     approved_at = models.DateTimeField(null=True, blank=True)
@@ -439,7 +506,13 @@ class AttendanceSubmission(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["school", "school_class", "date"],
+                condition=models.Q(bell__isnull=True),
                 name="uniq_attendance_submission_per_class_day",
+            ),
+            models.UniqueConstraint(
+                fields=["school", "school_class", "date", "bell"],
+                condition=models.Q(bell__isnull=False),
+                name="uniq_attendance_submission_per_class_bell",
             ),
         ]
         verbose_name = "برگه حضور و غیاب"
@@ -450,7 +523,10 @@ class AttendanceSubmission(models.Model):
             raise ValidationError({"school_class": "کلاس باید متعلق به همین مدرسه باشد."})
         if self.teacher_id and self.school_id != self.teacher.school_id:
             raise ValidationError({"teacher": "دبیر باید متعلق به همین مدرسه باشد."})
-        if self.teacher_id and self.teacher.role != SchoolAccount.TEACHER:
+        if self.bell_id and self.school_id != self.bell.school_id:
+            raise ValidationError({"bell": "زنگ باید متعلق به همین مدرسه باشد."})
+        # A deputy's own sheet for a bell is stored approved; only teachers wait for approval.
+        if self.teacher_id and self.teacher.role != SchoolAccount.TEACHER and self.status != self.APPROVED:
             raise ValidationError({"teacher": "ثبت‌کننده باید حساب دبیر باشد."})
 
 
@@ -464,14 +540,24 @@ class Attendance(models.Model):
     )
     approved = models.BooleanField("تأییدشده", default=True)
     date = models.DateField("تاریخ")
+    bell = models.ForeignKey(
+        SchoolBell, verbose_name="زنگ", on_delete=models.PROTECT, null=True, blank=True, related_name="records",
+    )
     status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES)
     note = models.CharField("توضیح", max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["-date", "student"]
-        constraints = [models.UniqueConstraint(fields=["student", "date"], name="uniq_student_date")]
+        ordering = ["-date", "bell__number", "student"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "date"], condition=models.Q(bell__isnull=True), name="uniq_student_date",
+            ),
+            models.UniqueConstraint(
+                fields=["student", "date", "bell"], condition=models.Q(bell__isnull=False), name="uniq_student_date_bell",
+            ),
+        ]
         verbose_name = "غیبت/تأخیر"
         verbose_name_plural = "غیبت‌ها و تأخیرها"
 
@@ -504,6 +590,28 @@ class StudentExit(models.Model):
         constraints = [models.UniqueConstraint(fields=["student", "date", "time"], name="uniq_student_exit_time")]
         verbose_name = "خروج از مدرسه"
         verbose_name_plural = "خروج‌ها از مدرسه"
+
+    def clean(self):
+        if self.student_id and self.school_id and self.student.school_id != self.school_id:
+            raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
+
+
+class StudentNote(models.Model):
+    """The deputy's private note about a student, such as breaking a school rule. Parents are not told."""
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="student_notes")
+    student = models.ForeignKey(Student, verbose_name="دانش‌آموز", on_delete=models.CASCADE, related_name="notes")
+    date = models.DateField("تاریخ")
+    text = models.TextField("یادداشت", max_length=1000)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-pk"]
+        verbose_name = "یادداشت دانش‌آموز"
+        verbose_name_plural = "یادداشت‌های دانش‌آموزان"
 
     def clean(self):
         if self.student_id and self.school_id and self.student.school_id != self.school_id:

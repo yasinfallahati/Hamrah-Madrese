@@ -1,50 +1,73 @@
-{% extends "deputy/base.html" %}{% load static %}{% block title %}داشبورد{% endblock %}{% block body_class %}dashboard-view{% endblock %}{% block crumb %}داشبورد{% endblock %}{% block content %}
-<div class="page-head"><div><h1>سلام، خوش آمدید 👋</h1><p class="muted">خلاصه وضعیت حضور و غیاب مدرسه</p></div>
-<div class="actions"><a class="btn ghost" href="{% url 'backup' %}"><svg><use href="#i-download"/></svg>پشتیبان اکسل</a><a class="btn primary" href="{% url 'attendance' %}"><svg><use href="#i-check"/></svg>ثبت حضور و غیاب امروز</a><a class="btn ghost" href="{% url 'attendance_approvals' %}">در انتظار تأیید: {{ pending_attendance_count }}</a></div></div>
+{% extends "deputy/base.html" %}{% load static jalali %}{% block title %}داشبورد{% endblock %}{% block body_class %}dashboard-view{% endblock %}{% block crumb %}داشبورد{% endblock %}{% block content %}
+<div class="day-head">{% include "deputy/_day_nav.html" %}
+ <div class="actions"><a class="btn primary" href="{% url 'attendance' %}"><svg><use href="#i-check"/></svg>ثبت حضور و غیاب امروز</a></div></div>
 {% if provider == 'mock' %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>پیامک این مدرسه هنوز فعال نیست.</b> پیام‌ها فقط در گزارش ثبت می‌شوند و به والدین نمی‌رسند. برای فعال شدن با مدیر سامانه تماس بگیرید.</div></div>{% endif %}
-<div class="stats">
- <div class="stat"><div class="st-ic indigo"><svg><use href="#i-users"/></svg></div><div><span>دانش‌آموز فعال</span><b>{{ n_students }}</b><em class="chip-t flat">{{ n_classes }} کلاس</em></div></div>
- <div class="stat"><div class="st-ic rose"><svg><use href="#i-x"/></svg></div><div><span>غایبین امروز</span><b>{{ n_today_abs }}</b><em class="chip-t {% if trend_abs.dir == 'up' %}bad{% elif trend_abs.dir == 'down' %}good{% else %}flat{% endif %}">{% if trend_abs.dir == 'up' %}▲{% elif trend_abs.dir == 'down' %}▼{% endif %} {{ trend_abs.text }}</em></div></div>
- <div class="stat"><div class="st-ic amber"><svg><use href="#i-clock"/></svg></div><div><span>تأخیر امروز</span><b>{{ n_today_late }}</b><em class="chip-t {% if trend_late.dir == 'up' %}bad{% elif trend_late.dir == 'down' %}good{% else %}flat{% endif %}">{% if trend_late.dir == 'up' %}▲{% elif trend_late.dir == 'down' %}▼{% endif %} {{ trend_late.text }}</em></div></div>
- <div class="stat"><div class="st-ic emerald"><svg><use href="#i-check"/></svg></div><div><span>درصد حضور امروز</span><b>{{ rate }}٪</b><em class="chip-t good">{{ week_sms }} پیامک در ۷ روز</em></div></div>
-</div>
-<div class="grid g-3-2">
- <div class="card"><div class="card-h"><h3>روند غیبت ۷ روز اخیر</h3><span class="muted sm">تعداد غیبت‌های تأییدشده</span></div><div class="chart"><canvas id="cDays"></canvas></div></div>
- <div class="card"><div class="card-h"><h3>غایبین امروز به تفکیک کلاس</h3></div><div class="chart"><canvas id="cToday"></canvas></div></div>
-</div>
-<div class="grid dashboard-chart-footer">
- <div class="card"><div class="card-h"><div><h3>غیبت و تأخیر امروز</h3><span class="muted sm">بر اساس موارد ثبت‌شده</span></div></div>
- {% if n_today_abs or n_today_late %}<div class="chart"><canvas id="cStatus"></canvas></div>{% else %}<div class="chart-empty">هنوز غیبت یا تأخیری برای امروز ثبت نشده است.</div>{% endif %}</div>
- <div class="card"><div class="card-h"><div><h3>روند هفتگی</h3><span class="muted sm">غیبت و تأخیر روزانه</span></div></div><div class="chart"><canvas id="cWeek"></canvas></div></div>
- <div class="card"><div class="card-h"><div><h3>ثبت حضور و غیاب</h3><span class="muted sm">انتخاب کلاس برای امروز</span></div></div><form class="dashboard-class-form" method="get" action="{% url 'attendance' %}"><label for="dashboard-class">کلاس موردنظر</label><select id="dashboard-class" name="class" required><option value="" selected disabled>انتخاب کلاس</option>{% for class_option in dashboard_classes %}<option value="{{ class_option.pk }}">{{ class_option.name }}</option>{% empty %}<option value="" disabled>کلاسی ثبت نشده</option>{% endfor %}</select><button class="btn primary" type="submit"><svg><use href="#i-check"/></svg>ادامه به ثبت حضور</button></form></div>
-</div>
-<div class="grid g-2 dashboard-tables">
- <div class="card"><div class="card-h"><div><h3>پرغیبت‌ترین دانش‌آموزان</h3><span class="muted sm">بیشترین غیبت‌های ثبت‌شده</span></div><a class="sm" href="{% url 'students' %}">همه دانش‌آموزان</a></div>
- {% if top_students %}<div class="tbl"><table><thead><tr><th>رتبه</th><th>دانش‌آموز</th><th>کلاس</th><th>تعداد غیبت</th></tr></thead><tbody>
- {% for student in top_students %}<tr><td><span class="rank-badge">{{ forloop.counter }}</span></td><td><span class="who"><span class="avatar sm">{{ student.first_name|first }}</span>{{ student.full_name }}</span></td><td>{{ student.school_class }}</td><td><span class="badge absent">{{ student.n }} غیبت</span></td></tr>{% endfor %}</tbody></table></div>
- {% else %}{% include "deputy/empty.html" with icon="users" title="هنوز غیبتی ثبت نشده" text="پس از ثبت غیبت‌های تأییدشده، دانش‌آموزان اینجا نمایش داده می‌شوند." %}{% endif %}</div>
- <div class="card"><div class="card-h"><div><h3>غایبین امروز</h3><span class="muted sm">غیبت‌های تأییدشده امروز</span></div><a class="sm" href="{% url 'records' %}">همه سوابق</a></div>
- {% if today_abs %}<div class="tbl"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>وضعیت</th></tr></thead><tbody>
- {% for a in today_abs %}<tr><td><span class="who"><span class="avatar sm">{{ a.student.first_name|first }}</span>{{ a.student.full_name }}</span></td><td>{{ a.student.school_class }}</td><td><span class="badge absent">غایب</span></td></tr>{% endfor %}</tbody></table></div>
- {% else %}{% include "deputy/empty.html" with icon="check" title="امروز غیبتی ثبت نشده" text="همه دانش‌آموزان حاضرند یا هنوز حضور و غیاب ثبت نشده است." %}{% endif %}</div>
-</div>
+
+<section class="verdict is-{{ sd.verdict.tone }}" aria-label="وضعیت این روز">
+ <figure class="day-ring">
+  <svg viewBox="0 0 42 42" role="img" aria-label="{% if sd.hero.rate is not None %}{{ sd.hero.rate|fa }} درصد حضور{% else %}هنوز برگه‌ای نهایی نشده{% endif %}"><circle class="day-ring-track" cx="21" cy="21" r="17"/>{% for part in sd.hero.segments %}<circle class="day-ring-{{ part.kind }}" cx="21" cy="21" r="17" pathLength="100" stroke-dasharray="{{ part.dash }}" stroke-dashoffset="{{ part.offset }}" transform="rotate(-90 21 21)"><title>{{ part.value|fa }}٪</title></circle>{% endfor %}</svg>
+  <figcaption>{% if sd.hero.rate is not None %}<b>{{ sd.hero.rate|fa }}٪</b><small>حضور</small>{% else %}<b>—</b>{% endif %}</figcaption>
+ </figure>
+ <div class="verdict-copy"><h1>{{ sd.verdict.title }}</h1>
+  <div class="verdict-todo">{% if pending_attendance_count %}<a href="{% url 'attendance_approvals' %}">{{ pending_attendance_count|fa }} برگه منتظر تأیید</a>{% endif %}{% if sd.missing_sheets %}<a href="#board-title">{{ sd.missing_sheets|fa }} برگه ثبت نشده</a>{% endif %}{% if sd.midday_students %}<a href="#day-more">{{ sd.midday_students|fa }} نفر بعد از زنگ اول نبوده</a>{% endif %}{% if sd.failed_sms %}<a href="{% url 'sms' %}">{{ sd.failed_sms|fa }} پیامک ناموفق</a>{% endif %}</div></div>
+ <dl class="verdict-facts">
+  <div><dt><i class="f-absent"></i>غایب</dt><dd>{{ sd.absent|fa }}</dd></div>
+  <div><dt><i class="f-late"></i>تأخیر</dt><dd>{{ sd.late|fa }}</dd></div>
+  <div><dt>خروج از مدرسه</dt><dd>{{ sd.exits|fa }}</dd></div>
+  {% if sd.board.has_bells %}<div><dt>برگهٔ نهایی‌شده</dt><dd>{{ sd.done_sheets|fa }}<small> از {{ sd.planned_sheets|fa }}</small></dd></div>{% endif %}
+ </dl>
+</section>
+
+<section class="card board-card" aria-labelledby="board-title">
+ <div class="card-h board-head"><h2 id="board-title">غیبت کلاس‌ها به تفکیک زنگ</h2>
+  {% if sd.board_chart.has_absences %}<ul class="board-legend" aria-label="راهنمای رنگ‌ها">{% for item in sd.board_chart.series %}<li><i style="background:{{ item.color }}"></i>{{ item.label }}</li>{% endfor %}</ul>{% endif %}</div>
+ {% if not sd.board.has_bells %}<p class="board-hint">زنگ‌های مدرسه تعریف نشده و هر کلاس روزی یک برگه دارد. <a href="{% url 'timetable' %}">تعریف زنگ‌ها و برنامهٔ هفتگی</a></p>{% endif %}
+ {% if sd.board_chart.has_absences %}<div class="board-chart"><canvas id="cBoard" role="img" aria-label="نمودار ستونی غیبت هر کلاس به تفکیک زنگ"></canvas></div>
+ {% elif sd.board_chart.has_final %}<p class="day-empty">در برگه‌های نهایی‌شدهٔ این روز غیبتی نیست.</p>
+ {% else %}<p class="day-empty">برای این روز هنوز برگهٔ نهایی‌شده‌ای نیست.</p>{% endif %}
+</section>
+
+<section class="card stat-row{% if not sd.board.has_bells %} no-bells{% endif %}" aria-label="آمار هفت روز اخیر">
+ <div class="stat-cell"><h2>حضور هفت روز اخیر</h2>
+  <ol class="week-rings">{% for ring in sd.trend.rings %}<li><a href="{% url 'dashboard' %}?date={{ ring.date }}" class="week-ring is-{{ ring.ring_tone }}{% if ring.is_day %} is-day{% endif %}" title="{{ ring.absent|fa }} غیبت"><span class="class-ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="15.5"/><circle class="ring-value" cx="18" cy="18" r="15.5" pathLength="100" stroke-dasharray="{{ ring.ring_dash }}" transform="rotate(-90 18 18)"/></svg><i>{% if ring.rate is not None %}{{ ring.rate|fa }}٪{% else %}—{% endif %}</i></span><b>{{ ring.weekday }}</b></a></li>{% endfor %}</ol>
+ </div>
+ {% include "deputy/_share_donut.html" with share=sd.trend.class_share title="سهم کلاس‌ها از غیبت" canvas="cClass" %}
+ {% if sd.board.has_bells %}{% include "deputy/_share_donut.html" with share=sd.trend.bell_share title="سهم زنگ‌ها از غیبت" canvas="cBell" %}{% endif %}
+</section>
+
+<details class="day-more" id="day-more"><summary>جزئیات این روز</summary>
+ <div class="day-grid">
+  <section class="card"><div class="card-h"><h2>نیازمند پیگیری</h2></div>
+   {% if sd.attention %}<ul class="todo">{% for item in sd.attention %}<li class="is-{{ item.tone }}">{% if item.url %}<a href="{{ item.url }}">{% else %}<div>{% endif %}<b>{{ item.title }}</b>{% if item.meta %}<small>{{ item.meta }}</small>{% endif %}{% if item.url %}</a>{% else %}</div>{% endif %}</li>{% endfor %}</ul>
+   {% else %}<p class="day-empty">چیزی برای پیگیری نمانده است.</p>{% endif %}</section>
+  <section class="card"><div class="card-h"><h2>اتفاق‌های این روز</h2></div>
+   {% if sd.feed %}<ol class="feed">{% for item in sd.feed %}<li class="is-{{ item.kind }}"><time>{% if item.time %}{{ item.time|time:"H:i"|fa }}{% endif %}</time><div><b>{{ item.title }}{% if item.amount %}: {{ item.amount|toman }} تومان{% endif %}</b>{% if item.meta %}<small>{{ item.meta }}</small>{% endif %}</div></li>{% endfor %}</ol>
+   {% else %}<p class="day-empty">برای این روز خروج، اطلاعیه یا پیامکی ثبت نشده است.</p>{% endif %}</section>
+  <section class="card"><div class="card-h"><h2>غایبان و تأخیری‌ها</h2><a class="sm" href="{% url 'records' %}">همهٔ سوابق</a></div>
+   {% if sd.absent_rows %}<div class="tbl day-absent"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>غایب</th><th>تأخیر</th></tr></thead><tbody>{% for row in sd.absent_rows %}<tr><td>{{ row.student.full_name }}</td><td>{{ row.student.school_class.name }}</td><td>{% if row.absent %}<span class="badge absent">{% if row.absent_bells %}زنگ {{ row.absent_bells }}{% else %}غایب{% endif %}</span>{% else %}—{% endif %}</td><td>{% if row.late %}<span class="badge late">{% if row.late_bells %}زنگ {{ row.late_bells }}{% else %}تأخیر{% endif %}</span>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+   {% else %}<p class="day-empty">غیبت یا تأخیر نهایی‌شده‌ای برای این روز نیست.</p>{% endif %}</section>
+ </div>
+<section class="card"><div class="card-h"><h2>پرغیبت‌ترین دانش‌آموزان</h2></div>
+ {% if top_students %}<ol class="top-absent">{% for student in top_students %}<li><span>{{ student.full_name }}<small>{{ student.school_class }}</small></span><b>{{ student.n|fa }}</b></li>{% endfor %}</ol>
+ {% else %}<p class="day-empty">هنوز غیبت نهایی‌شده‌ای ثبت نشده است.</p>{% endif %}</section>
+</details>
 {% endblock %}{% block scripts %}<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
 <script>
 const D={{ chart_json|safe }};
-Chart.defaults.font.family="Vazirmatn,Tahoma,sans-serif";Chart.defaults.font.size=11;Chart.defaults.color="#64748b";
-Chart.defaults.plugins.legend.labels.usePointStyle=true;Chart.defaults.plugins.legend.labels.boxWidth=8;Chart.defaults.plugins.legend.rtl=true;
-Chart.defaults.plugins.tooltip.rtl=true;Chart.defaults.plugins.tooltip.backgroundColor="#173449";Chart.defaults.plugins.tooltip.padding=9;Chart.defaults.plugins.tooltip.cornerRadius=9;
-Chart.defaults.maintainAspectRatio=false;
-const P={indigo:'#18384b',teal:'#159a90',mint:'#52bcb0',sky:'#58b9c4'};
-const grid={grid:{color:'rgba(24,56,75,.065)'},border:{display:false},ticks:{precision:0},beginAtZero:true};
-const noGrid={grid:{display:false},border:{display:false}};
-const hex=a=>Math.round(a*255).toString(16).padStart(2,'0');
-function area(c1,a1=.35){return ctx=>{const {ctx:g,chartArea:A}=ctx.chart;if(!A)return c1;const gr=g.createLinearGradient(0,A.top,0,A.bottom);gr.addColorStop(0,c1+hex(a1));gr.addColorStop(1,c1+'00');return gr;}}
-function bars(c1,c2,h){return ctx=>{const {ctx:g,chartArea:A}=ctx.chart;if(!A)return c1;const gr=h?g.createLinearGradient(A.right,0,A.left,0):g.createLinearGradient(0,A.bottom,0,A.top);gr.addColorStop(0,c1);gr.addColorStop(1,c2);return gr;}}
-const mk=(id,cfg)=>new Chart(document.getElementById(id),cfg);
-const bar={borderRadius:7,borderSkipped:false,maxBarThickness:32};
-mk('cDays',{type:'line',data:{labels:D.days,datasets:[{label:'غیبت',data:D.day_vals,borderColor:P.teal,borderWidth:2.5,pointRadius:3,pointHoverRadius:5,pointBackgroundColor:P.teal,pointBorderColor:'#fff',pointBorderWidth:1.5,fill:true,tension:.35,backgroundColor:area(P.teal,.16)}]},options:{plugins:{legend:{display:false}},scales:{x:noGrid,y:grid},interaction:{intersect:false,mode:'index'}}});
-mk('cToday',{type:'bar',data:{labels:D.classes,datasets:[{label:'غایب امروز',data:D.cls_today,backgroundColor:bars('#159a90','#52bcb0'),...bar}]},options:{plugins:{legend:{display:false}},scales:{x:noGrid,y:grid}}});
-if(document.getElementById('cStatus'))mk('cStatus',{type:'doughnut',data:{labels:['غیبت','تأخیر'],datasets:[{data:[D.today_abs,D.today_late],backgroundColor:[P.teal,P.sky],borderColor:'#fff',borderWidth:3,hoverOffset:4,cutout:'72%'}]},options:{plugins:{legend:{position:'right',labels:{padding:12}}}}});
-mk('cWeek',{type:'bar',data:{labels:D.days,datasets:[{label:'غیبت',data:D.week_abs,backgroundColor:bars('#159a90','#52bcb0'),...bar},{label:'تأخیر',data:D.week_late,backgroundColor:bars('#58b9c4','#9bd8d7'),...bar}]},options:{scales:{x:noGrid,y:grid},plugins:{legend:{position:'bottom',labels:{padding:10}}}}});
+if(window.Chart){const fa=n=>Number(n).toLocaleString('fa-IR');
+Chart.defaults.font.family="Vazirmatn,Tahoma,sans-serif";
+const donut=(id,share)=>{const el=document.getElementById(id);if(!el)return;new Chart(el,{type:'doughnut',
+ data:{labels:share.slices.map(s=>s.label),datasets:[{data:share.slices.map(s=>s.n),backgroundColor:share.slices.map(s=>s.color),borderColor:'#fff',borderWidth:3,borderRadius:6,hoverOffset:6,spacing:1}]},
+ options:{cutout:'72%',maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{rtl:true,backgroundColor:'#173449',padding:10,cornerRadius:8,displayColors:false,callbacks:{label:c=>`${c.label}: ${fa(c.parsed)} غیبت`}}}}});};
+donut('cClass',D.class_share);donut('cBell',D.bell_share);
+const boardEl=document.getElementById('cBoard');
+if(boardEl){const B=D.board;
+const totals={id:'totals',afterDatasetsDraw(c){const {ctx,scales:{x,y}}=c;ctx.save();ctx.font='800 13px Vazirmatn,Tahoma,sans-serif';ctx.textAlign='center';ctx.fillStyle='#18343b';B.totals.forEach((t,i)=>{if(t!==null)ctx.fillText(fa(t),x.getPixelForValue(i),y.getPixelForValue(t)-7)});ctx.restore();}};
+new Chart(boardEl,{type:'bar',plugins:[totals],data:{labels:B.labels,datasets:B.series.map(s=>({label:s.label,data:s.data,backgroundColor:s.color,borderColor:'#fff',borderWidth:1,borderRadius:4,borderSkipped:false,maxBarThickness:42,stack:'b'}))},
+ options:{maintainAspectRatio:false,layout:{padding:{top:20}},interaction:{mode:'index',intersect:false},
+  onClick(e,_,c){const hit=c.getElementsAtEventForMode(e,'nearest',{intersect:true},false)[0];if(hit)location.href=B.series[hit.datasetIndex].urls[hit.index]},
+  onHover(e,_,c){e.native.target.style.cursor=c.getElementsAtEventForMode(e,'nearest',{intersect:true},false).length?'pointer':'default'},
+  plugins:{legend:{display:false},tooltip:{rtl:true,backgroundColor:'#173449',padding:10,cornerRadius:8,boxPadding:4,usePointStyle:true,filter:i=>i.parsed.y>0,callbacks:{label:c=>` ${c.dataset.label}: ${fa(c.parsed.y)} غایب`,afterBody:i=>{const r=B.rates[i[0].dataIndex];return r===null?'':`حضور: ${fa(r)}٪`}}}},
+  scales:{x:{reverse:true,stacked:true,grid:{display:false},border:{display:false},ticks:{font:{size:12,weight:'600'},color:'#29454c'}},y:{position:'right',stacked:true,beginAtZero:true,grid:{color:'rgba(24,56,75,.07)'},border:{display:false},ticks:{precision:0,maxTicksLimit:4,callback:v=>fa(v),color:'#8a9aa1'}}}}});}
+}
 </script>{% endblock %}

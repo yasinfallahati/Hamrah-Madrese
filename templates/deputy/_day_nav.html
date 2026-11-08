@@ -1,0 +1,6 @@
+<nav class="day-nav" aria-label="جابه‌جایی بین روزها">
+ <a class="day-nav-btn" href="{% url 'dashboard' %}?date={{ prev_date }}" aria-label="روز قبل"><svg aria-hidden="true"><use href="#i-chev-r"/></svg></a>
+ <p class="day-nav-title">{{ day_title }}</p>
+ <a class="day-nav-btn" href="{% url 'dashboard' %}?date={{ next_date }}" aria-label="روز بعد"><svg aria-hidden="true"><use href="#i-chev-l"/></svg></a>
+ {% if not is_today %}<a class="chip on day-nav-today" href="{% url 'dashboard' %}">برگشت به امروز</a>{% endif %}
+</nav>

@@ -1,0 +1,30 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}زنگ‌ها و برنامهٔ هفتگی{% endblock %}{% block crumb %}زنگ‌ها و برنامهٔ هفتگی{% endblock %}{% block content %}
+<div class="page-head"><div><h1>زنگ‌ها و برنامهٔ هفتگی</h1><p class="muted">زنگ‌های مدرسه را تعریف کنید و برای هر کلاس مشخص کنید هر زنگ چه درسی با کدام دبیر است. بعد از این، حضور و غیاب و پیامک غیبت برای هر زنگ جدا انجام می‌شود.</p></div></div>
+<div class="grid g-2-3 tt-top">
+<section class="card"><div class="card-h"><h3>زنگ‌های مدرسه</h3></div>
+ {% if bell_rows %}<div class="tt-bells">{% for bell, form in bell_rows %}<form method="post" class="tt-bell-row">{% csrf_token %}<input type="hidden" name="class" value="{{ klass.pk }}"><input type="hidden" name="bell" value="{{ bell.pk }}">
+  <label class="tt-num">شماره{{ form.number }}</label><label>شروع{{ form.start_time }}</label><label>پایان{{ form.end_time }}</label>
+  <button class="btn ghost sm" name="action" value="update_bell">ذخیره</button><button class="btn ghost sm" name="action" value="delete_bell" formnovalidate onclick="return confirm('این زنگ حذف شود؟')">حذف</button></form>{% endfor %}</div>
+ {% else %}<p class="muted sm">هنوز زنگی تعریف نشده است. تا وقتی زنگی نباشد، حضور و غیاب روزانه و برای هر کلاس یک برگه است.</p>{% endif %}
+ <form method="post" class="tt-bell-row tt-bell-new">{% csrf_token %}<input type="hidden" name="action" value="add_bell"><input type="hidden" name="class" value="{{ klass.pk }}">
+  <label class="tt-num">شماره{{ bell_form.number }}</label><label>شروع{{ bell_form.start_time }}</label><label>پایان{{ bell_form.end_time }}</label><button class="btn primary sm">افزودن زنگ</button>
+  {% for errors in bell_form.errors.values %}<span class="field-error tt-error">{{ errors.0 }}</span>{% endfor %}</form>
+</section>
+<section class="card"><div class="card-h"><h3>برنامهٔ هر دبیر</h3></div>
+ {% if teachers %}<div class="chips tt-chips">{% for t in teachers %}<a class="chip{% if teacher == t %} on{% endif %}" href="?class={{ klass.pk }}&teacher={{ t.pk }}#teacher-week">{{ t.user.get_full_name|default:t.user.username }}</a>{% endfor %}</div>{% else %}<p class="muted sm">هنوز حساب دبیری ساخته نشده است.</p>{% endif %}
+ {% if teacher %}<div class="tbl tt-week" id="teacher-week"><table><thead><tr><th>روز</th>{% for bell in bells %}<th>{{ bell }}</th>{% endfor %}</tr></thead><tbody>{% for row in teacher_week %}<tr><th scope="row">{{ row.label }}</th>{% for text in row.cells %}<td>{{ text|default:"" }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% elif teachers %}<p class="muted sm">یک دبیر را انتخاب کنید تا برنامهٔ هفتگی‌اش را ببینید.</p>{% endif %}
+</section>
+</div>
+<section class="card" id="grid"><div class="card-h"><h3>برنامهٔ هفتگی کلاس{% if klass %} {{ klass.name }}{% endif %}</h3></div>
+ <div class="chips tt-chips">{% for c in classes %}<a class="chip{% if c == klass %} on{% endif %}" href="?class={{ c.pk }}#grid">{{ c.name }}</a>{% endfor %}</div>
+ {% if not klass %}{% include "deputy/empty.html" with icon="layers" title="هنوز کلاسی تعریف نشده" text="از بخش دانش‌آموزان یک کلاس بسازید." %}
+ {% elif not bells %}<p class="muted">اول زنگ‌های مدرسه را در همین صفحه تعریف کنید.</p>
+ {% elif not options %}<p class="muted">برای کلاس {{ klass.name }} هنوز درسی به دبیری تخصیص داده نشده است. از <a href="{% url 'teachers' %}">دبیران و تخصیص درس</a> تخصیص بدهید.</p>
+ {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_grid"><input type="hidden" name="class" value="{{ klass.pk }}">
+  <div class="tbl tt-grid"><table><thead><tr><th>روز</th>{% for bell in bells %}<th>{{ bell }}<small>{{ bell.time_range }}</small></th>{% endfor %}</tr></thead><tbody>
+  {% for row in grid %}<tr><th scope="row">{{ row.label }}</th>{% for cell in row.cells %}<td{% if cell.clash %} class="is-clash"{% endif %}><select name="slot_{{ row.weekday }}_{{ cell.bell.pk }}" aria-label="{{ row.label }}، {{ cell.bell }}"><option value="">—</option>{% for a in options %}<option value="{{ a.pk }}"{% if cell.chosen == a.pk %} selected{% endif %}>{{ a.subject.name }}، {{ a.school_account.user.get_full_name|default:a.school_account.user.username }}</option>{% endfor %}</select></td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  <div class="sticky-save"><span class="muted sm">اگر دبیری هم‌زمان در کلاس دیگری باشد، برنامه ذخیره نمی‌شود و خانهٔ مشکل‌دار قرمز می‌شود.</span><button class="btn primary">ذخیرهٔ برنامهٔ کلاس</button></div>
+ </form>{% endif %}
+</section>
+{% endblock %}

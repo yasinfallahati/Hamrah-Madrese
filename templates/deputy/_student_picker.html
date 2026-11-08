@@ -1,0 +1,14 @@
+<div class="student-picker">
+ <input type="search" class="student-find" maxlength="60" placeholder="جستجوی نام…" aria-label="جستجوی دانش‌آموز" aria-controls="{{ picker_id }}">
+ <select id="{{ picker_id }}" name="student" required>
+  <option value="">انتخاب دانش‌آموز</option>
+  {% regroup students by school_class as groups %}{% for group in groups %}<optgroup label="{{ group.grouper.name }}">{% for s in group.list %}<option value="{{ s.pk }}"{% if chosen == s.pk|stringformat:"s" %} selected{% endif %}>{{ s.full_name }}{% if show_missing_mobile and not s.parent_mobile %} (بدون شمارهٔ ولی){% endif %}</option>{% endfor %}</optgroup>{% endfor %}
+ </select>
+</div>
+<script>
+(()=>{const box=document.currentScript.previousElementSibling,find=box.querySelector('.student-find'),select=box.querySelector('select');
+const norm=s=>s.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
+find.addEventListener('input',()=>{const q=norm(find.value);let first=null;
+select.querySelectorAll('optgroup').forEach(g=>{let shown=0;g.querySelectorAll('option').forEach(o=>{const hit=!q||norm(o.textContent+' '+g.label).includes(q);o.hidden=!hit;if(hit){shown++;first=first||o}});g.hidden=!shown});
+const current=select.selectedOptions[0];if(q&&first&&(!current||!current.value||current.hidden))first.selected=true;});})();
+</script>

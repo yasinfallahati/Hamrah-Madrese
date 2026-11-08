@@ -39,7 +39,8 @@ marketing/       سورس ویدیوی معرفی با Remotion
 | `deputy/platform_admin.py` | پنل سوپرادمین |
 | `deputy/forms.py` | فرم‌ها و اعتبارسنجی با Django Forms |
 | `deputy/urls.py` | مسیرهای برنامه |
-| `deputy/context_processors.py` | داده‌های مشترک منو و نوار کناری |
+| `deputy/context_processors.py` | داده‌های مشترک منو، نوار کناری و تقویم |
+| `deputy/school_day.py` | محاسبهٔ وضعیت یک روز مدرسه برای داشبورد |
 | `deputy/seo.py` | تگ‌های سئو، داده‌های ساخت‌یافته، `robots.txt` و `sitemap.xml` |
 | `deputy/sms.py` | ارسال پیامک و محاسبهٔ اعتبار |
 | `deputy/excel.py` | ورود و خروج فایل Excel |

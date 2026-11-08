@@ -1,0 +1,4 @@
+{% load jalali %}<section class="rail-card now-rail" aria-labelledby="now-title">
+ <div class="rail-card-head"><div><span class="rail-eyebrow">{{ now.caption }}</span><h2 id="now-title">دبیرها الان کجا هستند</h2></div></div>
+ <ul class="now-list">{% for row in now.rows %}<li{% if not row.shown %} class="is-free"{% endif %}{% if row.next %} title="{{ now.next_bell }}: {{ row.next.school_class.name }}، {{ row.next.assignment.subject.name }}"{% endif %}><b>{{ row.name }}</b>{% if row.shown %}<span>{{ row.shown.school_class.name }}<small>{{ row.shown.assignment.subject.name }}</small></span>{% else %}<span>آزاد</span>{% endif %}</li>{% endfor %}</ul>
+</section>

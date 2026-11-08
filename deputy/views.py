@@ -46,7 +46,9 @@ from .forms import (
     EXIT_REASONS,
     SMSChargeForm,
     SMSSettingsForm,
+    SchoolBellForm,
     StudentExitForm,
+    StudentNoteForm,
     SchoolSignupForm,
     SupportMessageForm,
     SchoolSubjectForm,
@@ -68,6 +70,7 @@ from .models import (
     ReportCard,
     ReportCardItem,
     SchoolAccount,
+    SchoolBell,
     SchoolClass,
     SchoolSubject,
     SupportThread,
@@ -76,8 +79,14 @@ from .models import (
     Student,
     StudentExit,
     StudentGrade,
+    StudentNote,
     TeachingAssignment,
+    TimetableSlot,
+    WEEKDAY_CHOICES,
+    weekday_index,
 )
+from .context_processors import parse_month_key, rail_calendar
+from .school_day import default_bell, school_day, sheet_url, teacher_day, week_grid
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import (
     alert_platform_admin,
@@ -92,8 +101,8 @@ from .sms import (
 )
 from .subject_catalog import subject_sort_key
 from .utils import (
-    JMONTHS, clean_search, client_ip, current_school_year, fa_number, fill_template, jalali, json_for_script,
-    parse_jalali, report_period, score_text,
+    JMONTHS, clean_search, client_ip, current_school_year, fa_number, fill_template, jalali, jalali_display,
+    json_for_script, parse_jalali, report_period, score_text,
 )
 from .word import report_card_docx as report_card_docx_bytes
 
@@ -141,7 +150,7 @@ def school_registration(request):
 CATALOG_FEATURES = [
     {
         "title": "حضور و غیاب روزانه",
-        "text": "حاضر، غایب و تأخیر هر دانش‌آموز با یک لمس ثبت می‌شود و تاریخ‌ها شمسی است. بعد از ثبت، برای غایبان پیامک می‌رود.",
+        "text": "حاضر، غایب و تأخیر هر دانش‌آموز با یک لمس و برای هر زنگ جدا ثبت می‌شود و تاریخ‌ها شمسی است. بعد از تأیید معاون، برای هر دانش‌آموز غایب روزی یک پیامک می‌رود.",
         "image": "images/catalog/attendance.webp",
         "alt": "صفحهٔ ثبت حضور و غیاب روزانهٔ یک کلاس",
     },
@@ -558,11 +567,11 @@ def attendance_approvals(request):
     submissions = AttendanceSubmission.objects.filter(
         school=request.school,
     ).select_related(
-        "school_class", "teacher__user", "approved_by",
+        "school_class", "teacher__user", "approved_by", "bell",
     ).prefetch_related(
         "records__student",
     )
-    pending = submissions.filter(status=AttendanceSubmission.PENDING)
+    pending = list(submissions.filter(status=AttendanceSubmission.PENDING))
     history = submissions.exclude(status=AttendanceSubmission.PENDING)[:50]
     return render(request, "deputy/attendance_approvals.html", {
         "pending": pending,
@@ -592,23 +601,9 @@ def attendance_approval_action(request, pk, action):
             submission.save(update_fields=["status", "approved_by", "approved_at"])
             messages.success(request, "برگه برای اصلاح به دبیر برگشت داده شد.")
             return redirect("attendance_approvals")
+        records = _approve_submission(submission, request.user)
 
-        records = list(submission.records.filter(approved=False).select_related(
-            "student", "student__school_class",
-        ))
-        for record in records:
-            record.approved = True
-        Attendance.objects.bulk_update(records, ["approved"])
-        submission.status = AttendanceSubmission.APPROVED
-        submission.approved_by = request.user
-        submission.approved_at = timezone.now()
-        submission.save(update_fields=["status", "approved_by", "approved_at"])
-
-    cfg = SMSSettings.get(request.school)
-    queued = [
-        _queue_attendance_sms(cfg, record, submission.school_class.name, request.school) for record in records
-    ]
-    counts = _send_attendance_sms([pk for pk in queued if pk])
+    counts = _send_attendance_sms(_queue_sheet_sms(request.school, submission, records))
     messages.success(
         request,
         f"حضور و غیاب تأیید شد ({counts['sent']} پیامک ارسال‌شده، "
@@ -617,17 +612,66 @@ def attendance_approval_action(request, pk, action):
     return redirect("attendance_approvals")
 
 
+@school_required
+@deputy_only
+@require_POST
+def attendance_approve_all(request):
+    """Approve every waiting sheet at once; with bells a school can have dozens a day."""
+    with transaction.atomic():
+        sheets = list(AttendanceSubmission.objects.select_for_update().filter(
+            school=request.school, status=AttendanceSubmission.PENDING,
+        ))
+        approved = [(sheet, _approve_submission(sheet, request.user)) for sheet in sheets]
+    if not approved:
+        messages.info(request, "برگه‌ای در انتظار تأیید نیست.")
+        return redirect("attendance_approvals")
+    queued = [pk for sheet, records in approved for pk in _queue_sheet_sms(request.school, sheet, records)]
+    counts = _send_attendance_sms(queued)
+    messages.success(
+        request,
+        f"{fa_number(len(approved))} برگه تأیید شد ({counts['sent']} پیامک ارسال‌شده، "
+        f"{counts['simulated']} شبیه‌سازی، {counts['failed']} ناموفق{_waiting_note(counts)}).",
+    )
+    return redirect("attendance_approvals")
+
+
+def _approve_submission(submission, user):
+    """Make a waiting sheet final and return its records; call it inside a transaction."""
+    records = list(submission.records.filter(approved=False).select_related("student", "student__school_class"))
+    for record in records:
+        record.approved = True
+    Attendance.objects.bulk_update(records, ["approved"])
+    submission.status = AttendanceSubmission.APPROVED
+    submission.approved_by = user
+    submission.approved_at = timezone.now()
+    submission.save(update_fields=["status", "approved_by", "approved_at"])
+    return records
+
+
+def _queue_sheet_sms(school, submission, records):
+    """Queue the texts of one approved sheet and return their ids."""
+    cfg = SMSSettings.get(school)
+    queued = [_queue_attendance_sms(cfg, record, submission.school_class.name, school) for record in records]
+    return [pk for pk in queued if pk]
+
+
 # Parents' texts already on their way or delivered; a failed one is sent again when attendance is saved again.
 ATTENDANCE_SMS_STATES = ["sent", "simulated", "queued", "sending"]
 
 
 def _queue_attendance_sms(cfg, record, class_name, school):
-    """Queue the parent's absence or lateness text and return its id, or None when none is due."""
+    """Queue the parent's text and return its id, or None when none is due.
+
+    Parents get one text per child and day, however many bells the child misses; the later
+    bells are only kept in the records.
+    """
     wanted = cfg.send_on_absent if record.status == Attendance.ABSENT else cfg.send_on_late
     phone = record.student.parent_mobile
     if not wanted or not phone:
         return None
-    if record.sms_logs.filter(kind=record.status, status__in=ATTENDANCE_SMS_STATES).exists():
+    if SMSLog.objects.filter(
+        student=record.student, kind=record.status, attendance__date=record.date, status__in=ATTENDANCE_SMS_STATES,
+    ).exists():
         return None
     template = cfg.absent_template if record.status == Attendance.ABSENT else cfg.late_template
     text = fill_template(template, name=record.student.full_name, klass=class_name, date=jalali(record.date))
@@ -666,6 +710,36 @@ def _attendance_day(request, today):
     return day, None
 
 
+def _attendance_bell(request, school, day, today):
+    """The school's bells and the one this attendance page is about; (no bells, None) without bells."""
+    bells = list(school.bells.all())
+    if not bells:
+        return [], None
+    raw = request.POST.get("bell") or request.GET.get("bell")
+    if raw:
+        bell = next((item for item in bells if item.pk == _int_param(raw)), None)
+        if bell is None:
+            raise Http404
+        return bells, bell
+    if day == today:
+        return bells, default_bell(bells, timezone.localtime().time())
+    return bells, bells[0]
+
+
+def _bell_tabs(school, klass, day, bells, chosen, base_url):
+    """One link per bell of a class's day, marked by the state of its sheet."""
+    states = dict(AttendanceSubmission.objects.filter(
+        school=school, school_class=klass, date=day, bell__isnull=False,
+    ).values_list("bell_id", "status"))
+    return [
+        {
+            "bell": bell, "on": bell == chosen, "state": states.get(bell.pk, ""),
+            "url": f"{base_url}?class={klass.pk}&date={jalali(day)}&bell={bell.pk}",
+        }
+        for bell in bells
+    ]
+
+
 MAX_ID_DIGITS = 18
 
 
@@ -679,13 +753,6 @@ def _xlsx(data, name):
     r = HttpResponse(data, content_type=XLSX)
     r["Content-Disposition"] = f'attachment; filename="{name}"'
     return r
-
-
-def _trend(now, before):
-    if before == 0:
-        return {"dir": "up" if now else "flat", "text": f"+{now} نسبت به دیروز" if now else "بدون تغییر"}
-    pct = round((now - before) * 100 / before)
-    return {"dir": "up" if pct > 0 else ("down" if pct < 0 else "flat"), "text": f"{'+' if pct > 0 else ''}{pct}٪ نسبت به دیروز"}
 
 
 def home(request):
@@ -706,88 +773,229 @@ def home(request):
 
 @school_required
 def dashboard(request):
+    today = timezone.localdate()
+    day = today
+    raw_date = request.GET.get("date")
+    if raw_date:
+        day = parse_jalali(raw_date) or today
+        if parse_jalali(raw_date) is None:
+            messages.error(request, "تاریخ نامعتبر است؛ مثال: 1405/07/28")
+    now = timezone.localtime().time()
+    nav = {
+        "day": day,
+        "is_today": day == today,
+        "day_title": jalali_display(day, include_weekday=True),
+        "prev_date": jalali(day - timedelta(days=1)),
+        "next_date": jalali(day + timedelta(days=1)),
+    }
     if request.school_account.role == SchoolAccount.TEACHER:
         assignments = TeachingAssignment.objects.filter(
             school_account=request.school_account,
         ).select_related("school_class", "subject")
         return render(request, "deputy/teacher_dashboard.html", {
+            **nav,
             "assignments": assignments,
             "school": request.school,
+            "teacher_day": teacher_day(request.school_account, request.school, day, today, now),
         })
 
-    today = timezone.localdate()
     school = request.school
-    qs = Attendance.objects.filter(school=school, approved=True)
-    today_abs = qs.filter(date=today, status="absent").select_related("student__school_class")
-    classes = SchoolClass.objects.filter(school=school).annotate(
-        absent=Count("students__records", filter=Q(students__records__approved=True, students__records__status="absent")),
-        late=Count("students__records", filter=Q(students__records__approved=True, students__records__status="late")),
-        today=Count("students__records", filter=Q(
-            students__records__approved=True,
-            students__records__status="absent",
-            students__records__date=today,
-        )),
-    )
-    # last 30 days
-    start = today - timedelta(days=29)
-    daily = Counter(qs.filter(date__range=(start, today), status="absent").values_list("date", flat=True))
-    day_labels = [jalali(start + timedelta(days=i), "%m/%d") for i in range(30)]
-    day_values = [daily.get(start + timedelta(days=i), 0) for i in range(30)]
-    week_start = today - timedelta(days=6)
-    week_counts = {
-        week_start + timedelta(days=i): {Attendance.ABSENT: 0, Attendance.LATE: 0}
-        for i in range(7)
-    }
-    for record_date, status, count in qs.filter(
-        date__range=(week_start, today),
-    ).values_list("date", "status").annotate(count=Count("id")):
-        week_counts[record_date][status] = count
-    week_labels = [jalali(week_start + timedelta(days=i), "%m/%d") for i in range(7)]
-    week_abs = [week_counts[week_start + timedelta(days=i)][Attendance.ABSENT] for i in range(7)]
-    week_late = [week_counts[week_start + timedelta(days=i)][Attendance.LATE] for i in range(7)]
-    # monthly (jalali), last 8 months that have data
-    months = {}
-    for d, st in qs.values_list("date", "status"):
-        k = jalali(d, "%Y/%m")
-        months.setdefault(k, [0, 0])[0 if st == "absent" else 1] += 1
-    mkeys = sorted(months)[-8:]
-    top = (Student.objects.filter(school=school).annotate(
+    data = school_day(school, day, today, now)
+    top = Student.objects.filter(school=school).annotate(
         n=Count("records", filter=Q(records__approved=True, records__status="absent")),
-    )
-           .filter(n__gt=0).order_by("-n")[:8])
+    ).filter(n__gt=0).order_by("-n")[:6]
     chart = {
-        "classes": [c.name for c in classes], "cls_abs": [c.absent for c in classes], "cls_late": [c.late for c in classes],
-        "cls_today": [c.today for c in classes],
-        "days": week_labels, "day_vals": week_abs, "week_abs": week_abs, "week_late": week_late,
-        "month_days": day_labels, "month_day_vals": day_values,
-        "months": mkeys, "m_abs": [months[k][0] for k in mkeys], "m_late": [months[k][1] for k in mkeys],
-        "top": [s.full_name for s in top], "top_n": [s.n for s in top],
+        **{key: value for key, value in data["trend"].items() if key != "rings"},
+        "today_abs": data["absent"], "today_late": data["late"],
+        "board": data["board_chart"],
     }
-    n_today_abs = today_abs.count()
-    n_today_late = qs.filter(date=today, status="late").count()
-    chart["today_abs"], chart["today_late"] = n_today_abs, n_today_late
-    ctx = {
-        "today_j": jalali(today, "%A %d %B %Y"),
-        "n_students": Student.objects.filter(school=school, is_active=True).count(),
-        "n_classes": SchoolClass.objects.filter(school=school).count(),
-        "n_today_abs": n_today_abs,
-        "n_today_late": n_today_late,
-        "n_sms": SMSLog.objects.filter(school=school).count(),
-        "trend_abs": _trend(qs.filter(date=today, status="absent").count(), qs.filter(date=today - timedelta(days=1), status="absent").count()),
-        "trend_late": _trend(qs.filter(date=today, status="late").count(), qs.filter(date=today - timedelta(days=1), status="late").count()),
-        "week_sms": SMSLog.objects.filter(school=school, created_at__date__gte=today - timedelta(days=6)).count(),
-        "rate": round(100 * (1 - today_abs.count() / max(Student.objects.filter(school=school, is_active=True).count(), 1)), 1),
-        "today_abs": today_abs,
+    return render(request, "deputy/dashboard.html", {
+        **nav,
+        "sd": data,
         "top_students": top,
-        "dashboard_classes": SchoolClass.objects.filter(school=school),
         "chart_json": json_for_script(chart),
         "provider": provider_name(school),
         "school": school,
         "pending_attendance_count": AttendanceSubmission.objects.filter(
             school=school, status=AttendanceSubmission.PENDING,
         ).count(),
+    })
+
+
+@school_required
+def calendar_month(request):
+    """One month of the side calendar, for its previous and next buttons."""
+    today = timezone.localdate()
+    year, month = parse_month_key(request.GET.get("month"), today)
+    return render(request, "deputy/_rail_calendar.html", {
+        "cal": rail_calendar(
+            request.school, request.school_account, year, month, today, parse_jalali(request.GET.get("date")),
+        ),
+    })
+
+
+# ---------- notes about students
+@school_required
+@deputy_only
+def notes(request):
+    school = request.school
+    today = timezone.localdate()
+    form = StudentNoteForm(
+        request.POST or None, school=school, today=today, initial={"student": _int_param(request.GET.get("student"))},
+    )
+    if request.method == "POST" and form.is_valid():
+        note = form.save(commit=False)
+        note.school = school
+        note.created_by = request.user
+        note.save()
+        messages.success(request, f"یادداشت {note.student.full_name} ثبت شد.")
+        return redirect(f"{reverse('notes')}?student={note.student_id}")
+    rows = StudentNote.objects.filter(school=school).select_related("student__school_class", "created_by")
+    student = Student.objects.filter(school=school, pk=_int_param(request.GET.get("student"))).select_related("school_class").first()
+    klass = SchoolClass.objects.filter(school=school, pk=_int_param(request.GET.get("class"))).first()
+    query = clean_search(request.GET.get("q"))
+    if student:
+        rows = rows.filter(student=student)
+    if klass:
+        rows = rows.filter(student__school_class=klass)
+    if query:
+        rows = rows.filter(Q(student__first_name__icontains=query) | Q(student__last_name__icontains=query) | Q(text__icontains=query))
+    return render(request, "deputy/notes.html", {
+        "form": form,
+        "note_students": form.fields["student"].queryset,
+        "page": Paginator(rows, 30).get_page(request.GET.get("page")),
+        "student": student,
+        "klass": klass,
+        "query": query,
+        "classes": SchoolClass.objects.filter(school=school),
+    })
+
+
+@school_required
+@deputy_only
+@require_POST
+def note_delete(request, pk):
+    get_object_or_404(StudentNote, pk=pk, school=request.school).delete()
+    messages.success(request, "یادداشت حذف شد.")
+    return _back(request, "notes")
+
+
+# ---------- bells & weekly timetable
+def _timetable_context(school, klass, teacher, bell_form=None, selected=None, clashes=()):
+    bells = list(school.bells.all())
+    classes = list(SchoolClass.objects.filter(school=school))
+    teachers = list(SchoolAccount.objects.filter(school=school, role=SchoolAccount.TEACHER, is_active=True).select_related("user"))
+    options, grid = [], []
+    if klass and bells:
+        options = list(TeachingAssignment.objects.filter(school_class=klass).select_related("subject", "school_account__user"))
+        if selected is None:
+            selected = {(s.weekday, s.bell_id): s.assignment_id for s in TimetableSlot.objects.filter(school_class=klass)}
+        clashes = set(clashes)
+        grid = [
+            {"weekday": weekday, "label": label, "cells": [
+                {"bell": bell, "chosen": selected.get((weekday, bell.pk)), "clash": (weekday, bell.pk) in clashes}
+                for bell in bells
+            ]}
+            for weekday, label in WEEKDAY_CHOICES
+        ]
+    teacher_week = []
+    if teacher and bells:
+        slots = TimetableSlot.objects.filter(teacher=teacher).select_related("assignment__subject", "school_class")
+        teacher_week = week_grid(slots, bells, lambda slot: f"{slot.school_class.name}، {slot.assignment.subject.name}")
+    return {
+        "bells": bells,
+        "bell_rows": [(bell, SchoolBellForm(instance=bell, school=school, prefix=f"bell{bell.pk}")) for bell in bells],
+        "bell_form": bell_form or SchoolBellForm(school=school, initial={"number": len(bells) + 1}),
+        "classes": classes, "klass": klass, "teachers": teachers, "teacher": teacher,
+        "options": options, "grid": grid, "teacher_week": teacher_week,
     }
-    return render(request, "deputy/dashboard.html", ctx)
+
+
+def _save_timetable(request, school, klass, bells):
+    """Replace a class's week; nothing changes when a teacher would be in two classes at once.
+
+    Returns (selected cells, clashing cells); no clashes means it was saved.
+    """
+    assignments = {
+        a.pk: a for a in TeachingAssignment.objects.filter(school_class=klass).select_related("school_account__user")
+    }
+    chosen = {}
+    for weekday, _ in WEEKDAY_CHOICES:
+        for bell in bells:
+            raw = _int_param(request.POST.get(f"slot_{weekday}_{bell.pk}"))
+            if raw and raw in assignments:
+                chosen[(weekday, bell.pk)] = raw
+    busy = TimetableSlot.objects.filter(
+        school_class__school=school,
+        teacher__in={assignments[pk].school_account_id for pk in chosen.values()},
+    ).exclude(school_class=klass).select_related("school_class", "bell", "teacher__user")
+    busy_at = {(slot.teacher_id, slot.weekday, slot.bell_id): slot for slot in busy}
+    clashes = []
+    days = dict(WEEKDAY_CHOICES)
+    for (weekday, bell_id), pk in chosen.items():
+        slot = busy_at.get((assignments[pk].school_account_id, weekday, bell_id))
+        if slot:
+            clashes.append((weekday, bell_id))
+            name = slot.teacher.user.get_full_name() or slot.teacher.user.username
+            messages.error(request, f"{name} در {days[weekday]}، {slot.bell} در کلاس {slot.school_class.name} درس دارد.")
+    if clashes:
+        return chosen, clashes
+    with transaction.atomic():
+        TimetableSlot.objects.filter(school_class=klass).delete()
+        TimetableSlot.objects.bulk_create([
+            TimetableSlot(
+                assignment_id=pk, weekday=weekday, bell_id=bell_id,
+                school_class=klass, teacher_id=assignments[pk].school_account_id,
+            )
+            for (weekday, bell_id), pk in chosen.items()
+        ])
+    return chosen, []
+
+
+@school_required
+@deputy_only
+def timetable(request):
+    school = request.school
+    classes = SchoolClass.objects.filter(school=school)
+    klass = classes.filter(pk=_int_param(request.POST.get("class") or request.GET.get("class"))).first() or classes.first()
+    teacher = SchoolAccount.objects.filter(
+        school=school, role=SchoolAccount.TEACHER, pk=_int_param(request.GET.get("teacher")),
+    ).first()
+    here = f"{reverse('timetable')}?class={klass.pk}" if klass else reverse("timetable")
+    bell_form, selected, clashes = None, None, ()
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add_bell":
+            bell_form = SchoolBellForm(request.POST, school=school)
+            if bell_form.is_valid():
+                bell = bell_form.save()
+                messages.success(request, f"{bell} ثبت شد.")
+                return redirect(here)
+        elif action in ("update_bell", "delete_bell"):
+            bell = get_object_or_404(SchoolBell, pk=_int_param(request.POST.get("bell")), school=school)
+            if action == "delete_bell":
+                if bell.records.exists() or bell.attendance_submissions.exists():
+                    messages.error(request, f"{bell} سابقهٔ حضور و غیاب دارد و حذف نمی‌شود؛ ساعتش را ویرایش کنید.")
+                else:
+                    bell.delete()
+                    messages.success(request, "زنگ حذف شد.")
+                return redirect(here)
+            form = SchoolBellForm(request.POST, instance=bell, school=school, prefix=f"bell{bell.pk}")
+            if form.is_valid():
+                form.save()
+                messages.success(request, f"{bell} به‌روز شد.")
+            else:
+                for errors in form.errors.values():
+                    messages.error(request, errors[0])
+            return redirect(here)
+        elif action == "save_grid" and klass:
+            selected, clashes = _save_timetable(request, school, klass, list(school.bells.all()))
+            if not clashes:
+                messages.success(request, f"برنامهٔ کلاس {klass.name} ذخیره شد.")
+                return redirect(here)
+        else:
+            messages.error(request, "درخواست نامعتبر است.")
+    return render(request, "deputy/timetable.html", _timetable_context(school, klass, teacher, bell_form, selected, clashes))
 
 
 # ---------- students & classes
@@ -903,26 +1111,35 @@ def teacher_attendance(request):
         if request.method == "POST":
             return redirect(request.path)
 
+    bells, bell = _attendance_bell(request, request.school, day, today)
+    if request.method == "POST" and bells and not request.POST.get("bell"):
+        messages.error(request, "زنگ برگه مشخص نیست؛ زنگ را انتخاب کنید.")
+        return redirect(request.path)
     class_id = request.POST.get("class") or request.GET.get("class")
     if class_id:
         klass = get_object_or_404(classes, pk=_int_param(class_id))
     else:
-        klass = classes.first()
+        # Without a choice, open the class this teacher has in this bell.
+        slot = TimetableSlot.objects.filter(
+            teacher=request.school_account, weekday=weekday_index(day), bell=bell,
+        ).select_related("school_class").first() if bell else None
+        klass = slot.school_class if slot else classes.first()
     if not klass:
         return render(request, "deputy/teacher_attendance.html", {
             "classes": classes, "klass": None, "rows": [], "date_j": jalali(day),
         })
+    here = f"{request.path}?class={klass.pk}&date={jalali(day)}" + (f"&bell={bell.pk}" if bell else "")
 
     submission = AttendanceSubmission.objects.filter(
-        school=request.school, school_class=klass, date=day,
+        school=request.school, school_class=klass, date=day, bell=bell,
     ).first()
     if submission and submission.status == AttendanceSubmission.PENDING:
         if submission.teacher_id != request.school_account.pk and request.method == "POST":
             messages.error(request, "این حضور و غیاب را دبیر دیگری ثبت کرده است.")
-            return redirect(f"{request.path}?class={klass.pk}&date={jalali(day)}")
+            return redirect(here)
     if submission and submission.status == AttendanceSubmission.APPROVED and request.method == "POST":
         messages.error(request, "حضور و غیاب این کلاس قبلاً تأیید شده است.")
-        return redirect(f"{request.path}?class={klass.pk}&date={jalali(day)}")
+        return redirect(here)
 
     students = list(klass.students.filter(is_active=True))
     submitted_records = {}
@@ -939,16 +1156,17 @@ def teacher_attendance(request):
             for student in students
         ):
             messages.error(request, "وضعیت حضور و غیاب نامعتبر است.")
-            return redirect(f"{request.path}?class={klass.pk}&date={jalali(day)}")
+            return redirect(here)
         prior_approved = Attendance.objects.filter(
             school=request.school,
             student__school_class=klass,
             date=day,
+            bell=bell,
             approved=True,
         ).exists()
         if prior_approved:
             messages.error(request, "برای این کلاس و تاریخ، حضور و غیاب تأییدشده وجود دارد.")
-            return redirect(f"{request.path}?class={klass.pk}&date={jalali(day)}")
+            return redirect(here)
 
         with transaction.atomic():
             if submission is None:
@@ -957,6 +1175,7 @@ def teacher_attendance(request):
                     school_class=klass,
                     teacher=request.school_account,
                     date=day,
+                    bell=bell,
                 )
             elif submission.status == AttendanceSubmission.REJECTED:
                 submission.status = AttendanceSubmission.PENDING
@@ -982,11 +1201,12 @@ def teacher_attendance(request):
                         student=student,
                         submission=submission,
                         date=day,
+                        bell=bell,
                         status=value,
                         approved=False,
                     )
         messages.success(request, "حضور و غیاب برای تأیید معاون ارسال شد؛ پیامک پس از تأیید می‌رود.")
-        return redirect(f"{request.path}?class={klass.pk}&date={jalali(day)}")
+        return redirect(here)
 
     status_by_student = {
         student.pk: record.status
@@ -995,6 +1215,9 @@ def teacher_attendance(request):
     }
     rows = [(student, status_by_student.get(student.pk, "present")) for student in students]
     return render(request, "deputy/teacher_attendance.html", {
+        "bell": bell,
+        "bell_tabs": _bell_tabs(request.school, klass, day, bells, bell, request.path) if bells else [],
+        "lessons": teacher_day(request.school_account, request.school, day, today, timezone.localtime().time())["lessons"],
         "classes": classes,
         "klass": klass,
         "rows": rows,
@@ -1061,6 +1284,23 @@ def teacher_grades(request, assignment_id):
 
 
 # ---------- attendance
+def _deputy_sheet(request, klass, day, bell):
+    """The final sheet of a bell the deputy records directly, so the board shows the bell as done."""
+    sheet, created = AttendanceSubmission.objects.get_or_create(
+        school=request.school, school_class=klass, date=day, bell=bell,
+        defaults={
+            "teacher": request.school_account, "status": AttendanceSubmission.APPROVED,
+            "approved_by": request.user, "approved_at": timezone.now(),
+        },
+    )
+    if not created and sheet.status != AttendanceSubmission.APPROVED:
+        sheet.status = AttendanceSubmission.APPROVED
+        sheet.approved_by = request.user
+        sheet.approved_at = timezone.now()
+        sheet.save(update_fields=["status", "approved_by", "approved_at"])
+    return sheet
+
+
 @school_required
 def attendance(request):
     if request.school_account.role != SchoolAccount.DEPUTY:
@@ -1073,6 +1313,10 @@ def attendance(request):
         messages.error(request, date_error)
         if request.method == "POST":
             return redirect(request.path)
+    bells, bell = _attendance_bell(request, school, day, today)
+    if request.method == "POST" and bells and not request.POST.get("bell"):
+        messages.error(request, "زنگ برگه مشخص نیست؛ زنگ را انتخاب کنید.")
+        return redirect(request.path)
     klass = None
     cid = request.POST.get("class") or request.GET.get("class")
     if cid:
@@ -1084,17 +1328,21 @@ def attendance(request):
         school=school,
         school_class=klass,
         date=day,
+        bell=bell,
         status=AttendanceSubmission.PENDING,
     ).first() if klass else None
-    if pending_submission:
+    if pending_submission and (request.method == "POST" or not bell):
         messages.info(request, "برای این کلاس حضور و غیاب در انتظار تأیید است.")
         return redirect("attendance_approvals")
-    existing = {a.student_id: a for a in Attendance.objects.filter(school=school, date=day, student__in=studs)}
+    existing = {
+        a.student_id: a for a in Attendance.objects.filter(school=school, date=day, bell=bell, student__in=studs)
+    }
 
     if request.method == "POST" and klass:
         cfg = SMSSettings.get(school)
         changed = 0
         queued = []
+        sheet = _deputy_sheet(request, klass, day, bell) if bell else None
         for s in studs:
             val = request.POST.get(f"s{s.pk}", "present")
             rec = existing.get(s.pk)
@@ -1111,41 +1359,97 @@ def attendance(request):
                 rec.status = val
                 rec.save()
             else:
-                rec = Attendance.objects.create(school=school, student=s, date=day, status=val)
+                rec = Attendance.objects.create(
+                    school=school, student=s, date=day, status=val, bell=bell, submission=sheet,
+                )
             changed += 1
             queued.append(_queue_attendance_sms(cfg, rec, klass.name, school))
         counts = _send_attendance_sms([pk for pk in queued if pk])
+        when = f"{jalali(day)}، {bell}" if bell else jalali(day)
         messages.success(
             request,
-            f"حضور و غیاب کلاس {klass.name} در {jalali(day)} ثبت شد "
+            f"حضور و غیاب کلاس {klass.name} در {when} ثبت شد "
             f"({changed} تغییر، {counts['sent']} ارسال‌شده، {counts['simulated']} شبیه‌سازی، "
             f"{counts['failed']} ناموفق{_waiting_note(counts)}).",
         )
-        return redirect(f"{request.path}?class={klass.pk}&date={jalali(day)}")
+        return redirect(sheet_url(klass.pk, day, bell))
 
     rows = [(s, existing[s.pk].status if s.pk in existing else "present") for s in studs]
     return render(request, "deputy/attendance.html", {
+        "bell": bell,
+        "pending_sheet": pending_submission,
+        "bell_tabs": _bell_tabs(school, klass, day, bells, bell, request.path) if klass and bells else [],
         "classes": classes, "klass": klass, "rows": rows, "date_j": jalali(day), "weekday": jalali(day, "%A"),
         "prev": jalali(day - timedelta(days=1)),
         "next": jalali(day + timedelta(days=1)) if day < today else None,
         "today": jalali(today)})
 
 
+def _record_groups(rows):
+    """Records as one row per student and day, each listing its bells with who recorded them and when."""
+    groups = {}
+    for record in rows:
+        group = groups.setdefault((record.date, record.student_id), {
+            "date": record.date, "weekday": jalali(record.date, "%A"), "student": record.student, "items": [],
+        })
+        recorded = timezone.localtime(record.created_at)
+        teacher = record.submission.teacher.user if record.submission_id else None
+        group["items"].append({
+            "bell": record.bell,
+            "kind": record.status,
+            "status": record.get_status_display(),
+            "recorded": recorded,
+            "recorded_other_day": jalali(recorded.date()) if recorded.date() != record.date else "",
+            "by": (teacher.get_full_name() or teacher.username) if teacher else "معاون",
+            "waiting": not record.approved,
+        })
+    return list(groups.values())
+
+
+def _records_page(request, rows, classes, extra=None):
+    klass, status = _int_param(request.GET.get("class")), request.GET.get("status")
+    date_text = clean_search(request.GET.get("date"), 20)
+    if klass and any(c.pk == klass for c in classes):
+        rows = rows.filter(student__school_class_id=klass)
+    else:
+        klass = None
+    if status in ("absent", "late"):
+        rows = rows.filter(status=status)
+    if date_text:
+        day = parse_jalali(date_text)
+        if day:
+            rows = rows.filter(date=day)
+        else:
+            messages.error(request, "تاریخ نامعتبر است؛ مثال: 1405/07/28")
+    rows = rows.select_related("student__school_class", "bell", "submission__teacher__user").order_by(
+        "-date", "student__school_class__order", "student__last_name", "student_id", "bell__number",
+    )
+    return render(request, "deputy/records.html", {
+        "groups": _record_groups(rows[:RECORDS_PAGE_LIMIT]), "classes": classes,
+        "klass": str(klass) if klass else None, "status": status, "date_text": date_text, **(extra or {}),
+    })
+
+
+RECORDS_PAGE_LIMIT = 500
+
+
 @school_required
 @deputy_only
 def records(request):
-    qs = Attendance.objects.filter(
-        school=request.school, approved=True,
-    ).select_related("student__school_class")
-    klass, status = request.GET.get("class"), request.GET.get("status")
-    if not _int_param(klass):
-        klass = None
-    if klass:
-        qs = qs.filter(student__school_class_id=_int_param(klass))
-    if status in ("absent", "late"):
-        qs = qs.filter(status=status)
-    return render(request, "deputy/records.html", {"records": qs[:500], "classes": SchoolClass.objects.filter(school=request.school),
-                                                   "klass": klass, "status": status})
+    rows = Attendance.objects.filter(school=request.school, approved=True)
+    return _records_page(request, rows, list(SchoolClass.objects.filter(school=request.school)))
+
+
+@school_required
+@teacher_only
+def teacher_records(request):
+    """A teacher's classes: final records, plus the teacher's own sheets still waiting for approval."""
+    account = request.school_account
+    classes = list(SchoolClass.objects.filter(teaching_assignments__school_account=account).distinct())
+    rows = Attendance.objects.filter(school=request.school, student__school_class__in=classes).filter(
+        Q(approved=True) | Q(submission__teacher=account),
+    )
+    return _records_page(request, rows, classes, {"teacher_view": True})
 
 
 # ---------- sms
