@@ -19,6 +19,16 @@
  {% for e in today_exits %}{% with sms=e.sms_logs.all.0 %}<tr><td class="nowrap">{{ e.time|time:"H:i"|fa }}</td><td>{{ e.student.full_name }}</td><td><span class="badge neutral">{{ e.student.school_class.name }}</span></td><td>{{ e.reason }}</td><td>{% if sms %}<span class="badge {{ sms.status }}">{{ sms.get_status_display }}</span>{% else %}<span class="badge neutral">بدون شمارهٔ ولی</span>{% endif %}</td></tr>{% endwith %}{% endfor %}
  </tbody></table></div>{% endif %}
 </section>
+<section class="card" id="principal-report"><div class="card-h"><div><h3>گزارش روزانه برای مدیر</h3><span class="muted sm">هر روز ساعت ۱۳، به‌جز جمعه، یک پیامک کوتاه از وضعیت مدرسه برای مدیر فرستاده می‌شود.</span></div></div>
+ <div class="report-grid">
+  <form method="post" action="{% url 'sms_principal_report' %}" class="nice-form">{% csrf_token %}
+   {% include "deputy/_field.html" with field=report_form.principal_mobile %}
+   {% include "deputy/_field.html" with field=report_form.send_principal_report %}
+   <div class="report-actions"><button class="btn primary" type="submit">ذخیره</button><button class="btn ghost" type="submit" name="send_now" value="1">ذخیره و ارسال همین حالا</button></div>
+  </form>
+  <figure class="report-preview"><figcaption class="muted sm">متن گزارش اگر الان فرستاده شود:</figcaption><p>{{ report_preview|linebreaksbr }}</p></figure>
+ </div>
+</section>
 <div class="grid g-2-3">
 <div class="card"><div class="card-h"><h3>متن پیامک‌ها</h3></div>
 <p class="muted sm">متن غیبت: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی.<br>متن خروج: همین‌ها به‌اضافهٔ <code>{time}</code> ساعت خروج و <code>{reason}</code> علت خروج.<br>هر دانش‌آموز غایب، هر چند زنگ هم که نباشد، روزی یک پیامک می‌گیرد.</p>

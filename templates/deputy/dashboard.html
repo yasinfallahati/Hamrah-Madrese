@@ -9,7 +9,7 @@
   <figcaption>{% if sd.hero.rate is not None %}<b>{{ sd.hero.rate|fa }}٪</b><small>حضور</small>{% else %}<b>—</b>{% endif %}</figcaption>
  </figure>
  <div class="verdict-copy"><h1>{{ sd.verdict.title }}</h1>
-  <div class="verdict-todo">{% if pending_attendance_count %}<a href="{% url 'attendance_approvals' %}">{{ pending_attendance_count|fa }} برگه منتظر تأیید</a>{% endif %}{% if sd.missing_sheets %}<a href="#board-title">{{ sd.missing_sheets|fa }} برگه ثبت نشده</a>{% endif %}{% if sd.midday_students %}<a href="#day-more">{{ sd.midday_students|fa }} نفر بعد از زنگ اول نبوده</a>{% endif %}{% if sd.failed_sms %}<a href="{% url 'sms' %}">{{ sd.failed_sms|fa }} پیامک ناموفق</a>{% endif %}</div></div>
+  <div class="verdict-todo">{% if pending_attendance_count %}<a href="{% url 'attendance_approvals' %}">{{ pending_attendance_count|fa }} برگه منتظر تأیید</a>{% endif %}{% if sd.missing_sheets %}<a href="#board-title">{{ sd.missing_sheets|fa }} برگه ثبت نشده</a>{% endif %}{% if sd.midday_students %}<a href="#day-more">{{ sd.midday_students|fa }} نفر بعد از زنگ اول نبوده</a>{% endif %}{% if panel_sidebar_access_pending %}<a href="{% url 'access_requests' %}">{{ panel_sidebar_access_pending|fa }} درخواست اجازهٔ دبیر</a>{% endif %}{% if sd.failed_sms %}<a href="{% url 'sms' %}">{{ sd.failed_sms|fa }} پیامک ناموفق</a>{% endif %}</div></div>
  <dl class="verdict-facts">
   <div><dt><i class="f-absent"></i>غایب</dt><dd>{{ sd.absent|fa }}</dd></div>
   <div><dt><i class="f-late"></i>تأخیر</dt><dd>{{ sd.late|fa }}</dd></div>

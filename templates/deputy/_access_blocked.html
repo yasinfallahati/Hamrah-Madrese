@@ -1,0 +1,8 @@
+<section class="card access-card">
+ <h3>الان با کلاس {{ access.klass.name }} زنگ ندارید</h3>
+ <p class="muted">دبیر فقط در زمان زنگ خودش با هر کلاس به برگه و نمرهٔ آن کلاس دسترسی دارد. برای کار در زمان دیگر یا روز دیگر، از معاون اجازه بگیرید؛ با تأیید، یک ساعت دسترسی خواهید داشت.</p>
+ {% if access.pending %}<p class="access-wait">درخواست شما برای این کلاس فرستاده شده و منتظر تأیید معاون است.</p>
+ {% else %}<form method="post" action="{% url 'access_request' %}" class="access-form">{% csrf_token %}<input type="hidden" name="class" value="{{ access.klass.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <label for="access-reason">علت درخواست</label><textarea id="access-reason" name="reason" rows="2" maxlength="300" required placeholder="مثلاً: اصلاح نمرهٔ آزمون آبان"></textarea>
+  <button class="btn primary">درخواست اجازه از معاون</button></form>{% endif %}
+</section>

@@ -1,0 +1,1 @@
+{% load jalali %}{% if access.reason == 'grant' %}<p class="access-note is-grant">با اجازهٔ معاون تا ساعت {{ access.until|time:"H:i"|fa }} به این کلاس دسترسی دارید.</p>{% elif access.reason == 'lesson' %}<p class="access-note">زنگ شما با این کلاس است؛ دسترسی تا ساعت {{ access.until|time:"H:i"|fa }}.</p>{% endif %}

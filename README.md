@@ -158,7 +158,7 @@ sudo bash /srv/hamrah/deploy/schedule.sh # (re)write the cron jobs below
 ```
 
 `install.sh` and `update.sh` write `/etc/cron.d/hamrah`: every minute it sends SMS messages left in the queue
-(`manage.py send_queued_sms`), and every night at 02:00 it takes a backup. Logs: `journalctl -t hamrah-sms -t hamrah-backup`.
+(`manage.py send_queued_sms`), after 13:00 it texts each principal the daily report (`send_principal_reports`), and every night at 02:00 it takes a backup. Logs: `journalctl -t hamrah-sms -t hamrah-backup`.
 App errors with tracebacks: `journalctl -u hamrah`. Backups stay on the server, so copy `/srv/hamrah/backups` elsewhere too.
 
 ### Tests
@@ -305,7 +305,7 @@ sudo bash /srv/hamrah/deploy/schedule.sh # نوشتن دوبارهٔ کارها�
 
 </div>
 
-`install.sh` و `update.sh` فایل `/etc/cron.d/hamrah` را می‌نویسند: هر دقیقه پیامک‌های ماندهٔ صف ارسال می‌شوند (`manage.py send_queued_sms`) و هر شب ساعت ۲ پشتیبان گرفته می‌شود. گزارش این کارها با `journalctl -t hamrah-sms -t hamrah-backup` و خطاهای برنامه با `journalctl -u hamrah` دیده می‌شود. پشتیبان‌ها روی همان سرور می‌مانند؛ پوشهٔ `/srv/hamrah/backups` را جای دیگری هم کپی کنید.
+`install.sh` و `update.sh` فایل `/etc/cron.d/hamrah` را می‌نویسند: هر دقیقه پیامک‌های ماندهٔ صف ارسال می‌شوند (`manage.py send_queued_sms`)، بعد از ساعت ۱۳ گزارش روزانه برای مدیر هر مدرسه می‌رود (`send_principal_reports`) و هر شب ساعت ۲ پشتیبان گرفته می‌شود. گزارش این کارها با `journalctl -t hamrah-sms -t hamrah-backup` و خطاهای برنامه با `journalctl -u hamrah` دیده می‌شود. پشتیبان‌ها روی همان سرور می‌مانند؛ پوشهٔ `/srv/hamrah/backups` را جای دیگری هم کپی کنید.
 
 ### اجرای تست‌ها
 

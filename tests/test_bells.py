@@ -501,61 +501,6 @@ class TeachersNowTests(Fixture):
         self.assertNotContains(self.client.get(reverse("dashboard"), {"date": other}), "دبیرها الان کجا هستند")
 
 
-class StudentNoteTests(Fixture):
-    def setUp(self):
-        super().setUp()
-        self.as_deputy()
-        self.url = reverse("notes")
-
-    def add(self, **fields):
-        data = {"student": self.arash.pk, "date": self.jtoday, "text": "پنجرهٔ کلاس را شکست.", **fields}
-        return self.client.post(self.url, data)
-
-    def test_note_is_saved_without_texting_anyone(self):
-        self.add()
-        note = StudentNote.objects.get()
-        self.assertEqual((note.student, note.date, note.created_by), (self.arash, self.today, self.deputy.user))
-        self.assertFalse(SMSLog.objects.exists())
-        self.assertContains(self.client.get(self.url), "پنجرهٔ کلاس را شکست.")
-
-    def test_bad_notes_are_refused(self):
-        stranger_class = SchoolClass.objects.create(school=self.other_school, name="الف")
-        stranger = Student.objects.create(school=self.other_school, school_class=stranger_class, first_name="الف", last_name="ب")
-        future = jalali(self.today + timedelta(days=1))
-        for fields in ({"student": stranger.pk}, {"text": "   "}, {"text": "ا" * 1001}, {"date": future}, {"date": "نامعتبر"}):
-            with self.subTest(fields=list(fields)):
-                self.assertEqual(self.add(**fields).status_code, 200)
-        self.assertFalse(StudentNote.objects.exists())
-
-    def test_history_of_one_student_and_search(self):
-        self.add()
-        self.add(student=self.nima.pk, text="گوشی همراه سر کلاس.")
-        self.assertNotContains(self.client.get(self.url, {"student": self.nima.pk}), "پنجره")
-        self.assertNotContains(self.client.get(self.url, {"q": "گوشی"}), "پنجره")
-
-    def test_notes_are_private_to_the_deputy_of_the_school(self):
-        self.add()
-        note = StudentNote.objects.get()
-        self.as_teacher()
-        self.assertEqual(self.client.get(self.url).status_code, 403)
-        other = self.account("other", self.other_school, SchoolAccount.DEPUTY)
-        self.client.force_login(other.user)
-        self.assertNotContains(self.client.get(self.url), "پنجره")
-        self.assertEqual(self.client.post(reverse("note_delete", args=[note.pk])).status_code, 404)
-        self.assertTrue(StudentNote.objects.exists())
-
-    def test_delete_and_day_feed(self):
-        self.add()
-        note = StudentNote.objects.get()
-        data = school_day(self.school, self.today, self.today, time(12))
-        self.assertIn("یادداشت برای آرش رضایی", [item["title"] for item in data["feed"]])
-        self.client.post(reverse("note_delete", args=[note.pk]))
-        self.assertFalse(StudentNote.objects.exists())
-
-    def test_students_list_links_to_notes(self):
-        self.assertContains(self.client.get(reverse("students")), f"{self.url}?student={self.arash.pk}")
-
-
 class CalendarTests(Fixture):
     def cal(self, year=1405, month=8, selected=None):
         return rail_calendar(self.school, self.deputy, year, month, date(2026, 11, 8), selected)

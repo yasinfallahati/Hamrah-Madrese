@@ -1,5 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import platform_admin, views
 
@@ -72,7 +73,12 @@ urlpatterns = [
     ),
     path("teachers/", views.teachers, name="teachers"),
     path("timetable/", views.timetable, name="timetable"),
-    path("notes/", views.notes, name="notes"),
+    path("notes/", RedirectView.as_view(pattern_name="student_files", permanent=False)),
+    path("files/", views.student_files, name="student_files"),
+    path("files/<int:pk>/", views.student_file, name="student_file"),
+    path("access/", views.access_requests, name="access_requests"),
+    path("access/request/", views.access_request, name="access_request"),
+    path("access/<int:pk>/<str:action>/", views.access_decide, name="access_decide"),
     path("notes/<int:pk>/delete/", views.note_delete, name="note_delete"),
     path("teachers/<int:pk>/toggle/", views.toggle_teacher_account, name="toggle_teacher_account"),
     path("teachers/attendance/", views.teacher_attendance, name="teacher_attendance"),
@@ -97,6 +103,7 @@ urlpatterns = [
     path("sms/", views.sms_panel, name="sms"),
     path("sms/charge/", views.sms_charge, name="sms_charge"),
     path("sms/exit/", views.sms_exit, name="sms_exit"),
+    path("sms/principal-report/", views.sms_principal_report, name="sms_principal_report"),
     path("accounting/", views.accounting, name="accounting"),
     path("accounting/entries/add/", views.accounting_entry_add, name="accounting_entry_add"),
     path("accounting/entries/<int:pk>/delete/", views.accounting_entry_delete, name="accounting_entry_delete"),

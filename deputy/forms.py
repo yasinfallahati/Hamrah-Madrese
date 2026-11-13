@@ -544,6 +544,32 @@ class _StudentChoiceField(forms.ModelChoiceField):
         return f"{obj.full_name} — {obj.school_class.name}"
 
 
+class PrincipalReportForm(forms.ModelForm):
+    class Meta:
+        model = SMSSettings
+        fields = ["send_principal_report", "principal_mobile"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["principal_mobile"].max_length = 20
+        self.fields["principal_mobile"].widget.attrs.update({"dir": "ltr", "maxlength": 20, "placeholder": "09121234567"})
+
+    def clean_principal_mobile(self):
+        raw = self.cleaned_data.get("principal_mobile", "")
+        if not raw:
+            return ""
+        mobile = normalize_mobile(raw)
+        if not mobile:
+            raise forms.ValidationError("شماره موبایل معتبر نیست (مثال: 09121234567).")
+        return mobile
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("send_principal_report") and not cleaned.get("principal_mobile"):
+            self.add_error("principal_mobile", "برای ارسال گزارش، شمارهٔ مدیر را وارد کنید.")
+        return cleaned
+
+
 class StudentNoteForm(_JalaliDateMixin, forms.ModelForm):
     class Meta:
         model = StudentNote

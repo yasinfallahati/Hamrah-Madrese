@@ -596,6 +596,38 @@ class StudentExit(models.Model):
             raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
 
 
+class AccessRequest(models.Model):
+    """A teacher asking the deputy to open a class outside the teacher's own bells, for one hour."""
+
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    STATUS_CHOICES = [(PENDING, "منتظر تأیید"), (APPROVED, "تأییدشده"), (REJECTED, "ردشده")]
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="access_requests")
+    teacher = models.ForeignKey(SchoolAccount, on_delete=models.CASCADE, related_name="access_requests")
+    school_class = models.ForeignKey(SchoolClass, verbose_name="کلاس", on_delete=models.CASCADE, related_name="access_requests")
+    reason = models.CharField("علت", max_length=300)
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "درخواست اجازهٔ دبیر"
+        verbose_name_plural = "درخواست‌های اجازهٔ دبیران"
+
+    def clean(self):
+        if self.teacher_id and self.school_id and self.teacher.school_id != self.school_id:
+            raise ValidationError({"teacher": "دبیر باید متعلق به همین مدرسه باشد."})
+
+    @property
+    def is_active(self):
+        return self.status == self.APPROVED and self.expires_at and self.expires_at > timezone.now()
+
+
 class StudentNote(models.Model):
     """The deputy's private note about a student, such as breaking a school rule. Parents are not told."""
 
@@ -742,6 +774,7 @@ class SMSLog(models.Model):
         ("exit", "خروج از مدرسه"),
         ("debt", "یادآوری بدهی"),
         ("payment", "رسید پرداخت"),
+        ("principal_report", "گزارش روزانهٔ مدیر"),
     ]
     STATUS_CHOICES = [
         ("simulated", "شبیه‌سازی"),
@@ -849,6 +882,8 @@ class SMSSettings(models.Model):
         default="ولی گرامی، مبلغ {amount} تومان بابت «{title}» برای {name} دریافت شد. مانده بدهی: {balance} تومان.\nمعاونت مدرسه",
     )
     send_on_payment = models.BooleanField("پیامک رسید هنگام ثبت پرداخت دانش‌آموز", default=True)
+    send_principal_report = models.BooleanField("ارسال گزارش روزانه برای مدیر", default=False)
+    principal_mobile = models.CharField("موبایل مدیر مدرسه", max_length=11, blank=True)
     send_on_absent = models.BooleanField("ارسال پیامک برای غیبت", default=True)
     send_on_late = models.BooleanField("ارسال پیامک برای تأخیر", default=False)
 

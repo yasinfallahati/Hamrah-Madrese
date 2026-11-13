@@ -13,6 +13,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from deputy.models import (
+    AccessRequest,
     AccountingEntry,
     Announcement,
     Attendance,
@@ -285,6 +286,11 @@ class Command(BaseCommand):
             school=self.school, student=self.students[self.classes[1].pk][5], date=day - timedelta(days=4),
             text="بدون اجازه کلاس را ترک کرد.", created_by=self.deputy.user,
         )
+        AccessRequest.objects.create(
+            school=self.school, teacher=self.teachers[1], school_class=self.classes[0],
+            reason="اصلاح نمرهٔ آزمون آبان که اشتباه وارد شده بود.",
+        )
+        SMSSettings.objects.filter(school=self.school).update(send_principal_report=True, principal_mobile="09000000099")
         Announcement.objects.create(school=self.school, text="جلسهٔ اولیا و مربیان پنجشنبه ساعت ۱۰ در سالن اجتماعات برگزار می‌شود.", recipients=80)
 
     def _log_sms(self, record):

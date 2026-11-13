@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import (
+    AccessRequest,
     Announcement,
     Attendance,
     AttendanceSubmission,
@@ -125,6 +126,9 @@ def panel_sidebar(request):
                 status=AttendanceSubmission.PENDING,
             ).order_by("-date", "-submitted_at")
             context["panel_sidebar_pending_count"] = pending.count()
+            context["panel_sidebar_access_pending"] = AccessRequest.objects.filter(
+                school=school, status=AccessRequest.PENDING,
+            ).count()
             today_classes = SchoolClass.objects.filter(school=school)
             today_absences = Attendance.objects.filter(
                 school=school,

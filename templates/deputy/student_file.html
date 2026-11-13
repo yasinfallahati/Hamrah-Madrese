@@ -1,0 +1,29 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}پروندهٔ {{ student.full_name }}{% endblock %}{% block crumb %}<a href="{% url 'student_files' %}">پروندهٔ دانش‌آموزان</a> / {{ student.full_name }}{% endblock %}{% block content %}
+<div class="page-head"><div><h1>پروندهٔ {{ student.full_name }}</h1><p class="muted">{{ student.school_class.name }} · موبایل ولی: <bdi dir="ltr">{{ student.parent_mobile|default:"ثبت نشده" }}</bdi></p></div></div>
+<dl class="file-summary">
+ <div><dt>روز غیبت</dt><dd>{{ summary.absent_days|fa }}</dd><small>{{ summary.absent_bells|fa }} زنگ</small></div>
+ <div><dt>تأخیر</dt><dd>{{ summary.late|fa }}</dd></div>
+ <div><dt>خروج از مدرسه</dt><dd>{{ summary.exits|fa }}</dd></div>
+ <div><dt>یادداشت انضباطی</dt><dd>{{ summary.notes|fa }}</dd></div>
+</dl>
+<div class="grid g-2-3 file-grid">
+<section class="card"><div class="card-h"><h3>یادداشت تازه</h3></div>
+ <form method="post" class="note-form">{% csrf_token %}<input type="hidden" name="student" value="{{ student.pk }}">
+  {% for error in form.student.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+  {% include "deputy/_field.html" with field=form.date %}
+  {% include "deputy/_field.html" with field=form.text %}
+  <button class="btn primary">ثبت در پرونده</button>
+ </form>
+</section>
+<section class="card"><div class="card-h"><h3>بایگانی</h3>
+ <div class="chips file-kinds"><a class="chip{% if not kind %} on{% endif %}" href="?">همه</a>{% for key, label in kinds.items %}<a class="chip{% if kind == key %} on{% endif %}" href="?kind={{ key }}">{{ label }}</a>{% endfor %}</div></div>
+ {% if events %}<ol class="file-timeline">{% for e in events %}{% ifchanged e.month %}<li class="file-month">{{ e.month|fa_number }}</li>{% endifchanged %}
+  <li class="is-{{ e.kind }}"><time><b>{{ e.date|jdate|fa_number }}</b><small>{{ e.weekday }}</small></time><div>
+   {% if e.kind == 'absent' or e.kind == 'late' %}<b>{% if e.kind == 'absent' %}غیبت{% else %}تأخیر{% endif %}</b>
+    <ul class="rec-bells">{% for item in e.items %}<li><b>{% if item.bell %}{{ item.bell }}{% else %}کل روز{% endif %}</b><small>ثبت ساعت {{ item.recorded|time:"H:i"|fa }}، {{ item.by }}</small></li>{% endfor %}</ul>
+   {% elif e.kind == 'exit' %}<b>خروج از مدرسه ساعت {{ e.row.time|time:"H:i"|fa }}</b><p>{{ e.row.reason }}</p>
+   {% else %}<b>یادداشت انضباطی</b><p>{{ e.row.text|linebreaksbr }}</p><form method="post" action="{% url 'note_delete' e.row.pk %}" onsubmit="return confirm('این یادداشت حذف شود؟')">{% csrf_token %}<button class="btn ghost sm">حذف</button></form>{% endif %}
+  </div></li>{% endfor %}</ol>
+ {% else %}<p class="day-empty">موردی در پروندهٔ این دانش‌آموز نیست.</p>{% endif %}
+</section>
+</div>{% endblock %}

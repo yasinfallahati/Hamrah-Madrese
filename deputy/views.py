@@ -46,6 +46,7 @@ from .forms import (
     EXIT_REASONS,
     SMSChargeForm,
     SMSSettingsForm,
+    PrincipalReportForm,
     SchoolBellForm,
     StudentExitForm,
     StudentNoteForm,
@@ -59,6 +60,7 @@ from .forms import (
     TeachingAssignmentForm,
 )
 from .models import (
+    AccessRequest,
     AccountingEntry,
     Announcement,
     Attendance,
@@ -86,7 +88,8 @@ from .models import (
     weekday_index,
 )
 from .context_processors import parse_month_key, rail_calendar
-from .school_day import default_bell, school_day, sheet_url, teacher_day, week_grid
+from .access import GRANT_LENGTH, class_access
+from .school_day import default_bell, principal_report_text, school_day, sheet_url, teacher_day, week_grid
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import (
     alert_platform_admin,
@@ -102,6 +105,7 @@ from .sms import (
 from .subject_catalog import subject_sort_key
 from .utils import (
     JMONTHS, clean_search, client_ip, current_school_year, fa_number, fill_template, jalali, jalali_display,
+    jalali_month_label,
     json_for_script, parse_jalali, report_period, score_text,
 )
 from .word import report_card_docx as report_card_docx_bytes
@@ -834,40 +838,144 @@ def calendar_month(request):
     })
 
 
-# ---------- notes about students
+# ---------- teachers' access outside their bells
+ACCESS_REASON_MAX = 300
+
+
+@school_required
+@teacher_only
+@require_POST
+def access_request(request):
+    account = request.school_account
+    klass = get_object_or_404(
+        SchoolClass.objects.filter(teaching_assignments__school_account=account).distinct(),
+        pk=_int_param(request.POST.get("class")),
+    )
+    reason = " ".join((request.POST.get("reason") or "").split())[:ACCESS_REASON_MAX]
+    if not reason:
+        messages.error(request, "علت درخواست را بنویسید.")
+    elif AccessRequest.objects.filter(teacher=account, school_class=klass, status=AccessRequest.PENDING).exists():
+        messages.info(request, "برای این کلاس یک درخواست منتظر تأیید دارید.")
+    else:
+        AccessRequest.objects.create(school=request.school, teacher=account, school_class=klass, reason=reason)
+        messages.success(request, "درخواست برای معاون فرستاده شد؛ بعد از تأیید یک ساعت دسترسی دارید.")
+    return _back(request, "teacher_attendance")
+
+
 @school_required
 @deputy_only
-def notes(request):
+def access_requests(request):
+    rows = AccessRequest.objects.filter(school=request.school).select_related("teacher__user", "school_class", "decided_by")
+    now = timezone.now()
+    return render(request, "deputy/access_requests.html", {
+        "pending": rows.filter(status=AccessRequest.PENDING),
+        "active": rows.filter(status=AccessRequest.APPROVED, expires_at__gt=now),
+        "history": rows.exclude(status=AccessRequest.PENDING).exclude(status=AccessRequest.APPROVED, expires_at__gt=now)[:30],
+        "grant_minutes": fa_number(int(GRANT_LENGTH.total_seconds() // 60)),
+    })
+
+
+@school_required
+@deputy_only
+@require_POST
+def access_decide(request, pk, action):
+    row = get_object_or_404(AccessRequest, pk=pk, school=request.school)
+    now = timezone.now()
+    if action == "approve" and row.status == AccessRequest.PENDING:
+        row.status, row.expires_at = AccessRequest.APPROVED, now + GRANT_LENGTH
+        messages.success(request, f"{row.teacher.user.get_full_name() or row.teacher.user.username} تا یک ساعت به کلاس {row.school_class.name} دسترسی دارد.")
+    elif action == "reject" and row.status == AccessRequest.PENDING:
+        row.status = AccessRequest.REJECTED
+        messages.success(request, "درخواست رد شد.")
+    elif action == "revoke" and row.is_active:
+        row.expires_at = now
+        messages.success(request, "دسترسی همین حالا بسته شد.")
+    else:
+        messages.error(request, "این درخواست دیگر قابل تغییر نیست.")
+        return redirect("access_requests")
+    row.decided_by, row.decided_at = request.user, now
+    row.save(update_fields=["status", "expires_at", "decided_by", "decided_at"])
+    return redirect("access_requests")
+
+
+# ---------- student files
+@school_required
+@deputy_only
+def student_files(request):
     school = request.school
-    today = timezone.localdate()
-    form = StudentNoteForm(
-        request.POST or None, school=school, today=today, initial={"student": _int_param(request.GET.get("student"))},
-    )
-    if request.method == "POST" and form.is_valid():
-        note = form.save(commit=False)
-        note.school = school
-        note.created_by = request.user
-        note.save()
-        messages.success(request, f"یادداشت {note.student.full_name} ثبت شد.")
-        return redirect(f"{reverse('notes')}?student={note.student_id}")
-    rows = StudentNote.objects.filter(school=school).select_related("student__school_class", "created_by")
-    student = Student.objects.filter(school=school, pk=_int_param(request.GET.get("student"))).select_related("school_class").first()
     klass = SchoolClass.objects.filter(school=school, pk=_int_param(request.GET.get("class"))).first()
     query = clean_search(request.GET.get("q"))
-    if student:
-        rows = rows.filter(student=student)
+    final = Q(records__approved=True)
+    students = Student.objects.filter(school=school).select_related("school_class").annotate(
+        absent_days=Count("records__date", filter=final & Q(records__status=Attendance.ABSENT), distinct=True),
+        late_count=Count("records", filter=final & Q(records__status=Attendance.LATE), distinct=True),
+        exit_count=Count("exits", distinct=True),
+        note_count=Count("notes", distinct=True),
+    ).order_by("school_class__order", "school_class__name", "last_name", "first_name", "pk")
     if klass:
-        rows = rows.filter(student__school_class=klass)
+        students = students.filter(school_class=klass)
     if query:
-        rows = rows.filter(Q(student__first_name__icontains=query) | Q(student__last_name__icontains=query) | Q(text__icontains=query))
-    return render(request, "deputy/notes.html", {
-        "form": form,
-        "note_students": form.fields["student"].queryset,
-        "page": Paginator(rows, 30).get_page(request.GET.get("page")),
-        "student": student,
-        "klass": klass,
-        "query": query,
-        "classes": SchoolClass.objects.filter(school=school),
+        students = students.filter(Q(first_name__icontains=query) | Q(last_name__icontains=query))
+    return render(request, "deputy/student_files.html", {
+        "page": Paginator(students, 40).get_page(request.GET.get("page")),
+        "classes": SchoolClass.objects.filter(school=school), "klass": klass, "query": query,
+        "recent_notes": StudentNote.objects.filter(school=school).select_related("student__school_class")[:6],
+    })
+
+
+FILE_KINDS = {"absent": "غیبت", "late": "تأخیر", "exit": "خروج از مدرسه", "note": "یادداشت انضباطی"}
+
+
+def _student_timeline(student, kind):
+    """Everything archived about a student, newest first: absences by bell, lateness, exits and notes."""
+    events = []
+    if kind in ("", "absent", "late"):
+        records = Attendance.objects.filter(student=student, approved=True)
+        if kind:
+            records = records.filter(status=kind)
+        records = records.select_related("bell", "submission__teacher__user").order_by("-date", "bell__number")
+        for group in _record_groups(records):
+            for status in ("absent", "late"):
+                items = [item for item in group["items"] if item["kind"] == status]
+                if items:
+                    events.append({"date": group["date"], "kind": status, "items": items, "sort": items[0]["recorded"].time()})
+    if kind in ("", "exit"):
+        for row in student.exits.select_related("created_by"):
+            events.append({"date": row.date, "kind": "exit", "row": row, "sort": row.time})
+    if kind in ("", "note"):
+        for row in student.notes.select_related("created_by"):
+            events.append({"date": row.date, "kind": "note", "row": row, "sort": timezone.localtime(row.created_at).time()})
+    events.sort(key=lambda event: (event["date"], event["sort"]), reverse=True)
+    for event in events:
+        event["month"] = jalali_month_label(event["date"])
+        event["weekday"] = jalali(event["date"], "%A")
+    return events
+
+
+@school_required
+@deputy_only
+def student_file(request, pk):
+    school = request.school
+    student = get_object_or_404(Student.objects.select_related("school_class"), pk=pk, school=school)
+    form = StudentNoteForm(request.POST or None, school=school, today=timezone.localdate(), initial={"student": student.pk})
+    if request.method == "POST" and form.is_valid():
+        note = form.save(commit=False)
+        note.school, note.created_by = school, request.user
+        note.save()
+        messages.success(request, "یادداشت در پروندهٔ دانش‌آموز ثبت شد.")
+        return redirect("student_file", pk=student.pk)
+    kind = request.GET.get("kind") if request.GET.get("kind") in FILE_KINDS else ""
+    final = Attendance.objects.filter(student=student, approved=True)
+    return render(request, "deputy/student_file.html", {
+        "student": student, "form": form, "kind": kind, "kinds": FILE_KINDS,
+        "events": _student_timeline(student, kind),
+        "summary": {
+            "absent_days": final.filter(status=Attendance.ABSENT).values("date").distinct().count(),
+            "absent_bells": final.filter(status=Attendance.ABSENT).count(),
+            "late": final.filter(status=Attendance.LATE).count(),
+            "exits": student.exits.count(),
+            "notes": student.notes.count(),
+        },
     })
 
 
@@ -875,9 +983,10 @@ def notes(request):
 @deputy_only
 @require_POST
 def note_delete(request, pk):
-    get_object_or_404(StudentNote, pk=pk, school=request.school).delete()
+    note = get_object_or_404(StudentNote, pk=pk, school=request.school)
+    note.delete()
     messages.success(request, "یادداشت حذف شد.")
-    return _back(request, "notes")
+    return redirect("student_file", pk=note.student_id)
 
 
 # ---------- bells & weekly timetable
@@ -1129,6 +1238,16 @@ def teacher_attendance(request):
             "classes": classes, "klass": None, "rows": [], "date_j": jalali(day),
         })
     here = f"{request.path}?class={klass.pk}&date={jalali(day)}" + (f"&bell={bell.pk}" if bell else "")
+    access = class_access(request.school_account, klass, day)
+    if not access.allowed:
+        if request.method == "POST":
+            messages.error(request, "الان زنگ شما با این کلاس نیست؛ برای تغییر از معاون اجازه بگیرید.")
+            return redirect(here)
+        return render(request, "deputy/teacher_attendance.html", {
+            "access": access, "classes": classes, "klass": klass, "rows": [], "date_j": jalali(day), "bell": bell,
+            "bell_tabs": _bell_tabs(request.school, klass, day, bells, bell, request.path) if bells else [],
+            "lessons": teacher_day(request.school_account, request.school, day, today, timezone.localtime().time())["lessons"],
+        })
 
     submission = AttendanceSubmission.objects.filter(
         school=request.school, school_class=klass, date=day, bell=bell,
@@ -1223,6 +1342,7 @@ def teacher_attendance(request):
         "rows": rows,
         "date_j": jalali(day),
         "submission": submission,
+        "access": access,
         "read_only": bool(submission and submission.status == AttendanceSubmission.APPROVED),
     })
 
@@ -1235,6 +1355,12 @@ def teacher_grades(request, assignment_id):
         pk=assignment_id,
         school_account=request.school_account,
     )
+    access = class_access(request.school_account, assignment.school_class)
+    if not access.allowed:
+        if request.method == "POST":
+            messages.error(request, "الان زنگ شما با این کلاس نیست؛ برای ثبت نمره از معاون اجازه بگیرید.")
+            return redirect("teacher_grades", assignment_id=assignment.pk)
+        return render(request, "deputy/teacher_grades.html", {"assignment": assignment, "access": access})
     students = list(assignment.school_class.students.filter(is_active=True))
     form = GradeAssessmentForm(request.POST or None, students=students)
     if request.method == "POST" and form.is_valid():
@@ -1277,6 +1403,7 @@ def teacher_grades(request, assignment_id):
         ))
     return render(request, "deputy/teacher_grades.html", {
         "assignment": assignment,
+        "access": access,
         "form": form,
         "rows": grade_form_rows,
         "grade_history": rows,
@@ -1453,7 +1580,7 @@ def teacher_records(request):
 
 
 # ---------- sms
-def _sms_page(request, form=None, exit_form=None):
+def _sms_page(request, form=None, exit_form=None, report_form=None):
     school = request.school
     form = form or SMSSettingsForm(instance=SMSSettings.get(school))
     exit_form = exit_form or StudentExitForm(school=school, initial={
@@ -1464,7 +1591,10 @@ def _sms_page(request, form=None, exit_form=None):
         school=school, date=timezone.localdate(),
     ).select_related("student__school_class").prefetch_related("sms_logs")
     logs = SMSLog.objects.filter(school=school).select_related("student")[:300]
+    cfg = SMSSettings.get(school)
     return render(request, "deputy/sms.html", {
+        "report_form": report_form or PrincipalReportForm(instance=cfg),
+        "report_preview": principal_report_text(school, timezone.localdate(), timezone.localtime().time()),
         "form": form, "exit_form": exit_form, "exit_students": exit_form.fields["student"].queryset,
         "exit_reasons": EXIT_REASONS, "today_exits": today_exits, "logs": logs, "school": school,
         "provider": provider_name(school), "provider_label": provider_label(school),
@@ -1482,6 +1612,28 @@ def sms_panel(request):
         messages.success(request, "تنظیمات پیامک ذخیره شد.")
         return redirect("sms")
     return _sms_page(request, form=form)
+
+
+@school_required
+@deputy_only
+@require_POST
+def sms_principal_report(request):
+    """Save the principal's daily report settings, and send one now when asked."""
+    school = request.school
+    form = PrincipalReportForm(request.POST, instance=SMSSettings.get(school))
+    if not form.is_valid():
+        return _sms_page(request, report_form=form)
+    cfg = form.save()
+    if "send_now" in request.POST:
+        if not cfg.principal_mobile:
+            messages.error(request, "اول شمارهٔ مدیر را وارد کنید.")
+        else:
+            now = timezone.localtime()
+            sms_log = send_sms(cfg.principal_mobile, principal_report_text(school, now.date(), now.time()), "principal_report", school=school)
+            _report_sms(request, sms_log, "گزارش امروز برای مدیر پیامک شد.")
+    else:
+        messages.success(request, "تنظیم گزارش مدیر ذخیره شد." + (" هر روز ساعت ۱۳ فرستاده می‌شود." if cfg.send_principal_report else ""))
+    return redirect(f"{reverse('sms')}#principal-report")
 
 
 @school_required

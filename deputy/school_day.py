@@ -22,7 +22,7 @@ from .models import (
     WEEKDAY_CHOICES,
     weekday_index,
 )
-from .utils import fa_number, jalali
+from .utils import fa_number, jalali, jalali_display
 
 ALERT_BELOW_RATE = 85
 GOOD_RATE = 92
@@ -465,3 +465,23 @@ def teacher_day(account, school, day, today, now):
     week_slots = TimetableSlot.objects.filter(teacher=account).select_related("assignment__subject", "school_class")
     week = week_grid(week_slots, bells, lambda slot: f"{slot.school_class.name}، {slot.assignment.subject.name}")
     return {"bells": bells, "lessons": lessons, "week": week, "can_record": day <= today}
+
+
+def principal_report_text(school, day, now):
+    """A short daily text for the principal about the school's day so far."""
+    data = school_day(school, day, day, now)
+    chart = data["board_chart"]
+    worst = max(zip(chart["totals"], chart["labels"]), key=lambda pair: pair[0] or 0, default=(None, ""))
+    rate = f"{fa_number(data['rate'])}٪" if data["rate"] is not None else "—"
+    lines = [
+        f"گزارش {school.name[:40]}",
+        jalali_display(day, include_weekday=True),
+        f"حضور {rate}، غایب {fa_number(data['absent'])}، تأخیر {fa_number(data['late'])}",
+        f"خروج {fa_number(data['exits'])}، یادداشت انضباطی {fa_number(StudentNote.objects.filter(school=school, date=day).count())}",
+    ]
+    if data["missing_sheets"] or data["pending_sheets"]:
+        lines.append(f"برگهٔ ثبت‌نشده {fa_number(data['missing_sheets'])}، منتظر تأیید {fa_number(data['pending_sheets'])}")
+    if worst[0]:
+        lines.append(f"بیشترین غیبت: {worst[1]} ({fa_number(worst[0])})")
+    lines.append("همیار مدرسه")
+    return "\n".join(lines)
