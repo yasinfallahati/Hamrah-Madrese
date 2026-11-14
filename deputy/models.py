@@ -221,6 +221,12 @@ class PlatformSettings(models.Model):
     sms_charge_minimum = models.PositiveIntegerField(
         "کمترین مبلغ شارژ پیامک (تومان)", default=50000, validators=[MaxValueValidator(MAX_SMS_TOMAN)],
     )
+    release_sms_enabled = models.BooleanField(
+        "پیامک خبر نسخهٔ تازه به مدیر مدرسه‌ها", default=True,
+        help_text="بعد از به‌روزرسانی سرور، خلاصهٔ تغییرات نسخهٔ تازه یک بار به موبایل مدیر هر مدرسه پیامک می‌شود.",
+    )
+    # The last version whose news went out, so each version is announced once.
+    announced_version = models.CharField(max_length=20, blank=True)
     # Unused since accounting joined every plan; kept so past settings are not lost.
     accounting_price = models.PositiveBigIntegerField("قیمت سالانهٔ حسابداری (تومان)", default=700000)
     updated_at = models.DateTimeField(auto_now=True)
@@ -650,6 +656,30 @@ class StudentNote(models.Model):
             raise ValidationError({"student": "دانش‌آموز باید متعلق به همین مدرسه باشد."})
 
 
+class ProgressReport(models.Model):
+    """A two-week summary for every student's parent, texted only after the deputy approves it."""
+
+    PENDING, SENT, SKIPPED = "pending", "sent", "skipped"
+    STATUS_CHOICES = [(PENDING, "منتظر تأیید"), (SENT, "ارسال‌شده"), (SKIPPED, "ارسال‌نشده")]
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="progress_reports")
+    start_date = models.DateField("از تاریخ")
+    end_date = models.DateField("تا تاریخ")
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    sent_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-start_date"]
+        constraints = [models.UniqueConstraint(fields=["school", "start_date"], name="uniq_progress_report_period")]
+        verbose_name = "گزارش دوهفته‌ای"
+        verbose_name_plural = "گزارش‌های دوهفته‌ای"
+
+
 class GradeAssessment(models.Model):
     assignment = models.ForeignKey(
         TeachingAssignment, on_delete=models.CASCADE, related_name="assessments",
@@ -775,6 +805,8 @@ class SMSLog(models.Model):
         ("debt", "یادآوری بدهی"),
         ("payment", "رسید پرداخت"),
         ("principal_report", "گزارش روزانهٔ مدیر"),
+        ("progress", "گزارش دوهفته‌ای"),
+        ("release", "خبر نسخهٔ تازه"),
     ]
     STATUS_CHOICES = [
         ("simulated", "شبیه‌سازی"),
@@ -806,13 +838,16 @@ class SMSLog(models.Model):
     accounting_entry = models.ForeignKey(
         "AccountingEntry", null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs",
     )
+    progress_report = models.ForeignKey(
+        ProgressReport, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
 
     def clean(self):
-        for field in ("student", "attendance", "announcement", "student_exit", "accounting_entry"):
+        for field in ("student", "attendance", "announcement", "student_exit", "accounting_entry", "progress_report"):
             related = getattr(self, field, None)
             if related and related.school_id != self.school_id:
                 raise ValidationError({field: "رکورد باید متعلق به همین مدرسه باشد."})
@@ -882,6 +917,11 @@ class SMSSettings(models.Model):
         default="ولی گرامی، مبلغ {amount} تومان بابت «{title}» برای {name} دریافت شد. مانده بدهی: {balance} تومان.\nمعاونت مدرسه",
     )
     send_on_payment = models.BooleanField("پیامک رسید هنگام ثبت پرداخت دانش‌آموز", default=True)
+    progress_template = models.TextField(
+        "متن پیامک گزارش دوهفته‌ای", max_length=500,
+        default="گزارش دو هفتهٔ {name} ({start} تا {end}):\n{summary}\nمعاونت مدرسه",
+    )
+    send_progress_report = models.BooleanField("آماده‌سازی گزارش دوهفته‌ای برای والدین", default=True)
     send_principal_report = models.BooleanField("ارسال گزارش روزانه برای مدیر", default=False)
     principal_mobile = models.CharField("موبایل مدیر مدرسه", max_length=11, blank=True)
     send_on_absent = models.BooleanField("ارسال پیامک برای غیبت", default=True)

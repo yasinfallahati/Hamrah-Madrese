@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from .models import (
     AccessRequest,
+    ProgressReport,
     Announcement,
     Attendance,
     AttendanceSubmission,
@@ -126,6 +127,9 @@ def panel_sidebar(request):
                 status=AttendanceSubmission.PENDING,
             ).order_by("-date", "-submitted_at")
             context["panel_sidebar_pending_count"] = pending.count()
+            context["panel_sidebar_progress_pending"] = ProgressReport.objects.filter(
+                school=school, status=ProgressReport.PENDING,
+            ).exists()
             context["panel_sidebar_access_pending"] = AccessRequest.objects.filter(
                 school=school, status=AccessRequest.PENDING,
             ).count()

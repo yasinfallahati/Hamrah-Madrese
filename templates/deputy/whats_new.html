@@ -1,0 +1,41 @@
+{% extends "deputy/base.html" %}{% load static jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
+<meta name="description" content="{{ seo.description }}">
+<link rel="canonical" href="{{ seo.url }}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fa_IR">
+<meta property="og:site_name" content="{{ seo.site_name }}">
+<meta property="og:title" content="{{ seo.title }}">
+<meta property="og:description" content="{{ seo.description }}">
+<meta property="og:url" content="{{ seo.url }}">
+<meta property="og:image" content="{{ seo.image }}">
+{% endblock %}{% block crumb %}تازه‌های نسخه‌ها{% endblock %}{% block body_class %}site-page{% if not user.is_authenticated %} login-page{% endif %}{% endblock %}{% block content %}{% get_static_prefix as static_prefix %}
+<div class="site catalog">
+ <div class="site-hero catalog-cover">
+  <div class="site-wrap">
+   {% include "deputy/_site_nav.html" %}
+   <div class="catalog-cover-head">
+    <h1>تازه‌های همیار مدرسه</h1>
+    <p>هر نسخه چه چیزی به سامانه اضافه کرده است. نسخهٔ فعلی: <b>{% app_version %}</b></p>
+   </div>
+  </div>
+ </div>
+ <div class="site-wrap">
+  <div class="releases">
+   {% for release in releases %}{% if release.items or release.summary %}
+   <article class="release" id="v{{ release.version }}">
+    <div class="release-head">
+     <h2>نسخهٔ {{ release.version|fa }}</h2>
+     {% if release.date %}<time datetime="{{ release.date|date:'Y-m-d' }}">{{ release.date|jdate|fa }}</time>{% endif %}
+     {% if forloop.first %}<span class="release-current">آخرین نسخه</span>{% endif %}
+    </div>
+    {% if release.summary %}<p class="release-summary">{{ release.summary }}</p>{% endif %}
+    {% if release.video %}<video controls playsinline preload="none" width="1920" height="1080"{% if release.poster %} poster="{{ static_prefix }}{{ release.poster }}"{% endif %} aria-label="ویدیوی نسخهٔ {{ release.version|fa }}"><source src="{{ static_prefix }}{{ release.video }}" type="video/mp4"></video>{% endif %}
+    {% if release.items %}<ul>{% for title, text in release.items %}<li>{% if title %}<b>{{ title }}:</b> {% endif %}{{ text }}</li>{% endfor %}</ul>{% endif %}
+    {% if release.fixes %}<p class="release-fixes">و {{ release.fixes|fa }} رفع اشکال.</p>{% endif %}
+   </article>
+   {% endif %}{% endfor %}
+  </div>
+ </div>
+ {% include "deputy/_site_end.html" %}
+</div>
+{% endblock %}

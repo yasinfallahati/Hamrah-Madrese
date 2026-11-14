@@ -1,0 +1,38 @@
+{% extends "deputy/base.html" %}{% load jalali %}{% block title %}گزارش دوهفته‌ای والدین{% endblock %}{% block crumb %}گزارش دوهفته‌ای{% endblock %}{% block content %}
+<div class="page-head"><div><h1>گزارش دوهفته‌ای والدین</h1><p class="muted">هر دو هفته برای هر دانش‌آموز خلاصه‌ای از غیبت، تأخیر، خروج از مدرسه، تذکر انضباطی و نمره‌ها آماده می‌شود. تا شما تأیید نکنید، پیامکی برای والدین نمی‌رود.</p></div></div>
+{% if report %}
+<section class="card progress-card" id="current">
+ <div class="card-h"><h3>دو هفتهٔ {{ report.start_date|jdate:"%Y/%m/%d"|fa }} تا {{ report.end_date|jdate:"%Y/%m/%d"|fa }}</h3><span class="badge {% if report.status == 'sent' %}present{% elif report.status == 'pending' %}late{% else %}neutral{% endif %}">{{ report.get_status_display }}</span></div>
+ {% if report.status == 'pending' %}
+ <div class="progress-facts">
+  <div><b>{{ sms_count|fa }}</b><span>پیامک برای والدین</span></div>
+  <div><b>{{ sms_parts|fa }}</b><span>بخش پیامک (هزینه بر اساس بخش)</span></div>
+  {% if no_mobile %}<div><b>{{ no_mobile|fa }}</b><span>دانش‌آموز بدون موبایل ولی</span></div>{% endif %}
+ </div>
+ <div class="access-actions progress-actions">
+  <form method="post" action="{% url 'progress_decide' report.pk 'send' %}">{% csrf_token %}<button class="btn primary"{% if not sms_count %} disabled{% endif %}>تأیید و ارسال برای والدین</button></form>
+  <form method="post" action="{% url 'progress_decide' report.pk 'skip' %}">{% csrf_token %}<button class="btn ghost">این دوره ارسال نشود</button></form>
+ </div>
+ {% elif report.status == 'sent' %}
+ <p class="access-note">برای {{ report.sent_count|fa }} ولی فرستاده شد{% if report.decided_by %} · تأیید {{ report.decided_by.get_full_name|default:report.decided_by.username }}{% endif %}{% if report.decided_at %} · {{ report.decided_at|jdate }}{% endif %}. گزارش بعدی دو هفتهٔ دیگر آماده می‌شود.</p>
+ {% else %}
+ <p class="access-note is-grant">این دوره برای والدین فرستاده نشد. گزارش بعدی دو هفتهٔ دیگر آماده می‌شود.</p>
+ {% endif %}
+ {% if rows %}<div class="tbl tall"><table><thead><tr><th>دانش‌آموز</th><th>کلاس</th><th>متن پیامک</th></tr></thead><tbody>
+ {% for row in rows %}<tr><td class="nowrap"><a href="{% url 'student_file' row.student.pk %}">{{ row.student.full_name }}</a>{% if not row.student.parent_mobile %}<br><small class="muted">بدون موبایل ولی</small>{% endif %}</td><td class="nowrap">{{ row.student.school_class.name }}</td><td class="msg">{{ row.text|linebreaksbr }}</td></tr>{% endfor %}
+ </tbody></table></div>
+ {% else %}<p class="day-empty">دانش‌آموز فعالی ثبت نشده است.</p>{% endif %}
+</section>
+{% else %}
+<section class="card"><p class="day-empty">{% if form.instance.send_progress_report %}اولین گزارش بعد از پایان نخستین دو هفته آماده می‌شود.{% else %}آماده‌سازی گزارش دوهفته‌ای خاموش است؛ از تنظیمات پایین روشنش کنید.{% endif %}</p></section>
+{% endif %}
+<div class="grid g-2-3">
+<section class="card"><div class="card-h"><h3>تنظیمات و متن پیامک</h3></div>
+ <form method="post" action="{% url 'progress_settings' %}" class="nice-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary">ذخیره</button></form>
+</section>
+<section class="card"><div class="card-h"><h3>دوره‌های قبل</h3></div>
+ {% if history %}<div class="tbl"><table><thead><tr><th>دوره</th><th>نتیجه</th></tr></thead><tbody>{% for row in history %}<tr><td class="nowrap">{{ row.start_date|jdate:"%Y/%m/%d"|fa }} تا {{ row.end_date|jdate:"%Y/%m/%d"|fa }}</td><td>{% if row.status == 'sent' %}<span class="badge present">{{ row.sent_count|fa }} پیامک</span>{% else %}<span class="badge neutral">{{ row.get_status_display }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+ {% else %}<p class="day-empty">هنوز دوره‌ای نگذشته است.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

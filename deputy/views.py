@@ -25,7 +25,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .excel import backup_xlsx, import_students, template_xlsx
-from .seo import catalog_seo, landing_faqs, landing_seo, registration_seo, robots_lines, sitemap_document
+from .seo import catalog_seo, landing_faqs, landing_seo, registration_seo, robots_lines, sitemap_document, whats_new_seo
 from .templatetags.jalali import jdate, toman
 from .forms import (
     AccountCredentialsForm,
@@ -47,6 +47,7 @@ from .forms import (
     SMSChargeForm,
     SMSSettingsForm,
     PrincipalReportForm,
+    ProgressSettingsForm,
     SchoolBellForm,
     StudentExitForm,
     StudentNoteForm,
@@ -82,6 +83,7 @@ from .models import (
     StudentExit,
     StudentGrade,
     StudentNote,
+    ProgressReport,
     TeachingAssignment,
     TimetableSlot,
     WEEKDAY_CHOICES,
@@ -89,6 +91,7 @@ from .models import (
 )
 from .context_processors import parse_month_key, rail_calendar
 from .access import GRANT_LENGTH, class_access
+from . import progress, releases
 from .school_day import default_bell, principal_report_text, school_day, sheet_url, teacher_day, week_grid
 from .subject_catalog import SUGGESTED_SUBJECTS
 from .sms import (
@@ -100,6 +103,7 @@ from .sms import (
     send_queued,
     send_queued_logs,
     send_sms,
+    sms_parts,
     sms_wallet,
 )
 from .subject_catalog import subject_sort_key
@@ -154,7 +158,7 @@ def school_registration(request):
 CATALOG_FEATURES = [
     {
         "title": "حضور و غیاب روزانه",
-        "text": "حاضر، غایب و تأخیر هر دانش‌آموز با یک لمس و برای هر زنگ جدا ثبت می‌شود و تاریخ‌ها شمسی است. بعد از تأیید معاون، برای هر دانش‌آموز غایب روزی یک پیامک می‌رود.",
+        "text": "حاضر، غایب و تأخیر هر دانش‌آموز با یک لمس و برای هر زنگ جدا ثبت می‌شود و تاریخ‌ها شمسی است. بعد از تأیید معاون، برای هر غیبت تازه پیامک می‌رود؛ اگر خروج دانش‌آموز ثبت شده باشد، زنگ‌های بعد پیامک ندارند.",
         "image": "images/catalog/attendance.webp",
         "alt": "صفحهٔ ثبت حضور و غیاب روزانهٔ یک کلاس",
     },
@@ -220,6 +224,15 @@ def catalog(request):
         "features": features,
         "catalog_files": [feature["image"] for feature in features] + ["images/catalog/video-poster.webp", "videos/hamyar-madrese.mp4"],
         "seo": catalog_seo(request, site),
+    })
+
+
+def whats_new(request):
+    """Release notes of every version, newest first, with each version's video when there is one."""
+    return render(request, "deputy/whats_new.html", {
+        "site": PlatformSettings.get(),
+        "releases": releases.releases(),
+        "seo": whats_new_seo(request),
     })
 
 
@@ -666,20 +679,57 @@ ATTENDANCE_SMS_STATES = ["sent", "simulated", "queued", "sending"]
 def _queue_attendance_sms(cfg, record, class_name, school):
     """Queue the parent's text and return its id, or None when none is due.
 
-    Parents get one text per child and day, however many bells the child misses; the later
-    bells are only kept in the records.
+    With bells, each new absence is texted: missing bell 1 sends one text, and a child who was in
+    bell 1 but missing in bell 2 sends another. Bells missed in a row are one absence and one text.
+    Once the deputy records that the child left school, later bells send nothing; the exit text
+    already told the parent. Lates, and schools without bells, get one text per child and day.
     """
     wanted = cfg.send_on_absent if record.status == Attendance.ABSENT else cfg.send_on_late
     phone = record.student.parent_mobile
     if not wanted or not phone:
         return None
-    if SMSLog.objects.filter(
+    if record.status == Attendance.ABSENT and record.bell_id:
+        if not _new_absence(record):
+            return None
+    elif SMSLog.objects.filter(
         student=record.student, kind=record.status, attendance__date=record.date, status__in=ATTENDANCE_SMS_STATES,
     ).exists():
         return None
     template = cfg.absent_template if record.status == Attendance.ABSENT else cfg.late_template
-    text = fill_template(template, name=record.student.full_name, klass=class_name, date=jalali(record.date))
+    bell = f"زنگ {fa_number(record.bell.number)}" if record.bell_id else ""
+    text = fill_template(template, name=record.student.full_name, klass=class_name, date=jalali(record.date), bell=bell)
     return queue_sms(phone, text, record.status, school=school, student=record.student, attendance=record).pk
+
+
+def _new_absence(record):
+    """Whether a bell absence starts an absence the parent has not been texted about.
+
+    Only approved sheets count. A bell with no sheet (no lesson, or not recorded yet) neither
+    breaks nor extends an absence.
+    """
+    if StudentExit.objects.filter(student=record.student, date=record.date, time__lt=record.bell.end_time).exists():
+        return False
+    klass_id = record.submission.school_class_id if record.submission_id else record.student.school_class_id
+    recorded = set(AttendanceSubmission.objects.filter(
+        school_class_id=klass_id, date=record.date, status=AttendanceSubmission.APPROVED, bell__isnull=False,
+    ).values_list("bell__number", flat=True))
+    recorded.add(record.bell.number)
+    absent = set(Attendance.objects.filter(
+        student=record.student, date=record.date, status=Attendance.ABSENT, approved=True, bell__isnull=False,
+    ).values_list("bell__number", flat=True))
+    absent.add(record.bell.number)
+    order = sorted(recorded)
+    at = order.index(record.bell.number)
+    run = {record.bell.number}
+    for step in (-1, 1):
+        index = at + step
+        while 0 <= index < len(order) and order[index] in absent:
+            run.add(order[index])
+            index += step
+    return not SMSLog.objects.filter(
+        student=record.student, kind=Attendance.ABSENT, attendance__date=record.date,
+        attendance__bell__number__in=run, status__in=ATTENDANCE_SMS_STATES,
+    ).exists()
 
 
 def _send_attendance_sms(ids):
@@ -896,6 +946,80 @@ def access_decide(request, pk, action):
     row.decided_by, row.decided_at = request.user, now
     row.save(update_fields=["status", "expires_at", "decided_by", "decided_at"])
     return redirect("access_requests")
+
+
+# ---------- two-week progress reports
+@school_required
+@deputy_only
+def progress_reports(request, form=None):
+    school = request.school
+    cfg = SMSSettings.get(school)
+    report = progress.due_report(school, timezone.localdate())
+    rows, texts = [], []
+    if report:
+        for row in progress.student_rows(school, report.start_date, report.end_date):
+            text = progress.message(cfg.progress_template, row, report.start_date, report.end_date)
+            rows.append({**row, "text": text})
+            if row["student"].parent_mobile:
+                texts.append(text)
+    return render(request, "deputy/progress_reports.html", {
+        "report": report,
+        "rows": rows,
+        "sms_count": len(texts),
+        "sms_parts": sum(sms_parts(text) for text in texts),
+        "no_mobile": sum(1 for row in rows if not row["student"].parent_mobile),
+        "history": ProgressReport.objects.filter(school=school).exclude(pk=report.pk if report else None)[:12],
+        "form": form or ProgressSettingsForm(instance=cfg),
+    })
+
+
+@school_required
+@deputy_only
+@require_POST
+def progress_settings(request):
+    form = ProgressSettingsForm(request.POST, instance=SMSSettings.get(request.school))
+    if not form.is_valid():
+        return progress_reports(request, form=form)
+    form.save()
+    messages.success(request, "تنظیم گزارش دوهفته‌ای ذخیره شد.")
+    return redirect("progress_reports")
+
+
+@school_required
+@deputy_only
+@require_POST
+def progress_decide(request, pk, action):
+    if action not in {"send", "skip"}:
+        return HttpResponseForbidden("عملیات نامعتبر است.")
+    school = request.school
+    with transaction.atomic():
+        report = get_object_or_404(
+            ProgressReport.objects.select_for_update(), pk=pk, school=school, status=ProgressReport.PENDING,
+        )
+        report.decided_by, report.decided_at = request.user, timezone.now()
+        if action == "skip":
+            report.status = ProgressReport.SKIPPED
+            report.save(update_fields=["status", "decided_by", "decided_at"])
+            messages.success(request, "گزارش این دو هفته برای والدین فرستاده نمی‌شود.")
+            return redirect("progress_reports")
+        template = SMSSettings.get(school).progress_template
+        ids = [
+            queue_sms(
+                row["student"].parent_mobile, progress.message(template, row, report.start_date, report.end_date),
+                "progress", school=school, student=row["student"], progress_report=report,
+            ).pk
+            for row in progress.student_rows(school, report.start_date, report.end_date)
+            if row["student"].parent_mobile
+        ]
+        report.status, report.sent_count = ProgressReport.SENT, len(ids)
+        report.save(update_fields=["status", "sent_count", "decided_by", "decided_at"])
+    counts = _send_attendance_sms(ids)
+    messages.success(
+        request,
+        f"گزارش برای {fa_number(len(ids))} ولی آماده شد ({counts['sent']} ارسال‌شده، {counts['simulated']} شبیه‌سازی، "
+        f"{counts['failed']} ناموفق{_waiting_note(counts)}).",
+    )
+    return redirect("progress_reports")
 
 
 # ---------- student files

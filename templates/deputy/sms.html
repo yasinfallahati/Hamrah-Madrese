@@ -31,7 +31,7 @@
 </section>
 <div class="grid g-2-3">
 <div class="card"><div class="card-h"><h3>متن پیامک‌ها</h3></div>
-<p class="muted sm">متن غیبت: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی.<br>متن خروج: همین‌ها به‌اضافهٔ <code>{time}</code> ساعت خروج و <code>{reason}</code> علت خروج.<br>هر دانش‌آموز غایب، هر چند زنگ هم که نباشد، روزی یک پیامک می‌گیرد.</p>
+<p class="muted sm">متن غیبت: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی، <code>{bell}</code> زنگ غیبت (مثل «زنگ ۲»).<br>متن خروج: همین‌ها به‌اضافهٔ <code>{time}</code> ساعت خروج و <code>{reason}</code> علت خروج.<br>هر غیبت تازه یک پیامک دارد: دانش‌آموزی که زنگ اول بوده و زنگ دوم نیست، دوباره پیامک می‌گیرد، ولی چند زنگ پشت‌سرهم غیبت یک پیامک است. اگر خروج دانش‌آموز ثبت شده باشد، برای زنگ‌های بعد از خروج پیامک غیبت نمی‌رود.</p>
 <form method="post" class="nice-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary">ذخیرهٔ متن</button></form></div>
 <div class="card"><div class="card-h"><h3>گزارش پیامک‌ها</h3><span class="muted sm">{{ logs|length }} مورد اخیر</span></div>
 {% if logs %}<div class="tbl tall"><table><thead><tr><th>زمان</th><th>شماره</th><th>نوع</th><th>وضعیت</th><th>متن</th></tr></thead><tbody>

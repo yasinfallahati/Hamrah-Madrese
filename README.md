@@ -95,7 +95,15 @@ Open <http://127.0.0.1:8000/login/> and log in as the super-admin to reach `/man
 
 ### Versioning
 
-The current version is in `VERSION`, is shown in the super-admin menu, and each release has a `vX.Y.Z` git tag. See [CHANGELOG.md](CHANGELOG.md) for changes and deployment notes.
+The current version is in `VERSION`, is shown at the bottom of every user's menu, and each release has a `vX.Y.Z` git tag. See [CHANGELOG.md](CHANGELOG.md) for changes and deployment notes.
+
+Release routine:
+
+1. Bump `VERSION` and add its section to `CHANGELOG.md`, with a one-line `> ` summary under the heading.
+2. Run `bash marketing/promo-video/scripts/release-video.sh` (needs Node, Chrome and ffmpeg). It renders a motion-graphics video from that section and puts a light copy in `static/videos/releases/`.
+3. Commit and push. On the server, `deploy/update.sh` migrates and runs `announce_release`, which texts the summary to each school's principal once.
+
+The public page `/whats-new/` shows each version's features and video straight from `CHANGELOG.md`; deploy notes and bug-fix details stay out of it.
 
 ### Super-admin alerts
 
@@ -242,7 +250,15 @@ python manage.py runserver
 
 ### نسخه‌ها
 
-نسخهٔ فعلی در فایل `VERSION` است و در منوی سوپرادمین نمایش داده می‌شود. هر انتشار هم یک تگ گیت به شکل `vX.Y.Z` دارد. تغییرات و نکته‌های دیپلوی هر نسخه در [CHANGELOG.md](CHANGELOG.md) آمده است.
+نسخهٔ فعلی در فایل `VERSION` است و پایین منوی همهٔ کاربران نمایش داده می‌شود. هر انتشار هم یک تگ گیت به شکل `vX.Y.Z` دارد. تغییرات و نکته‌های دیپلوی هر نسخه در [CHANGELOG.md](CHANGELOG.md) آمده است.
+
+روال انتشار:
+
+۱. شمارهٔ `VERSION` را بالا ببرید و بخش آن را در `CHANGELOG.md` با یک خط خلاصهٔ `> ` زیر عنوان بنویسید.
+۲. `bash marketing/promo-video/scripts/release-video.sh` را اجرا کنید (Node، Chrome و ffmpeg لازم است). از همان بخش ویدیوی موشن‌گرافیک می‌سازد و نسخهٔ سبکش را در `static/videos/releases/` می‌گذارد.
+۳. کامیت و پوش کنید. روی سرور `deploy/update.sh` بعد از migrate دستور `announce_release` را اجرا می‌کند و خلاصهٔ نسخه یک بار برای مدیر هر مدرسه پیامک می‌شود.
+
+صفحهٔ عمومی `/whats-new/` قابلیت‌ها و ویدیوی هر نسخه را مستقیم از `CHANGELOG.md` نشان می‌دهد؛ نکته‌های دیپلوی و جزئیات رفع باگ در آن نمی‌آید.
 
 ### پیامک اعلان به سوپرادمین
 

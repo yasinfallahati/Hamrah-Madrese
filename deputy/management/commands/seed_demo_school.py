@@ -114,6 +114,9 @@ class Command(BaseCommand):
         school = School.objects.create(
             name=DEMO_NAME, code=DEMO_CODE, approval_status=School.APPROVED, is_active=True, uses_platform_sms=False,
         )
+        # As old as its made-up history, so the two-week parent report has a finished period to show.
+        School.objects.filter(pk=school.pk).update(created_at=timezone.now() - timedelta(days=HISTORY_DAYS))
+        school.refresh_from_db()
         self.school = school
         self.settings = SMSSettings.get(school)
         self.deputy = SchoolAccount.objects.create(

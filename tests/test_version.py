@@ -28,9 +28,15 @@ class VersionTests(TestCase):
 
         self.assertContains(page, f"نسخهٔ {fa_number(settings.APP_VERSION)}")
 
-    def test_school_users_do_not_see_the_version(self):
-        deputy = get_user_model().objects.create_user(username="deputy", password="SafeSchoolPassword123!")
-        SchoolAccount.objects.create(user=deputy, school=School.objects.create(name="مدرسه یک"))
-        self.client.force_login(deputy)
+    def test_school_users_see_the_version_linked_to_release_notes(self):
+        school = School.objects.create(name="مدرسه یک")
+        for username, role in (("deputy", SchoolAccount.DEPUTY), ("teacher", SchoolAccount.TEACHER)):
+            with self.subTest(role=role):
+                user = get_user_model().objects.create_user(username=username, password="SafeSchoolPassword123!")
+                SchoolAccount.objects.create(user=user, school=school, role=role)
+                self.client.force_login(user)
 
-        self.assertNotContains(self.client.get(reverse("students")), "نسخهٔ ")
+                page = self.client.get(reverse("dashboard"))
+
+                self.assertContains(page, f"نسخهٔ {fa_number(settings.APP_VERSION)}")
+                self.assertContains(page, reverse("whats_new"))

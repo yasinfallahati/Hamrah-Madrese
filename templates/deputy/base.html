@@ -41,14 +41,14 @@
   <div class="nav-label">ارتباط با والدین</div>
   <a href="{% url 'sms' %}" class="{% if u == 'sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامک</a>
   <a href="{% url 'announcements' %}" class="{% if u == 'announcements' %}on{% endif %}"><svg><use href="#i-mega"/></svg>اطلاع‌رسانی</a>
+  <a href="{% url 'progress_reports' %}" class="{% if 'progress' in u %}on{% endif %}"><svg><use href="#i-mail"/></svg>گزارش دوهفته‌ای والدین{% if panel_sidebar_progress_pending %}<span class="nav-badge">!</span>{% endif %}</a>
   <div class="nav-label">حساب مدرسه</div>
   <a href="{% url 'accounting' %}" class="{% if 'accounting' in u %}on{% endif %}"><svg><use href="#i-wallet"/></svg>حسابداری</a>
   <a href="{% url 'subscription' %}" class="{% if u == 'subscription' %}on{% endif %}"><svg><use href="#i-wallet"/></svg>اشتراک و پرداخت</a>
   <a href="{% url 'account_settings' %}" class="{% if u == 'account_settings' %}on{% endif %}"><svg><use href="#i-settings"/></svg>نام کاربری و رمز</a>
   <a href="{% url 'support' %}" class="{% if u == 'support' %}on{% endif %}"><svg><use href="#i-phone"/></svg>پشتیبانی{% if panel_sidebar_support_unread %}<span class="nav-badge">{{ panel_sidebar_support_unread|fa }}</span>{% endif %}</a>{% endif %}
  </nav>
- {% if user.is_superuser %}<div class="side-foot" style="color:#94a3b8;font-size:12px;text-align:center">نسخهٔ {% app_version %}</div>{% endif %}
- {% if not user.is_superuser and user.school_account.role == 'deputy' %}<div class="side-foot"><a class="backup" href="{% url 'backup' %}"><svg><use href="#i-download"/></svg><div>پشتیبان اکسل<small>دانلود کامل اطلاعات</small></div></a></div>{% endif %}
+ <div class="side-foot">{% if not user.is_superuser and user.school_account.role == 'deputy' %}<a class="backup" href="{% url 'backup' %}"><svg><use href="#i-download"/></svg><div>پشتیبان اکسل<small>دانلود کامل اطلاعات</small></div></a>{% endif %}<a class="app-version" href="{% url 'whats_new' %}">همیار مدرسه · نسخهٔ {% app_version %}</a></div>
 </aside><div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
 <header class="top">
  <button class="icon-btn burger" onclick="document.body.classList.toggle('nav-open')" aria-label="منو"><svg><use href="#i-menu"/></svg></button>

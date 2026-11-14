@@ -401,6 +401,11 @@ def _send_from_platform(phone, text, kind, school=None):
     return entry
 
 
+def send_release_sms(school, phone, text):
+    """Tell a school's principal about a new version; the platform pays, not the school."""
+    return _send_from_platform(phone, text, "release", school=school)
+
+
 def send_school_approved_sms(school, login_url, trial_days):
     """Tell the school it was approved."""
     trial = f" {fa_number(trial_days)} روز استفادهٔ رایگان از امروز فعال است." if trial_days else ""

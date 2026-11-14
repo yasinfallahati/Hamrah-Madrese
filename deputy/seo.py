@@ -152,6 +152,16 @@ def catalog_seo(request, site):
     }
 
 
+def whats_new_seo(request):
+    return {
+        "title": f"تازه‌های نسخه‌ها | {SITE_NAME}",
+        "description": "قابلیت‌های تازهٔ هر نسخهٔ همیار مدرسه، با ویدیوی معرفی و تاریخ انتشار.",
+        "url": request.build_absolute_uri(reverse("whats_new")),
+        "site_name": SITE_NAME,
+        "image": request.build_absolute_uri(settings.STATIC_URL + "images/catalog/video-poster.webp"),
+    }
+
+
 def robots_lines(request):
     # Allow-list, so panel pages added later stay out of search by default.
     return [
@@ -160,6 +170,7 @@ def robots_lines(request):
         f"Allow: {reverse('school_registration')}",
         f"Allow: {reverse('support')}$",
         f"Allow: {reverse('catalog')}$",
+        f"Allow: {reverse('whats_new')}$",
         f"Allow: {reverse('login')}",
         f"Allow: {settings.STATIC_URL}",
         f"Allow: {reverse('sitemap_xml')}",
@@ -172,7 +183,7 @@ def robots_lines(request):
 def sitemap_document(request):
     urls = "".join(
         f"  <url><loc>{request.build_absolute_uri(reverse(name))}</loc></url>\n"
-        for name in ("home", "catalog", "school_registration", "support")
+        for name in ("home", "catalog", "whats_new", "school_registration", "support")
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'

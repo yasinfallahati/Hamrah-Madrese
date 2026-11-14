@@ -100,7 +100,7 @@ class ImportForm(forms.Form):
         return upload
 
 
-ABSENT_PLACEHOLDERS = ("name", "klass", "date")
+ABSENT_PLACEHOLDERS = ("name", "klass", "date", "bell")
 EXIT_PLACEHOLDERS = ("name", "klass", "date", "time", "reason")
 EXIT_REASONS = ("بیماری", "مراجعه به پزشک", "درخواست ولی", "کار اداری", "اردو یا مسابقه")
 EXIT_REASON_MAX_LENGTH = 100
@@ -118,7 +118,7 @@ class SMSSettingsForm(forms.ModelForm):
     def clean_absent_template(self):
         template = self.cleaned_data["absent_template"]
         if unknown_placeholders(template, ABSENT_PLACEHOLDERS):
-            raise forms.ValidationError("در متن غیبت فقط از {name}، {klass} و {date} استفاده کنید.")
+            raise forms.ValidationError("در متن غیبت فقط از {name}، {klass}، {date} و {bell} استفاده کنید.")
         return template
 
     def clean_exit_template(self):
@@ -544,6 +544,28 @@ class _StudentChoiceField(forms.ModelChoiceField):
         return f"{obj.full_name} — {obj.school_class.name}"
 
 
+class ProgressSettingsForm(forms.ModelForm):
+    class Meta:
+        model = SMSSettings
+        fields = ["send_progress_report", "progress_template"]
+        widgets = {"progress_template": forms.Textarea(attrs={"rows": 4})}
+        help_texts = {
+            "progress_template": "متغیرها: {name} نام دانش‌آموز، {klass} کلاس، {start} و {end} اول و آخر دو هفته، "
+                                 "{summary} خلاصهٔ غیبت، تأخیر، خروج، تذکر انضباطی و نمره.",
+            "send_progress_report": "هر دو هفته گزارش آماده می‌شود و فقط بعد از تأیید شما برای والدین می‌رود.",
+        }
+
+    def clean_progress_template(self):
+        from .progress import PROGRESS_PLACEHOLDERS
+
+        template = self.cleaned_data["progress_template"]
+        if unknown_placeholders(template, PROGRESS_PLACEHOLDERS):
+            raise forms.ValidationError("در متن گزارش فقط از {name}، {klass}، {start}، {end} و {summary} استفاده کنید.")
+        if "{summary}" not in template:
+            raise forms.ValidationError("متن گزارش باید {summary} را داشته باشد؛ خلاصهٔ کارنامه همان است.")
+        return template
+
+
 class PrincipalReportForm(forms.ModelForm):
     class Meta:
         model = SMSSettings
@@ -796,7 +818,7 @@ class PlatformSettingsForm(forms.ModelForm):
         fields = [
             "card_number", "card_holder", "bank_name", "sheba", "payment_note", "support_phone",
             "trial_days", "expiry_warning_days", "registration_open", "alert_mobile",
-            "sms_monthly_included", "sms_part_price", "sms_charge_minimum",
+            "sms_monthly_included", "sms_part_price", "sms_charge_minimum", "release_sms_enabled",
         ]
         widgets = {
             "sms_monthly_included": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
