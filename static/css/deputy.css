@@ -2444,3 +2444,12 @@ body.sidebar-collapsed .side .app-version{display:none}
 .release li b{color:var(--site-panel)}
 .release-fixes{margin:12px 0 0;color:#5b7380;font-size:13px}
 @media (max-width:640px){.releases{margin-top:-40px}.release{padding:18px 16px}.release-head h2{font-size:20px}}
+
+/* Teacher announcements in the SMS panel */
+.teacher-sms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;align-items:start}
+.teacher-sms-grid h4{margin:0 0 10px;font-size:15px}
+.teacher-mobiles .tbl{max-height:420px;overflow:auto;margin-bottom:10px}
+.teacher-mobiles input{width:100%;max-width:190px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;text-align:left}
+.teacher-mobiles tr.is-off td{color:var(--ink2)}
+.teacher-message #id_teachers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+@media (max-width:900px){.teacher-sms-grid{grid-template-columns:1fr}}

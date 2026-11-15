@@ -166,6 +166,8 @@ class SchoolAccount(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="accounts")
     is_active = models.BooleanField("حساب فعال", default=True)
     role = models.CharField("نقش", max_length=10, choices=ROLE_CHOICES, default=DEPUTY)
+    # A teacher's mobile, for the school's announcements to its teachers.
+    mobile = models.CharField("موبایل", max_length=11, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -779,9 +781,17 @@ class ReportCardItem(models.Model):
 
 
 class Announcement(models.Model):
+    PARENTS, TEACHERS = "parents", "teachers"
+    AUDIENCE_CHOICES = [(PARENTS, "والدین"), (TEACHERS, "دبیران")]
+
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="announcements")
+    audience = models.CharField("گیرندگان", max_length=10, choices=AUDIENCE_CHOICES, default=PARENTS)
     text = models.TextField("متن پیام", max_length=1000)
     classes = models.ManyToManyField(SchoolClass, blank=True, verbose_name="کلاس‌ها")
+    # Chosen teachers; empty with the teachers audience means all of them.
+    teachers = models.ManyToManyField(
+        SchoolAccount, blank=True, verbose_name="دبیران", related_name="announcements_received",
+    )
     recipients = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -791,6 +801,8 @@ class Announcement(models.Model):
     def clean(self):
         if self.pk and self.classes.exclude(school_id=self.school_id).exists():
             raise ValidationError({"classes": "کلاس‌ها باید متعلق به همین مدرسه باشند."})
+        if self.pk and self.teachers.exclude(school_id=self.school_id).exists():
+            raise ValidationError({"teachers": "دبیران باید متعلق به همین مدرسه باشند."})
 
 
 class SMSLog(models.Model):
@@ -807,6 +819,7 @@ class SMSLog(models.Model):
         ("principal_report", "گزارش روزانهٔ مدیر"),
         ("progress", "گزارش دوهفته‌ای"),
         ("release", "خبر نسخهٔ تازه"),
+        ("teacher_announcement", "اطلاع‌رسانی دبیران"),
     ]
     STATUS_CHOICES = [
         ("simulated", "شبیه‌سازی"),
@@ -832,6 +845,10 @@ class SMSLog(models.Model):
     internal_error = models.TextField(blank=True)
     claimed_at = models.DateTimeField(null=True, blank=True)
     student = models.ForeignKey(Student, null=True, blank=True, on_delete=models.SET_NULL)
+    # The teacher a teacher announcement went to.
+    school_account = models.ForeignKey(
+        SchoolAccount, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs",
+    )
     attendance = models.ForeignKey(Attendance, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
     announcement = models.ForeignKey(Announcement, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
     student_exit = models.ForeignKey(StudentExit, null=True, blank=True, on_delete=models.SET_NULL, related_name="sms_logs")
@@ -847,7 +864,7 @@ class SMSLog(models.Model):
         ordering = ["-created_at"]
 
     def clean(self):
-        for field in ("student", "attendance", "announcement", "student_exit", "accounting_entry", "progress_report"):
+        for field in ("student", "school_account", "attendance", "announcement", "student_exit", "accounting_entry", "progress_report"):
             related = getattr(self, field, None)
             if related and related.school_id != self.school_id:
                 raise ValidationError({field: "رکورد باید متعلق به همین مدرسه باشد."})

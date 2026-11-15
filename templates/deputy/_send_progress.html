@@ -1,0 +1,20 @@
+<script>
+// Sends a queued announcement batch by batch while the page stays open (see announcement_send).
+(()=>{const box=document.getElementById('send-progress');if(!box)return;
+ const button=box.querySelector('button'),text=box.querySelector('.send-text'),token=box.querySelector('[name=csrfmiddlewaretoken]').value;
+ const fa=(n)=>n.toLocaleString('fa-IR');let running=false;
+ async function run(){if(running)return;running=true;button.hidden=true;text.textContent='در حال ارسال؛ این صفحه را باز نگه دارید…';
+  try{while(true){const response=await fetch(box.dataset.url,{method:'POST',headers:{'X-CSRFToken':token}});
+    if(!response.ok)throw new Error(response.status);
+    const p=await response.json();text.textContent=`در حال ارسال: ${fa(p.done)} از ${fa(p.total)} پیامک؛ این صفحه را باز نگه دارید…`;
+    if(p.finished){location.href=box.dataset.done;return}
+    await new Promise((resolve)=>setTimeout(resolve,500));}}
+  catch(_){text.textContent='ارسال متوقف شد؛ پیامک‌های ارسال‌شده دوباره فرستاده نمی‌شوند. برای ادامه دکمه را بزنید.';button.hidden=false;running=false}}
+ button.addEventListener('click',run);if(box.dataset.auto)run();
+})();
+// "Send to all" turns off the individual class or teacher choices.
+(()=>{const all=document.getElementById('id_send_to_all');if(!all)return;
+ const choices=document.querySelectorAll('input[name=classes],input[name=teachers]');
+ const sync=()=>choices.forEach((box)=>{box.disabled=all.checked});all.addEventListener('change',sync);sync();
+})();
+</script>

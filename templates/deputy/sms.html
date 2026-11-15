@@ -1,5 +1,5 @@
 {% extends "deputy/base.html" %}{% load jalali %}{% block title %}پنل پیامک{% endblock %}{% block crumb %}پنل پیامک{% endblock %}{% block content %}
-<div class="page-head"><div><h1>پنل پیامک</h1><p class="muted">پیامک خروج از مدرسه، متن پیامک‌ها و گزارش ارسال‌ها؛ تنظیمات ارسال با مدیر سامانه است.</p></div>
+<div class="page-head"><div><h1>پنل پیامک</h1><p class="muted">پیامک خروج از مدرسه، اطلاع‌رسانی دبیران، متن پیامک‌ها و گزارش ارسال‌ها؛ تنظیمات ارسال با مدیر سامانه است.</p></div>
 <span class="badge {% if provider == 'mock' %}late{% else %}present{% endif %} lg">سرویس: {{ provider_label }}</span></div>
 {% include "deputy/_sms_wallet.html" %}
 <section class="card exit-card" id="exit" aria-labelledby="exit-title">
@@ -29,6 +29,29 @@
   <figure class="report-preview"><figcaption class="muted sm">متن گزارش اگر الان فرستاده شود:</figcaption><p>{{ report_preview|linebreaksbr }}</p></figure>
  </div>
 </section>
+<section class="card" id="teachers" aria-labelledby="teachers-title">
+ <div class="card-h"><div><h3 id="teachers-title">اطلاع‌رسانی دبیران</h3><span class="muted sm">شمارهٔ دبیرها را یک بار ثبت کنید؛ بعد هر پیام را برای همهٔ دبیران یا دبیرهای انتخابی پیامک کنید.</span></div></div>
+ {% if unfinished %}<div class="banner warn" id="send-progress" data-url="{% url 'announcement_send' unfinished.pk %}" data-done="{% url 'sms' %}#teachers"{% if send_now == unfinished.pk %} data-auto="1"{% endif %}>{% csrf_token %}<svg><use href="#i-mega"/></svg><div class="send-text">{{ unfinished.pending|fa }} پیامک از این پیام هنوز ارسال نشده است. هنگام ارسال این صفحه را باز نگه دارید؛ اگر بسته شد، بعداً از همین‌جا ادامه دهید.</div><button class="btn primary sm" type="button">ادامهٔ ارسال</button></div>{% endif %}
+ <div class="teacher-sms-grid">
+  <form method="post" action="{% url 'sms_teacher_mobiles' %}" class="teacher-mobiles">{% csrf_token %}
+   <h4>شمارهٔ دبیران</h4>
+   {% if teachers %}<div class="tbl"><table><thead><tr><th>دبیر</th><th>موبایل</th></tr></thead><tbody>
+   {% for t in teachers %}<tr{% if not t.is_active %} class="is-off"{% endif %}><td><label for="tm-{{ t.pk }}">{{ t.user.get_full_name|default:t.user.username }}</label>{% if not t.is_active %} <small class="muted">غیرفعال</small>{% endif %}</td><td><input id="tm-{{ t.pk }}" name="mobile_{{ t.pk }}" value="{{ t.mobile }}" dir="ltr" inputmode="tel" maxlength="20" placeholder="09121234567" autocomplete="off"></td></tr>{% endfor %}
+   </tbody></table></div>
+   <button class="btn ghost">ذخیرهٔ شماره‌ها</button>
+   {% else %}<p class="day-empty">هنوز حساب دبیری ساخته نشده است. از <a href="{% url 'teachers' %}">دبیران و تخصیص درس</a> دبیرها را اضافه کنید.</p>{% endif %}
+  </form>
+  <form method="post" action="{% url 'sms_teacher_announcement' %}" class="nice-form teacher-message" onsubmit="return confirm('پیام برای دبیران ارسال شود؟')">{% csrf_token %}
+   <h4>پیام تازه برای دبیران</h4>
+   {{ teacher_form.as_p }}
+   <button class="btn primary"><svg><use href="#i-mega"/></svg>ارسال برای دبیران</button>
+  </form>
+ </div>
+ {% if teacher_history %}<h4 class="exit-today">پیام‌های اخیر به دبیران</h4>
+ <div class="tbl"><table><thead><tr><th>زمان</th><th>متن</th><th>گیرندگان</th><th>دبیران</th><th>نتیجه</th></tr></thead><tbody>
+ {% for a in teacher_history %}<tr><td class="ltr nowrap">{{ a.created_at|jdate }}</td><td class="msg">{{ a.text|linebreaksbr }}</td><td><b>{{ a.recipients|fa }}</b></td><td>{% for t in a.teachers.all %}<span class="badge neutral">{{ t.user.get_full_name|default:t.user.username }}</span> {% empty %}<span class="badge neutral">همه</span>{% endfor %}</td><td><span class="badge present">{{ a.ok|fa }} موفق</span>{% if a.bad %} <span class="badge absent">{{ a.bad|fa }} ناموفق</span>{% endif %}{% if a.pending %} <span class="badge late">{{ a.pending|fa }} در صف</span>{% endif %}</td></tr>{% endfor %}
+ </tbody></table></div>{% endif %}
+</section>
 <div class="grid g-2-3">
 <div class="card"><div class="card-h"><h3>متن پیامک‌ها</h3></div>
 <p class="muted sm">متن غیبت: <code>{name}</code> نام دانش‌آموز، <code>{klass}</code> کلاس، <code>{date}</code> تاریخ شمسی، <code>{bell}</code> زنگ غیبت (مثل «زنگ ۲»).<br>متن خروج: همین‌ها به‌اضافهٔ <code>{time}</code> ساعت خروج و <code>{reason}</code> علت خروج.<br>هر غیبت تازه یک پیامک دارد: دانش‌آموزی که زنگ اول بوده و زنگ دوم نیست، دوباره پیامک می‌گیرد، ولی چند زنگ پشت‌سرهم غیبت یک پیامک است. اگر خروج دانش‌آموز ثبت شده باشد، برای زنگ‌های بعد از خروج پیامک غیبت نمی‌رود.</p>
@@ -37,3 +60,4 @@
 {% if logs %}<div class="tbl tall"><table><thead><tr><th>زمان</th><th>شماره</th><th>نوع</th><th>وضعیت</th><th>متن</th></tr></thead><tbody>
 {% for l in logs %}<tr><td class="ltr nowrap">{{ l.created_at|jdate }}</td><td class="ltr">{{ l.phone }}</td><td><span class="badge {% if l.kind == 'absent' %}absent{% elif l.kind == 'late' or l.kind == 'exit' %}late{% else %}neutral{% endif %}">{{ l.get_kind_display }}</span></td><td><span class="badge {{ l.status }}">{{ l.get_status_display }}</span>{% if l.error %}<br><small class="muted">{{ l.error }}</small>{% endif %}</td><td class="msg">{{ l.message|linebreaksbr }}</td></tr>{% endfor %}</tbody></table></div>
 {% else %}{% include "deputy/empty.html" with icon="mail" title="هنوز پیامکی ثبت نشده" text="با ثبت غیبت یا ارسال اطلاعیه، پیامک‌ها اینجا نمایش داده می‌شوند." %}{% endif %}</div></div>{% endblock %}
+{% block scripts %}{% include "deputy/_send_progress.html" %}{% endblock %}

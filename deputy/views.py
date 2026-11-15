@@ -57,6 +57,7 @@ from .forms import (
     SchoolAuthenticationForm,
     StudentForm,
     TeacherAccountForm,
+    TeacherAnnouncementForm,
     TeacherCredentialUpdateForm,
     TeachingAssignmentForm,
 )
@@ -110,7 +111,7 @@ from .subject_catalog import subject_sort_key
 from .utils import (
     JMONTHS, clean_search, client_ip, current_school_year, fa_number, fill_template, jalali, jalali_display,
     jalali_month_label,
-    json_for_script, parse_jalali, report_period, score_text,
+    json_for_script, normalize_mobile, parse_jalali, report_period, score_text,
 )
 from .word import report_card_docx as report_card_docx_bytes
 
@@ -1704,8 +1705,9 @@ def teacher_records(request):
 
 
 # ---------- sms
-def _sms_page(request, form=None, exit_form=None, report_form=None):
+def _sms_page(request, form=None, exit_form=None, report_form=None, teacher_form=None):
     school = request.school
+    teacher_history = list(_announcement_history(school, Announcement.TEACHERS).prefetch_related("teachers__user")[:20])
     form = form or SMSSettingsForm(instance=SMSSettings.get(school))
     exit_form = exit_form or StudentExitForm(school=school, initial={
         "time": timezone.localtime().strftime("%H:%M"),
@@ -1723,7 +1725,66 @@ def _sms_page(request, form=None, exit_form=None, report_form=None):
         "exit_reasons": EXIT_REASONS, "today_exits": today_exits, "logs": logs, "school": school,
         "provider": provider_name(school), "provider_label": provider_label(school),
         "wallet": sms_wallet(school),
+        "teachers": _school_teachers(school),
+        "teacher_form": teacher_form or TeacherAnnouncementForm(school=school),
+        "teacher_history": teacher_history,
+        "unfinished": next((a for a in teacher_history if a.pending), None),
+        "send_now": _int_param(request.GET.get("send")),
     })
+
+
+def _school_teachers(school):
+    return SchoolAccount.objects.filter(school=school, role=SchoolAccount.TEACHER).select_related("user").order_by(
+        "-is_active", "user__last_name", "user__first_name",
+    )
+
+
+@school_required
+@deputy_only
+@require_POST
+def sms_teacher_mobiles(request):
+    """Save the teachers' mobiles typed in the SMS panel; a wrong number keeps the old one."""
+    saved, wrong = 0, []
+    for account in _school_teachers(request.school):
+        field = f"mobile_{account.pk}"
+        if field not in request.POST:
+            continue
+        raw = request.POST[field][:30].strip()
+        mobile = normalize_mobile(raw) if raw else ""
+        if raw and not mobile:
+            wrong.append(account.user.get_full_name() or account.user.username)
+            continue
+        if mobile != account.mobile:
+            account.mobile = mobile
+            account.save(update_fields=["mobile"])
+            saved += 1
+    if wrong:
+        messages.error(request, "شمارهٔ این دبیران معتبر نیست و ذخیره نشد: " + "، ".join(wrong))
+    messages.success(request, f"شمارهٔ {fa_number(saved)} دبیر ذخیره شد." if saved else "شماره‌ای تغییر نکرد.")
+    return redirect(f"{reverse('sms')}#teachers")
+
+
+@school_required
+@deputy_only
+@require_POST
+def sms_teacher_announcement(request):
+    school = request.school
+    form = TeacherAnnouncementForm(request.POST, school=school)
+    if not form.is_valid():
+        return _sms_page(request, teacher_form=form)
+    chosen = form.fields["teachers"].queryset if form.cleaned_data["send_to_all"] else form.cleaned_data["teachers"]
+    text = form.cleaned_data["text"]
+    announcement = Announcement.objects.create(school=school, audience=Announcement.TEACHERS, text=text)
+    if not form.cleaned_data["send_to_all"]:
+        announcement.teachers.set(chosen)
+    phones = {}
+    for account in chosen:
+        phones.setdefault(account.mobile, account)  # one text per number, even if two accounts share it
+    for phone, account in phones.items():
+        queue_sms(phone, text, "teacher_announcement", school=school, school_account=account, announcement=announcement)
+    announcement.recipients = len(phones)
+    announcement.save(update_fields=["recipients"])
+    return redirect(f"{reverse('sms')}?send={announcement.pk}#teachers")
 
 
 @school_required
@@ -1852,17 +1913,22 @@ def announcements(request):
         ann.recipients = len(phones)
         ann.save(update_fields=["recipients"])
         return redirect(f"{reverse('announcements')}?send={ann.pk}")
-    history = list(Announcement.objects.filter(school=school).prefetch_related("classes").annotate(
-        ok=Count("sms_logs", filter=Q(sms_logs__status__in=["sent", "simulated"])),
-        bad=Count("sms_logs", filter=Q(sms_logs__status="failed")),
-        pending=Count("sms_logs", filter=Q(sms_logs__status__in=["queued", "sending"]))))
+    history = _announcement_history(school, Announcement.PARENTS).prefetch_related("classes")
     return render(request, "deputy/announcements.html", {
         "form": form,
-        "history": history,
+        "history": list(history),
         "unfinished": next((a for a in history if a.pending), None),
         "send_now": _int_param(request.GET.get("send")),
         "wallet": sms_wallet(school),
     })
+
+
+def _announcement_history(school, audience):
+    return Announcement.objects.filter(school=school, audience=audience).annotate(
+        ok=Count("sms_logs", filter=Q(sms_logs__status__in=["sent", "simulated"])),
+        bad=Count("sms_logs", filter=Q(sms_logs__status="failed")),
+        pending=Count("sms_logs", filter=Q(sms_logs__status__in=["queued", "sending"])),
+    )
 
 
 @school_required

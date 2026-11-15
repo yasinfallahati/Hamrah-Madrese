@@ -163,7 +163,7 @@ class Command(BaseCommand):
         for index, (first, last, subjects) in enumerate(TEACHERS, 1):
             account = SchoolAccount.objects.create(
                 user=self._user(f"demo_teacher{index}", first, last, password),
-                school=self.school, role=SchoolAccount.TEACHER,
+                school=self.school, role=SchoolAccount.TEACHER, mobile=f"090000002{index:02d}",
             )
             self.teachers.append(account)
             for name, per_week in subjects:

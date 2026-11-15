@@ -285,6 +285,37 @@ class AnnouncementForm(forms.Form):
         return cleaned
 
 
+class TeacherChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, account):
+        return account.user.get_full_name() or account.user.username
+
+
+class TeacherAnnouncementForm(forms.Form):
+    text = forms.CharField(
+        label="متن پیام", max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 4, "placeholder": "مثلاً: جلسهٔ شورای دبیران پنجشنبه ساعت ۱۰ برگزار می‌شود."}),
+    )
+    send_to_all = forms.BooleanField(label="ارسال برای همهٔ دبیران", required=False)
+    teachers = TeacherChoiceField(
+        label="یا فقط این دبیران", queryset=SchoolAccount.objects.none(), required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        reachable = SchoolAccount.objects.filter(
+            school=school, role=SchoolAccount.TEACHER, is_active=True,
+        ).exclude(mobile="").select_related("user").order_by("user__last_name", "user__first_name")
+        self.fields["teachers"].queryset = reachable
+        self.fields["send_to_all"].label = f"ارسال برای همهٔ دبیران ({fa_number(reachable.count())} شماره ثبت‌شده)"
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("send_to_all") and not cleaned.get("teachers"):
+            self.add_error("teachers", "گزینهٔ «ارسال برای همهٔ دبیران» را بزنید یا دست‌کم یک دبیر انتخاب کنید.")
+        return cleaned
+
+
 class SchoolAuthenticationForm(AuthenticationForm):
     """Login form that also locks a username+IP pair after repeated wrong passwords."""
 
