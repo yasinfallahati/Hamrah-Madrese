@@ -3,6 +3,15 @@
  <div class="actions"><a class="btn primary" href="{% url 'attendance' %}"><svg><use href="#i-check"/></svg>ثبت حضور و غیاب امروز</a></div></div>
 {% if provider == 'mock' %}<div class="banner warn"><svg><use href="#i-mail"/></svg><div><b>پیامک این مدرسه هنوز فعال نیست.</b> پیام‌ها فقط در گزارش ثبت می‌شوند و به والدین نمی‌رسند. برای فعال شدن با مدیر سامانه تماس بگیرید.</div></div>{% endif %}
 
+<section class="card" aria-labelledby="online-class-heading">
+ <div class="card-h"><h2 id="online-class-heading">کلاس آنلاین صوتی و تصویری</h2>
+ {% if classroom_access_until %}<span class="badge neutral">فعال</span>{% else %}<span class="badge neutral">قفل · افزونهٔ پولی</span>{% endif %}</div>
+ {% if classroom_access_until %}<p class="muted">فعال تا {{ classroom_access_until|date:"Y/m/d H:i"|fa }} به وقت تهران. دبیران از پنل خود کلاس را شروع می‌کنند و لینک ورود را به دانش‌آموزان می‌دهند.</p>
+ {% else %}<p class="muted">لینک اختصاصی هر دبیر، درخواست نوبت و اجازهٔ جداگانهٔ میکروفن و دوربین.</p>
+ <p class="muted">روزی ۲۰۰٬۰۰۰ تومان یا ماهانه ۱٬۵۰۰٬۰۰۰ تومان. دسترسی پس از بررسی پرداخت و تأیید مدیر سامانه فعال می‌شود.</p>{% endif %}
+ <a class="btn {% if not classroom_access_until %}primary{% endif %}" href="{% url 'online_billing:plans' %}">{% if classroom_access_until %}مدیریت پلن کلاس آنلاین{% else %}دیدن پلن‌ها و ثبت پرداخت{% endif %}</a>
+</section>
+
 <section class="verdict is-{{ sd.verdict.tone }}" aria-label="وضعیت این روز">
  <figure class="day-ring">
   <svg viewBox="0 0 42 42" role="img" aria-label="{% if sd.hero.rate is not None %}{{ sd.hero.rate|fa }} درصد حضور{% else %}هنوز برگه‌ای نهایی نشده{% endif %}"><circle class="day-ring-track" cx="21" cy="21" r="17"/>{% for part in sd.hero.segments %}<circle class="day-ring-{{ part.kind }}" cx="21" cy="21" r="17" pathLength="100" stroke-dasharray="{{ part.dash }}" stroke-dashoffset="{{ part.offset }}" transform="rotate(-90 21 21)"><title>{{ part.value|fa }}٪</title></circle>{% endfor %}</svg>

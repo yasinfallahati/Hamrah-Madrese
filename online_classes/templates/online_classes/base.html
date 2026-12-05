@@ -1,0 +1,21 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="same-origin">
+    <title>{% block title %}کلاس آنلاین | همیار مدرسه{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'online_classes/classroom.css' %}">
+    {% block scripts %}{% endblock %}
+</head>
+<body>
+    <header class="oc-header">
+        <div class="oc-shell oc-header-inner">
+            <a class="oc-brand" href="{% url 'home' %}"><span class="oc-mark" aria-hidden="true">ه‍</span><span><strong>همیار مدرسه</strong><small>کلاس آنلاین</small></span></a>
+            {% block navigation %}{% endblock %}
+        </div>
+    </header>
+    <main class="oc-shell oc-main">{% block content %}{% endblock %}</main>
+</body>
+</html>

@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     # Old apps (accounts, academics, gradebook, homework, ...) are kept on disk but disabled:
     # the app is now a single-user deputy (معاون) panel.
     "deputy",
+    "online_billing",
+    "online_classes",
 ]
 
 MIDDLEWARE = [
@@ -157,6 +159,13 @@ SMS_LINE_NUMBER = os.getenv("SMS_LINE_NUMBER", os.getenv("SMS_SENDER", "")).stri
 SMS_TIMEOUT_SECONDS = int(os.getenv("SMS_TIMEOUT_SECONDS", "10"))
 # Encrypts stored SMS panel API keys; falls back to SECRET_KEY. Changing it means re-entering those keys.
 SMS_ENCRYPTION_KEY = os.getenv("SMS_ENCRYPTION_KEY", "").strip()
+
+# Optional classroom video infrastructure; blank disables live media without affecting other features.
+LIVEKIT_URL = os.getenv("LIVEKIT_URL", "").strip()
+LIVEKIT_API_URL = os.getenv("LIVEKIT_API_URL", "").strip()
+LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "").strip()
+LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "").strip()
+ONLINE_CLASS_PAYMENTS_ENABLED = os.getenv("ONLINE_CLASS_PAYMENTS_ENABLED", "False").strip().lower() in {"1", "true", "yes", "on"}
 
 SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", str(not DEBUG)).strip().lower() in {"1", "true", "yes", "on"}
 SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", str(not DEBUG)).strip().lower() in {"1", "true", "yes", "on"}

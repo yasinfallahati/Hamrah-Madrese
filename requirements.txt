@@ -7,3 +7,4 @@ gunicorn>=23.0.0
 whitenoise>=6.9.0
 jdatetime>=5.0
 cryptography>=42
+livekit-api==2.0.1

@@ -106,6 +106,9 @@ def panel_sidebar(request):
     }
 
     if school is not None and account is not None:
+        if account.role == SchoolAccount.DEPUTY:
+            from online_billing.services import has_online_access
+            context["online_class_available"] = has_online_access(school)
         context["panel_sidebar_announcements"] = Announcement.objects.filter(
             school=school,
         ).order_by("-created_at")[:4]

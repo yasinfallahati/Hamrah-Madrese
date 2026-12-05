@@ -16,6 +16,7 @@
   <a href="{% url 'school_management' %}" class="{% if u == 'school_management' %}on{% endif %}"><svg><use href="#i-home"/></svg>پیشخوان</a>
   <a href="{% url 'platform_schools' %}" class="{% if u == 'platform_schools' or u == 'platform_school_detail' %}on{% endif %}"><svg><use href="#i-school"/></svg>مدارس{% if panel_sidebar_pending_schools %}<span class="nav-badge">{{ panel_sidebar_pending_schools|fa }}</span>{% endif %}</a>
   <a href="{% url 'platform_payments' %}" class="{% if u == 'platform_payments' %}on{% endif %}"><svg><use href="#i-wallet"/></svg>پرداخت‌ها{% if panel_sidebar_pending_payments %}<span class="nav-badge">{{ panel_sidebar_pending_payments|fa }}</span>{% endif %}</a>
+  <a href="{% url 'online_billing:review_list' %}" class="{% if request.resolver_match.namespace == 'online_billing' %}on{% endif %}"><svg><use href="#i-play"/></svg>پرداخت کلاس آنلاین</a>
   <div class="nav-label">تنظیمات</div>
   <a href="{% url 'platform_plans' %}" class="{% if u == 'platform_plans' %}on{% endif %}"><svg><use href="#i-tag"/></svg>پلن‌ها و قیمت‌ها</a>
   <a href="{% url 'platform_settings' %}" class="{% if u == 'platform_settings' %}on{% endif %}"><svg><use href="#i-card"/></svg>کارت بانکی و تنظیمات</a>
@@ -25,6 +26,7 @@
   <a href="{% url 'dashboard' %}" class="{% if u == 'dashboard' %}on{% endif %}"><svg><use href="#i-home"/></svg>داشبورد دبیر</a>
   <a href="{% url 'teacher_attendance' %}" class="{% if u == 'teacher_attendance' %}on{% endif %}"><svg><use href="#i-check"/></svg>ثبت حضور و غیاب</a>
   <a href="{% url 'teacher_records' %}" class="{% if u == 'teacher_records' %}on{% endif %}"><svg><use href="#i-list"/></svg>سوابق کلاس‌ها</a>
+  <a href="{% url 'online_classes:teacher' %}" class="{% if request.resolver_match.namespace == 'online_classes' %}on{% endif %}"><svg><use href="#i-play"/></svg>کلاس آنلاین من</a>
   <a href="{% url 'account_settings' %}" class="{% if u == 'account_settings' %}on{% endif %}"><svg><use href="#i-settings"/></svg>نام کاربری و رمز</a>
   <a href="{% url 'support' %}" class="{% if u == 'support' %}on{% endif %}"><svg><use href="#i-phone"/></svg>پشتیبانی{% if panel_sidebar_support_unread %}<span class="nav-badge">{{ panel_sidebar_support_unread|fa }}</span>{% endif %}</a>
   {% else %}
@@ -37,6 +39,7 @@
   <a href="{% url 'school_grades' %}" class="{% if u == 'school_grades' %}on{% endif %}"><svg><use href="#i-star"/></svg>نمره‌ها</a>
   <a href="{% url 'teachers' %}" class="{% if u == 'teachers' or u == 'toggle_teacher_account' %}on{% endif %}"><svg><use href="#i-users"/></svg>دبیران و تخصیص درس</a>
   <a href="{% url 'timetable' %}" class="{% if u == 'timetable' %}on{% endif %}"><svg><use href="#i-clock"/></svg>زنگ‌ها و برنامهٔ هفتگی</a>
+  <a href="{% url 'online_billing:plans' %}" class="{% if request.resolver_match.namespace == 'online_billing' %}on{% endif %}"><svg><use href="#{% if online_class_available %}i-play{% else %}i-lock{% endif %}"/></svg>کلاس آنلاین</a>
   <a href="{% url 'access_requests' %}" class="{% if u == 'access_requests' %}on{% endif %}"><svg><use href="#i-lock"/></svg>اجازه‌های دبیران{% if panel_sidebar_access_pending %}<span class="nav-badge">{{ panel_sidebar_access_pending|fa }}</span>{% endif %}</a>
   <div class="nav-label">ارتباط با والدین</div>
   <a href="{% url 'sms' %}" class="{% if u == 'sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامک</a>

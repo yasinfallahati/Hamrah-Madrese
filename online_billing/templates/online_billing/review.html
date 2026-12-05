@@ -1,0 +1,56 @@
+{% extends "deputy/base.html" %}{% load jalali %}
+{% block title %}واریزهای کلاس آنلاین{% endblock %}
+{% block crumb %}واریزهای کلاس آنلاین{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>واریزهای کلاس آنلاین</h1>
+  <p class="muted">کد پیگیری و مبلغ را با گردش حساب تطبیق دهید و مطمئن شوید همین واریز برای اشتراک اصلی یا پیامک مصرف نشده است. اعلام واریز به معنی پرداخت تأییدشده نیست.</p>
+</div></div>
+<div class="chips scroll-chips">
+  {% for key, label in choices %}<a class="chip{% if status == key %} on{% endif %}" href="?status={{ key }}">{{ label }}</a>{% endfor %}
+</div>
+{% for payment in payments %}
+<section class="card">
+  <div class="card-h"><h3>{{ payment.school.name }}</h3><span class="badge">{{ payment.get_status_display }}</span></div>
+  <dl class="kv">
+    <div><dt>شناسه مدرسه</dt><dd><bdi dir="ltr">{{ payment.school.code }}</bdi></dd></div>
+    <div><dt>پلن</dt><dd>{{ payment.get_plan_display }}</dd></div>
+    <div><dt>مدت</dt><dd>{{ payment.duration_days|fa }} روز</dd></div>
+    <div><dt>مبلغ</dt><dd>{{ payment.amount_toman|toman }} تومان</dd></div>
+    <div><dt>کد پیگیری</dt><dd><bdi dir="ltr">{{ payment.reference }}</bdi></dd></div>
+    <div><dt>ثبت</dt><dd>{{ payment.created_at|jdate:"%Y/%m/%d – %H:%M" }}</dd></div>
+    {% if payment.reviewed_at %}<div><dt>بررسی</dt><dd>{{ payment.reviewed_at|jdate:"%Y/%m/%d – %H:%M" }}</dd></div>{% endif %}
+    {% if payment.granted_until %}<div><dt>اعتبار داده‌شده تا</dt><dd>{{ payment.granted_until|jdate:"%Y/%m/%d – %H:%M" }}</dd></div>{% endif %}
+    {% if payment.review_note %}<div><dt>توضیح</dt><dd>{{ payment.review_note }}</dd></div>{% endif %}
+  </dl>
+  {% if payment.status == "pending" %}
+  <div class="row">
+    <form method="post" action="{% url 'online_billing:review' payment.pk 'approve' %}">
+      {% csrf_token %}
+      <div class="fld-row fld-check">
+        <label><input name="verified" type="checkbox" required> این واریز را در حساب بانکی بررسی و تأیید کردم.</label>
+      </div>
+      <button type="submit" class="btn primary">تأیید و فعال‌سازی</button>
+    </form>
+    <form method="post" action="{% url 'online_billing:review' payment.pk 'reject' %}">
+      {% csrf_token %}
+      <div class="fld-row">
+        <label for="reason-{{ payment.pk }}">دلیل رد (اختیاری؛ قابل مشاهده برای معاون)</label>
+        <input name="note" id="reason-{{ payment.pk }}" maxlength="500">
+      </div>
+      <button type="submit" class="btn ghost">رد درخواست</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+{% empty %}
+<section class="card"><p class="muted">موردی با این وضعیت پیدا نشد.</p></section>
+{% endfor %}
+{% if payments.has_other_pages %}
+<nav aria-label="صفحات">
+  {% if payments.has_previous %}<a class="btn ghost" href="?status={{ status }}&amp;page={{ payments.previous_page_number }}">قبلی</a>{% endif %}
+  <span>{{ payments.number|fa }} از {{ payments.paginator.num_pages|fa }}</span>
+  {% if payments.has_next %}<a class="btn ghost" href="?status={{ status }}&amp;page={{ payments.next_page_number }}">بعدی</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

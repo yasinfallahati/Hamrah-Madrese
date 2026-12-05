@@ -854,8 +854,11 @@ def dashboard(request):
             "teacher_day": teacher_day(request.school_account, request.school, day, today, now),
         })
 
+    from online_billing.services import has_online_access, online_access_until
+
     school = request.school
     data = school_day(school, day, today, now)
+    classroom_access_until = online_access_until(school) if has_online_access(school) else None
     top = Student.objects.filter(school=school).annotate(
         n=Count("records", filter=Q(records__approved=True, records__status="absent")),
     ).filter(n__gt=0).order_by("-n")[:6]
@@ -871,6 +874,7 @@ def dashboard(request):
         "chart_json": json_for_script(chart),
         "provider": provider_name(school),
         "school": school,
+        "classroom_access_until": classroom_access_until,
         "pending_attendance_count": AttendanceSubmission.objects.filter(
             school=school, status=AttendanceSubmission.PENDING,
         ).count(),

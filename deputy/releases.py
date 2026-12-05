@@ -13,6 +13,8 @@ A version section looks like:
 Only the feature sections are public; bug fixes are counted and deploy notes stay internal.
 """
 
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass, field
 from datetime import date

@@ -66,6 +66,10 @@ The super-admin connects one central SMS panel (Kavenegar, SMS.ir, ParsGreen or 
 
 <p align="center"><img src="docs/screenshots/10-mobile-dashboard.png" alt="Mobile" width="280"><br><em>Fully responsive on phones</em></p>
 
+### Online classes
+
+See the [online-class deployment and acceptance checklist](docs/ONLINE_CLASSES.md) for LiveKit, teacher moderation, and approved school plans.
+
 ### Tech stack
 
 Django 5.2 · PostgreSQL (SQLite for local development) · Gunicorn · WhiteNoise · Nginx · Let's Encrypt · openpyxl · jdatetime · Chart.js · Vazirmatn font
@@ -220,6 +224,10 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 ### تصاویر
 
 > همهٔ تصاویر با داده‌های نمایشی ساخته شده‌اند و اطلاعات واقعی دانش‌آموزان در آن‌ها نیست. تصاویر در بخش انگلیسی بالا قرار دارند.
+
+### کلاس آنلاین
+
+برای اتصال LiveKit و فعال‌سازی پلن کلاس آنلاین از [راهنمای نصب و تست کلاس آنلاین](docs/ONLINE_CLASSES.md) استفاده کنید.
 
 ### اجرا روی سیستم شخصی
 

@@ -1,0 +1,64 @@
+{% extends "deputy/base.html" %}{% load jalali static %}
+{% block title %}اشتراک کلاس آنلاین{% endblock %}
+{% block crumb %}اشتراک کلاس آنلاین{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>اشتراک کلاس آنلاین</h1>
+  <p class="muted">این قابلیت اشتراک جداگانه‌ای از اشتراک اصلی و پیامک مدرسه دارد.</p>
+</div></div>
+<section class="card">
+  <div class="card-h"><h3>وضعیت دسترسی</h3>
+    {% if active %}<span class="badge present">فعال</span>{% else %}<span class="badge late">قفل</span>{% endif %}
+  </div>
+  {% if active %}<p>دسترسی تا <b>{{ active_until|jdate:"%Y/%m/%d – %H:%M" }}</b> برقرار است.</p>
+  {% elif active_until %}<p>دسترسی فعلی غیرفعال است. آخرین پایان اعتبار: {{ active_until|jdate:"%Y/%m/%d – %H:%M" }}.</p>
+  {% else %}<p>هنوز اشتراک تأییدشده‌ای برای این مدرسه ثبت نشده است.</p>{% endif %}
+</section>
+<section class="card">
+  <div class="card-h"><h3>{% if accepts_payments %}انتخاب پلن و اعلام واریز{% else %}پلن‌های کلاس آنلاین{% endif %}</h3></div>
+  <dl class="kv">
+    <div><dt>روزانه (۱ تا {{ daily_max_days|fa }} روز)</dt><dd>{{ daily_amount|toman }} تومان برای هر روز</dd></div>
+    <div><dt>ماهانه ({{ monthly_days|fa }} روز)</dt><dd>{{ monthly_amount|toman }} تومان</dd></div>
+  </dl>
+  {% if accepts_payments %}
+    <p>مبلغ پلن را واریز کنید و کد پیگیری را بنویسید. برای پلن روزانه، مبلغ برابر است با تعداد روز × {{ daily_amount|toman }} تومان.</p>
+    <dl class="kv">
+      {% if bank.bank_name %}<div><dt>بانک</dt><dd>{{ bank.bank_name }}</dd></div>{% endif %}
+      {% if bank.card_holder %}<div><dt>صاحب حساب</dt><dd>{{ bank.card_holder }}</dd></div>{% endif %}
+      {% if bank.card_number %}<div><dt>شماره کارت</dt><dd><bdi dir="ltr">{{ bank.card_number }}</bdi></dd></div>{% endif %}
+      {% if bank.sheba %}<div><dt>شماره شبا</dt><dd><bdi dir="ltr">{{ bank.sheba }}</bdi></dd></div>{% endif %}
+    </dl>
+    {% if bank.payment_note %}<p class="muted">{{ bank.payment_note|linebreaksbr }}</p>{% endif %}
+    <form method="post" class="confirm-row" data-online-payment data-max-days="{{ daily_max_days|stringformat:'d' }}"
+          data-daily-amount="{{ daily_amount|stringformat:'d' }}" data-monthly-amount="{{ monthly_amount|stringformat:'d' }}">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}{% include "deputy/_field.html" with field=field %}{% endfor %}
+      <p><b>مبلغ قابل واریز: <output for="id_plan id_days" aria-live="polite">طبق مبلغ پلن انتخاب‌شده</output></b></p>
+      <button type="submit" class="btn primary">ثبت کد پیگیری واریز</button>
+    </form>
+  {% else %}
+    <p>{% if purchase_enabled %}اطلاعات واریز هنوز تنظیم نشده است.{% else %}خرید اشتراک کلاس آنلاین فعلاً فعال نیست. در حال حاضر مبلغی واریز نکنید.{% endif %}
+    {% if support_phone %} پشتیبانی: <bdi dir="ltr">{{ support_phone }}</bdi>{% endif %}</p>
+  {% endif %}
+</section>
+<section class="card">
+  <div class="card-h"><h3>سابقهٔ درخواست‌های کلاس آنلاین</h3></div>
+  {% if history %}
+    <div class="tbl"><table>
+      <thead><tr><th>پلن</th><th>مبلغ</th><th>کد پیگیری</th><th>ثبت</th><th>وضعیت</th><th>توضیح</th></tr></thead>
+      <tbody>{% for payment in history %}<tr>
+        <td>{{ payment.get_plan_display }} ({{ payment.duration_days|fa }} روز)</td>
+        <td>{{ payment.amount_toman|toman }} تومان</td>
+        <td><bdi dir="ltr">{{ payment.reference }}</bdi></td>
+        <td>{{ payment.created_at|jdate }}</td>
+        <td>{{ payment.get_status_display }}</td>
+        <td>{% if payment.granted_until %}اعتبار تا {{ payment.granted_until|jdate:"%Y/%m/%d – %H:%M" }}{% endif %}
+        {% if payment.review_note %}<p>{{ payment.review_note }}</p>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% include "deputy/_pager.html" with page=history %}
+  {% else %}<p class="muted">درخواستی ثبت نشده است.</p>{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}{% if accepts_payments %}<script src="{% static 'online_billing/payment.js' %}" defer></script>{% endif %}{% endblock %}

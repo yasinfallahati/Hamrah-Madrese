@@ -1,0 +1,105 @@
+{% extends "online_classes/base.html" %}
+{% load static %}
+{% block title %}{% if role == "teacher" %}کنترل کلاس آنلاین{% else %}ورود به کلاس آنلاین{% endif %} | همیار مدرسه{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/livekit-client.umd.min.js' %}" defer></script>
+<script src="{% static 'online_classes/classroom.js' %}" defer></script>
+{% endblock %}
+{% block navigation %}
+{% if role == "teacher" %}<a class="oc-button" href="{% url 'dashboard' %}">داشبورد دبیر</a>{% endif %}
+{% endblock %}
+{% block content %}
+<div id="online-class"
+    data-role="{{ role }}"
+    data-api="{{ api_url }}"
+    data-active="{% if lesson %}true{% else %}false{% endif %}"
+    data-admitted="{{ admitted|yesno:'true,false' }}"
+    data-allowed="{{ allowed|yesno:'true,false' }}"
+    data-configured="{{ rtc_configured|yesno:'true,false' }}">
+    <form id="oc-csrf" hidden>{% csrf_token %}</form>
+    <div class="oc-hero">
+        <span class="oc-kicker">{% if role == "teacher" %}پنل دبیر{% else %}ورود دانش‌آموز{% endif %}</span>
+        <h1>{% if role == "teacher" %}کلاس آنلاین من{% else %}کلاس آنلاین{% endif %}</h1>
+        <p>{% if role == "teacher" %}لینک ورود برای همهٔ جلسه‌های شما ثابت است. بعد از شروع هر جلسه، کد تازهٔ همان جلسه را به دانش‌آموزان بدهید.{% else %}نام و کدی را که دبیر به شما داده وارد کنید. میکروفون و دوربین فقط با اجازهٔ دبیر و به انتخاب خودتان روشن می‌شوند.{% endif %}</p>
+    </div>
+    <noscript><p class="oc-error">برای استفاده از کلاس آنلاین، جاوااسکریپت مرورگر را فعال کنید.</p></noscript>
+    <p class="oc-error" id="oc-error" role="alert">{{ error|default:'' }}</p>
+    {% if role == "student" %}
+    <section class="oc-card oc-join" id="oc-admission" aria-labelledby="oc-admission-title" {% if admitted %}hidden{% endif %}>
+        <h2 id="oc-admission-title">ورود به جلسه</h2>
+        <p id="oc-waiting" class="oc-notice" role="status" {% if lesson %}hidden{% endif %}>هنوز جلسه‌ای شروع نشده است. این صفحه خودکار بررسی می‌شود.</p>
+        <form id="oc-admit-form" {% if not lesson %}hidden{% endif %}>
+            <label class="oc-field">نام و نام خانوادگی <input name="name" required maxlength="60" autocomplete="name"></label>
+            <label class="oc-field">کد ورود جلسه <input name="code" id="oc-admission-input" dir="ltr" required minlength="16" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <button class="oc-button oc-primary" type="submit">ورود به کلاس</button>
+        </form>
+    </section>
+    {% endif %}
+    <div class="{% if role == 'teacher' %}oc-split{% else %}oc-join oc-stack{% endif %}">
+        <div class="oc-stack">
+            <section class="oc-card" id="oc-media" aria-labelledby="oc-media-title" {% if not admitted %}hidden{% endif %}>
+                <div class="oc-row oc-between">
+                    <h2 id="oc-media-title">اتاق صوتی و تصویری</h2>
+                    <span class="oc-status" id="oc-connection" role="status" data-state="idle">متصل نیستید</span>
+                </div>
+                <div class="oc-stage" id="oc-stage" aria-label="تصویر کلاس">
+                    <div class="oc-stage-placeholder">پس از روشن شدن دوربین، تصویر اینجا نمایش داده می‌شود.</div>
+                </div>
+                <div id="oc-audio"></div>
+                <div class="oc-row">
+                    <button type="button" class="oc-button oc-primary" id="oc-connect">اتصال به کلاس</button>
+                    <button type="button" class="oc-button" id="oc-start-audio" hidden>پخش صدای کلاس</button>
+                    <button type="button" class="oc-button" id="oc-microphone" aria-pressed="false" disabled>میکروفون: خاموش</button>
+                    <button type="button" class="oc-button" id="oc-camera" aria-pressed="false" disabled>دوربین: خاموش</button>
+                    {% if role == "student" %}
+                    <button type="button" class="oc-button" id="oc-hand" aria-pressed="false">بالا بردن دست</button>
+                    {% endif %}
+                    <button type="button" class="oc-button oc-danger" id="oc-disconnect" hidden>قطع اتصال</button>
+                </div>
+                {% if role == "student" %}<p class="oc-muted oc-caption" id="oc-permissions" role="status">میکروفون و دوربین با اجازهٔ دبیر فعال می‌شوند.</p>{% endif %}
+            </section>
+            {% if role == "teacher" %}
+            <section class="oc-card" id="oc-roster" aria-labelledby="oc-roster-title" {% if not lesson %}hidden{% endif %}>
+                <h2 id="oc-roster-title">دانش‌آموزان و درخواست صحبت</h2>
+                <p class="oc-muted">دانش‌آموزانی که دست بالا برده‌اند ابتدا نمایش داده می‌شوند. اجازهٔ دوربین و میکروفون جداگانه است.</p>
+                <p class="oc-muted" id="oc-empty">هنوز دانش‌آموزی وارد جلسه نشده است.</p>
+                <ul class="oc-participants" id="oc-people"></ul>
+            </section>
+            {% endif %}
+        </div>
+        {% if role == "teacher" %}
+        <aside class="oc-stack">
+            <section class="oc-card" aria-labelledby="oc-link-title">
+                <h2 id="oc-link-title">لینک ثابت کلاس</h2>
+                <label class="oc-sr" for="oc-link">لینک ورود دانش‌آموزان</label>
+                <div class="oc-copy">
+                    <input id="oc-link" dir="ltr" readonly value="{{ join_url }}">
+                    <button type="button" class="oc-button" data-copy="oc-link">کپی لینک</button>
+                </div>
+                <p class="oc-muted oc-caption" id="oc-copy-status" role="status"></p>
+            </section>
+            <section class="oc-card" aria-labelledby="oc-session-title">
+                <h2 id="oc-session-title">جلسهٔ کلاس</h2>
+                {% if not allowed %}<p class="oc-notice">برای شروع کلاس، اشتراک فعال مدرسه لازم است. با معاون مدرسه هماهنگ کنید.</p>{% endif %}
+                {% if not rtc_configured %}<p class="oc-notice">سرویس صوتی و تصویری تنظیم نشده است. با پشتیبانی مدرسه تماس بگیرید.</p>{% endif %}
+                <div id="oc-session-off" {% if lesson %}hidden{% endif %}>
+                    <button type="button" class="oc-button oc-primary" id="oc-start" {% if not allowed or not rtc_configured %}disabled{% endif %}>شروع جلسه</button>
+                </div>
+                <div id="oc-session-on" {% if not lesson %}hidden{% endif %}>
+                    <label class="oc-field" for="oc-code">کد ورود همین جلسه</label>
+                    <div class="oc-copy">
+                        <input id="oc-code" class="oc-code" dir="ltr" readonly value="{{ admission_code|default:'' }}">
+                        <button type="button" class="oc-button" data-copy="oc-code">کپی کد</button>
+                    </div>
+                    <details class="oc-end">
+                        <summary>پایان جلسه</summary>
+                        <p class="oc-muted">با پایان جلسه، همه از اتاق خارج می‌شوند و کد ورود دیگر معتبر نیست.</p>
+                        <button type="button" id="oc-end" class="oc-button oc-danger">تأیید پایان جلسه</button>
+                    </details>
+                </div>
+            </section>
+        </aside>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
