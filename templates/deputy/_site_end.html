@@ -19,6 +19,8 @@
    <h3>سایت</h3>
    <a href="{% url 'home' %}">صفحهٔ اصلی</a>
    <a href="{% url 'catalog' %}">کاتالوگ و ویدیو</a>
+   <a href="{% url 'attendance_guide' %}">حضور و غیاب و پیامک به اولیا</a>
+   <a href="{% url 'online_class_guide' %}">کلاس آنلاین مدرسه</a>
    <a href="{% url 'whats_new' %}">تازه‌های نسخه‌ها</a>
    {% if site.registration_open %}<a href="{% url 'school_registration' %}">ثبت‌نام مدرسه</a>{% endif %}
    <a href="{% url 'login' %}">ورود به پنل</a>

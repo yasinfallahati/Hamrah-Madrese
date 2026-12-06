@@ -1,0 +1,23 @@
+{% extends "deputy/public_guide.html" %}{% load static %}
+{% block crumb %}حضور و غیاب مدرسه{% endblock %}
+{% block guide_intro %}
+<h1>سامانه حضور و غیاب مدرسه با پیامک به اولیا</h1>
+<p>دبیر حضور، غیبت و تأخیر هر زنگ را در مرورگر ثبت می‌کند. معاون برگه را بررسی می‌کند و پس از تأیید، برای غیبت تازه به ولی دانش‌آموز پیامک می‌رسد.</p>
+{% endblock %}
+{% block guide_content %}{% get_static_prefix as static_prefix %}
+<section class="site-section site-wrap">
+ <div class="site-section-head"><h2>از برگهٔ دبیر تا اطلاع به خانواده</h2></div>
+ <ol>
+  <li><strong>ثبت در کلاس:</strong> دبیر زنگ را انتخاب می‌کند، وضعیت هر دانش‌آموز را می‌زند و برگه را برای معاون می‌فرستد.</li>
+  <li><strong>بررسی معاون:</strong> معاون می‌تواند برگه را تأیید کند یا برای اصلاح برگرداند. قبل از تأیید، پیامک غیبت ارسال نمی‌شود.</li>
+  <li><strong>پیامک غیبت:</strong> پس از تأیید، سامانه برای غیبت تازه پیامک می‌فرستد و نتیجهٔ ارسال را ثبت می‌کند. خانواده نیازی به نصب برنامه ندارد.</li>
+ </ol>
+ <figure class="catalog-video">
+  <img src="{{ static_prefix }}images/catalog/attendance.webp" width="1440" height="900" loading="lazy" decoding="async" alt="نمونهٔ ثبت حضور و غیاب هر زنگ در پنل همیار مدرسه">
+  <figcaption>نمای پنل با داده‌های نمونه.</figcaption>
+ </figure>
+ <h2>اگر دانش‌آموز وسط روز از مدرسه خارج شود چه؟</h2>
+ <p>معاون ساعت و علت خروج را ثبت می‌کند و خانواده می‌تواند پیامک خروج بگیرد. پس از ثبت خروج، برای زنگ‌های بعد دوباره پیامک غیبت فرستاده نمی‌شود.</p>
+ <p><a href="{% url 'catalog' %}#features">تصاویر سایر بخش‌های پنل</a> · <a href="{% url 'online_class_guide' %}">راهنمای کلاس آنلاین برای روزهای غیرحضوری</a></p>
+</section>
+{% endblock %}

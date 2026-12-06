@@ -25,7 +25,10 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .excel import backup_xlsx, import_students, template_xlsx
-from .seo import catalog_seo, landing_faqs, landing_seo, registration_seo, robots_lines, sitemap_document, whats_new_seo
+from .seo import (
+    catalog_seo, guide_seo, landing_faqs, landing_seo, registration_seo,
+    robots_lines, sitemap_document, support_seo, whats_new_seo,
+)
 from .templatetags.jalali import jdate, toman
 from .forms import (
     AccountCredentialsForm,
@@ -215,6 +218,28 @@ def _site_features():
     return [{"width": 1440, "height": 900, **feature} for feature in CATALOG_FEATURES]
 
 
+def attendance_guide(request):
+    return render(request, "deputy/attendance_guide.html", {
+        "site": PlatformSettings.get(),
+        "seo": guide_seo(
+            request, "attendance_guide", "سامانه حضور و غیاب مدرسه با پیامک به اولیا",
+            "حضور، غیبت و تأخیر هر زنگ را ثبت کنید؛ پس از تأیید معاون، پیامک غیبت برای اولیا ارسال می‌شود. مراحل کار و تصویر پنل را ببینید.",
+            "images/catalog/attendance.webp",
+        ),
+    })
+
+
+def online_class_guide(request):
+    return render(request, "deputy/online_class_guide.html", {
+        "site": PlatformSettings.get(),
+        "seo": guide_seo(
+            request, "online_class_guide", "کلاس آنلاین مدرسه با لینک اختصاصی دبیر",
+            "در همیار مدرسه، دبیر کلاس صوتی و تصویری را با لینک خودش برگزار می‌کند. راهنمای دانش‌آموز، دست‌بالا‌بردن، کنترل میکروفن و پلن مدرسه را ببینید.",
+            "videos/classroom/online-class-poster.webp",
+        ),
+    })
+
+
 def catalog(request):
     """The brochure page schools receive as a link."""
     site = PlatformSettings.get()
@@ -303,6 +328,7 @@ def support(request):
         "site": PlatformSettings.get(),
         "thread": thread,
         "chat_messages": thread.messages.all() if thread else [],
+        "seo": support_seo(request),
         "form": form,
     })
 

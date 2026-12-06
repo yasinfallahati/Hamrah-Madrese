@@ -1,5 +1,6 @@
 import json
 import re
+from xml.etree import ElementTree
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -54,7 +55,7 @@ class HomePageTests(TestCase):
 
     def test_home_is_indexable_with_search_and_social_tags(self):
         response = self.page()
-        self.assertContains(response, "<title>سامانه حضور و غیاب مدرسه و پیامک به اولیا | همیار مدرسه</title>", html=True)
+        self.assertContains(response, "<title>نرم‌افزار مدیریت مدرسه، حضور و غیاب و کارنامه | همیار مدرسه</title>", html=True)
         self.assertContains(response, '<meta name="robots" content="index,follow">')
         self.assertContains(response, '<meta name="description" content="')
         self.assertContains(response, '<link rel="canonical" href="http://testserver/">')
@@ -139,7 +140,7 @@ class CrawlerFilesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
         lines = response.content.decode().splitlines()
-        for line in ("Allow: /$", "Allow: /school-registration/", "Allow: /support/$", "Allow: /login/", "Allow: /static/", "Disallow: /"):
+        for line in ("Allow: /$", "Allow: /school-registration/$", "Allow: /support/$", "Allow: /login/", "Allow: /static/", "Disallow: /"):
             self.assertIn(line, lines)
         self.assertIn("Sitemap: http://testserver/sitemap.xml", lines)
 
@@ -175,3 +176,43 @@ class PanelIndexingTests(TestCase):
         SchoolAccount.objects.create(user=user, school=School.objects.create(name="مدرسه پنل"))
         self.client.force_login(user)
         self.assertContains(self.client.get(reverse("account_settings")), '<meta name="robots" content="noindex,nofollow">')
+
+
+class FeatureGuideTests(TestCase):
+    def test_feature_guides_have_distinct_canonical_pages_with_breadcrumbs(self):
+        titles = set()
+        for route in ("attendance_guide", "online_class_guide"):
+            with self.subTest(route=route):
+                path = reverse(route)
+                page = self.client.get(f"{path}?utm_source=test", secure=True)
+                self.assertContains(page, f'<link rel="canonical" href="https://testserver{path}">')
+                self.assertContains(page, '<meta name="robots" content="index,follow">')
+                self.assertContains(page, "<h1", count=1)
+                html = page.content.decode()
+                titles.add(re.search(r"<title>(.*?)</title>", html).group(1))
+                graph = json.loads(re.search(
+                    r'<script type="application/ld\+json">(.*?)</script>', html, re.S,
+                ).group(1))["@graph"]
+                self.assertEqual(graph[1]["itemListElement"][1]["item"], f"https://testserver{path}")
+        self.assertEqual(len(titles), 2)
+
+    def test_guides_are_linked_from_home_and_sitemap_without_adding_private_pages(self):
+        home = self.client.get(reverse("home"))
+        xml = ElementTree.fromstring(self.client.get(reverse("sitemap_xml"), secure=True).content)
+        urls = {node.text for node in xml.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")}
+        robots = self.client.get(reverse("robots_txt"), secure=True).content.decode().splitlines()
+        for route in ("attendance_guide", "online_class_guide"):
+            path = reverse(route)
+            self.assertContains(home, f'href="{path}"')
+            self.assertIn(f"https://testserver{path}", urls)
+            self.assertIn(f"Allow: {path}$", robots)
+        for route in ("login", "dashboard", "school_registration_done", "support_messages"):
+            self.assertNotIn(f"https://testserver{reverse(route)}", urls)
+
+    def test_classroom_guide_contains_an_accessible_video_and_support_is_canonical(self):
+        response = self.client.get(reverse("online_class_guide"))
+        self.assertContains(response, "<video")
+        self.assertContains(response, 'kind="captions"')
+        self.assertContains(response, 'srclang="fa"')
+        self.assertContains(self.client.get(reverse("support") + "?utm_source=test"),
+                            '<link rel="canonical" href="http://testserver/support/">')

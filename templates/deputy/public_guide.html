@@ -1,0 +1,17 @@
+{% extends "deputy/base.html" %}
+{% block document_title %}{{ seo.title }}{% endblock %}
+{% block robots %}index,follow{% endblock %}
+{% block seo %}{% include "deputy/_public_seo.html" %}{% endblock %}
+{% block body_class %}site-page catalog{% if not user.is_authenticated %} login-page{% endif %}{% endblock %}
+{% block content %}
+<div class="site catalog">
+ <div class="site-hero catalog-cover">
+  <div class="site-wrap">
+   {% include "deputy/_site_nav.html" %}
+   <div class="catalog-cover-head">{% block guide_intro %}{% endblock %}</div>
+  </div>
+ </div>
+ {% block guide_content %}{% endblock %}
+ {% include "deputy/_site_end.html" %}
+</div>
+{% endblock %}

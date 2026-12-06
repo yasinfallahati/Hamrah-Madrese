@@ -1,4 +1,4 @@
-{% extends "deputy/base.html" %}{% block document_title %}پشتیبانی همیار مدرسه | چت و تماس تلفنی{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}<meta name="description" content="پشتیبانی همیار مدرسه: پیام در سایت، تماس تلفنی و ورود اطلاعات مدرسه توسط پشتیبانی.">{% endblock %}{% block crumb %}پشتیبانی{% endblock %}{% block body_class %}{% if not user.is_authenticated %}login-page{% endif %}{% endblock %}{% block content %}
+{% extends "deputy/base.html" %}{% block document_title %}پشتیبانی همیار مدرسه | چت و تماس تلفنی{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}{% include "deputy/_public_seo.html" %}{% endblock %}{% block crumb %}پشتیبانی{% endblock %}{% block body_class %}{% if not user.is_authenticated %}login-page{% endif %}{% endblock %}{% block content %}
 <div class="support-page">
  <div class="page-head"><div><h1>پشتیبانی همیار مدرسه</h1><p class="muted">اگر جایی به مشکل خوردید، پیام بفرستید یا تماس بگیرید.</p></div>{% if not user.is_authenticated %}<a class="btn ghost" href="{% url 'home' %}">صفحهٔ اصلی</a>{% endif %}</div>
  <div class="support-layout">

@@ -8,6 +8,51 @@ from .utils import json_for_script
 SITE_NAME = "همیار مدرسه"
 SOCIAL_IMAGE = "images/og-hamyar-madrese.png"
 RIALS_PER_TOMAN = 10
+PUBLIC_ROUTES = (
+    "home", "attendance_guide", "online_class_guide", "catalog",
+    "whats_new", "school_registration", "support",
+)
+
+
+def _public_metadata(request, route, title, description, image=SOCIAL_IMAGE):
+    return {
+        "title": f"{title} | {SITE_NAME}",
+        "description": description,
+        "url": request.build_absolute_uri(reverse(route)),
+        "site_name": SITE_NAME,
+        "image": request.build_absolute_uri(settings.STATIC_URL + image),
+    }
+
+
+def guide_seo(request, route, title, description, image):
+    page = _public_metadata(request, route, title, description, image)
+    home_url = request.build_absolute_uri(reverse("home"))
+    page["structured_data"] = _json_ld({
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebPage", "@id": page["url"], "url": page["url"],
+                "name": title, "description": description, "inLanguage": "fa-IR",
+                "isPartOf": {"@id": f"{home_url}#website"},
+                "breadcrumb": {"@id": f'{page["url"]}#breadcrumb'},
+            },
+            {
+                "@type": "BreadcrumbList", "@id": f'{page["url"]}#breadcrumb',
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": SITE_NAME, "item": home_url},
+                    {"@type": "ListItem", "position": 2, "name": title, "item": page["url"]},
+                ],
+            },
+        ],
+    })
+    return page
+
+
+def support_seo(request):
+    return _public_metadata(
+        request, "support", "پشتیبانی همیار مدرسه؛ پیام و تماس",
+        "برای راه‌اندازی سامانهٔ حضور و غیاب، ورود اطلاعات مدرسه یا رفع مشکل، به پشتیبانی همیار مدرسه پیام بدهید یا تماس بگیرید.",
+    )
 
 
 def landing_faqs(site):
@@ -78,7 +123,7 @@ def _json_ld(data):
 
 def landing_seo(request, site, plans, faqs):
     url = request.build_absolute_uri(reverse("home"))
-    title = "سامانه حضور و غیاب مدرسه و پیامک به اولیا"
+    title = "نرم‌افزار مدیریت مدرسه، حضور و غیاب و کارنامه"
     description = (
         "همیار مدرسه سامانه آنلاین حضور و غیاب، نمره، کارنامه، حسابداری و پیامک غیبت به اولیا برای مدارس ایران است."
     )
@@ -122,7 +167,12 @@ def landing_seo(request, site, plans, faqs):
         "url": url,
         "site_name": SITE_NAME,
         "image": request.build_absolute_uri(settings.STATIC_URL + SOCIAL_IMAGE),
-        "structured_data": _json_ld({"@context": "https://schema.org", "@graph": [application, faq_page]}),
+        "structured_data": _json_ld({"@context": "https://schema.org", "@graph": [
+            {"@type": "WebSite", "@id": f"{url}#website", "name": SITE_NAME,
+             "url": url, "inLanguage": "fa-IR", "publisher": {"@id": f"{url}#organization"}},
+            {"@type": "Organization", "@id": f"{url}#organization", "name": SITE_NAME, "url": url},
+            application, faq_page,
+        ]}),
     }
 
 
@@ -166,11 +216,7 @@ def robots_lines(request):
     # Allow-list, so panel pages added later stay out of search by default.
     return [
         "User-agent: *",
-        "Allow: /$",
-        f"Allow: {reverse('school_registration')}",
-        f"Allow: {reverse('support')}$",
-        f"Allow: {reverse('catalog')}$",
-        f"Allow: {reverse('whats_new')}$",
+        *(f"Allow: {reverse(name)}$" for name in PUBLIC_ROUTES),
         f"Allow: {reverse('login')}",
         f"Allow: {settings.STATIC_URL}",
         f"Allow: {reverse('sitemap_xml')}",
@@ -183,7 +229,7 @@ def robots_lines(request):
 def sitemap_document(request):
     urls = "".join(
         f"  <url><loc>{request.build_absolute_uri(reverse(name))}</loc></url>\n"
-        for name in ("home", "catalog", "whats_new", "school_registration", "support")
+        for name in PUBLIC_ROUTES
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
