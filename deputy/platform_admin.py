@@ -9,6 +9,7 @@ from datetime import timedelta
 import jdatetime
 from django.contrib import messages
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -319,7 +320,11 @@ def review_payment(request, pk, action):
         )
         school = School.objects.select_for_update().get(pk=payment.school_id)
         if action == "approve":
-            payment.apply_to(school)
+            try:
+                payment.apply_to(school)
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+                return _back(request, "platform_payments")
             payment.status = PaymentRequest.APPROVED
         else:
             payment.status = PaymentRequest.REJECTED
@@ -406,7 +411,7 @@ def platform_plans(request):
     return render(request, "deputy/platform/plans.html", {
         "plan_forms": forms,
         "new_form": new_form,
-        "preview_plans": Plan.objects.filter(is_active=True),
+        "preview_plans": Plan.publicly_listed(),
         "site": PlatformSettings.get(),
     })
 

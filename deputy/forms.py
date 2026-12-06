@@ -517,6 +517,10 @@ class PaymentRequestForm(forms.Form):
         widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric"}),
     )
 
+    def __init__(self, *args, school, today=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["plan"].queryset = Plan.available_for_purchase(school, today)
+
     def clean_reference(self):
         return to_en_digits(self.cleaned_data.get("reference")).strip()
 
@@ -768,9 +772,16 @@ class SchoolAccessForm(forms.Form):
 
 
 class PlanForm(forms.ModelForm):
+    period_starts_on = forms.CharField(label="آغاز بازه (شمسی)", max_length=20, required=False)
+    period_ends_on = forms.CharField(
+        label="پایان بازه (شمسی)", max_length=20, required=False,
+        help_text="هر دو تاریخ را برای پلن با بازهٔ ثابت پر کنید، یا هر دو را خالی بگذارید.",
+    )
+
     class Meta:
         model = Plan
-        fields = ["name", "duration_days", "price", "original_price", "description", "order", "is_active"]
+        fields = ["name", "duration_days", "period_starts_on", "period_ends_on",
+                  "price", "original_price", "description", "order", "is_active"]
         widgets = {
             "price": forms.NumberInput(attrs={"dir": "ltr", "min": "0", "step": "1000"}),
             "original_price": forms.NumberInput(attrs={"dir": "ltr", "min": "0", "step": "1000"}),
@@ -778,14 +789,32 @@ class PlanForm(forms.ModelForm):
             "order": forms.NumberInput(attrs={"dir": "ltr", "min": "0"}),
         }
 
-    def clean_duration_days(self):
-        days = self.cleaned_data["duration_days"]
-        if days < 1:
-            raise forms.ValidationError("مدت پلن باید دست‌کم یک روز باشد.")
-        return days
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["duration_days"].required = False
+        for key in ("period_starts_on", "period_ends_on"):
+            self.fields[key].widget.attrs.update({"dir": "ltr", "placeholder": "1405/10/01"})
+            if self.initial.get(key):
+                self.initial[key] = jalali(self.initial[key])
 
     def clean(self):
         cleaned = super().clean()
+        start_key, end_key = "period_starts_on", "period_ends_on"
+        if start_key in cleaned and end_key in cleaned:
+            raw_start, raw_end = cleaned[start_key].strip(), cleaned[end_key].strip()
+            start = parse_jalali(raw_start) if raw_start else None
+            end = parse_jalali(raw_end) if raw_end else None
+            cleaned[start_key], cleaned[end_key] = start, end
+            if (raw_start or raw_end) and (not start or not end):
+                self.add_error(None, "برای بازهٔ ثابت هر دو تاریخ را به‌شکل ۱۴۰۵/۱۰/۰۱ وارد کنید.")
+            elif start and end:
+                days = (end - start).days + 1
+                if not 1 <= days <= 3650:
+                    self.add_error(end_key, "پایان بازه باید پس از آغاز یا همان روز باشد و بازه حداکثر ۳۶۵۰ روز باشد.")
+                else:
+                    cleaned["duration_days"] = days
+            elif "duration_days" in cleaned and not cleaned["duration_days"]:
+                self.add_error("duration_days", "مدت پلن باید دست‌کم یک روز باشد.")
         price, original = cleaned.get("price"), cleaned.get("original_price")
         if original is not None and price is not None and original <= price:
             self.add_error("original_price", "قیمت قبل از تخفیف باید از قیمت پلن بیشتر باشد؛ یا خالی بگذارید.")

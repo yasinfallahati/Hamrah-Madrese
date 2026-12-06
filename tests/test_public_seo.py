@@ -216,3 +216,24 @@ class FeatureGuideTests(TestCase):
         self.assertContains(response, 'srclang="fa"')
         self.assertContains(self.client.get(reverse("support") + "?utm_source=test"),
                             '<link rel="canonical" href="http://testserver/support/">')
+
+
+    def test_video_watch_page_and_sitemap_point_to_the_same_crawlable_assets(self):
+        path = reverse("online_class_guide")
+        response = self.client.get(path, secure=True)
+        graph = json.loads(re.search(
+            r'<script type="application/ld\+json">(.*?)</script>',
+            response.content.decode(), re.S,
+        ).group(1))["@graph"]
+        video = next(node for node in graph if node["@type"] == "VideoObject")
+        self.assertEqual(graph[0]["mainEntity"]["@id"], video["@id"])
+        self.assertContains(response, f'src="{video["contentUrl"].removeprefix("https://testserver")}"')
+        self.assertContains(response, 'label="فارسی" default')
+        xml = ElementTree.fromstring(self.client.get(reverse("sitemap_xml"), secure=True).content)
+        ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9",
+              "v": "http://www.google.com/schemas/sitemap-video/1.1"}
+        entries = [row for row in xml if row.find("v:video", ns) is not None]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].findtext("s:loc", namespaces=ns), f"https://testserver{path}")
+        self.assertEqual(entries[0].findtext("v:video/v:content_loc", namespaces=ns), video["contentUrl"])
+        self.assertEqual(entries[0].findtext("v:video/v:thumbnail_loc", namespaces=ns), video["thumbnailUrl"])

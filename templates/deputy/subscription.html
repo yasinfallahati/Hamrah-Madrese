@@ -21,7 +21,7 @@
 <section class="card pending-box">
  <div class="card-h"><div><h3>درخواست شما در انتظار تأیید است</h3><span class="muted sm">پس از بررسی واریز توسط مدیر سامانه، اشتراک خودکار تمدید می‌شود.</span></div><span class="badge late">در انتظار تأیید</span></div>
  <dl class="kv">
-  <div><dt>پلن</dt><dd>{{ pending.plan_name }} ({{ pending.duration_days|fa }} روز)</dd></div>
+  <div><dt>پلن</dt><dd>{{ pending.plan_name }} ({% if pending.period_ends_on %}تا {{ pending.period_ends_on|jdate }}{% else %}{{ pending.duration_days|fa }} روز{% endif %})</dd></div>
   <div><dt>مبلغ</dt><dd>{{ pending.amount|toman }} تومان</dd></div>
   <div><dt>زمان ثبت</dt><dd>{{ pending.created_at|jdate }}</dd></div>
   {% if pending.reference %}<div><dt>کد پیگیری</dt><dd><bdi dir="ltr">{{ pending.reference }}</bdi></dd></div>{% endif %}
@@ -33,10 +33,10 @@
  {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
  <section class="card">
   <div class="card-h"><h3><span class="step-no">۱</span>انتخاب پلن</h3></div>
-  {% include "deputy/_plan_cards.html" with plans=form.fields.plan.queryset selectable=True selected=form.plan.value|stringformat:"s" %}
+  {% include "deputy/_plan_cards.html" with plans=displayed_plans selectable=True selected=form.plan.value|stringformat:"s" %}
   {% for error in form.plan.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
  </section>
- <section class="card">
+ {% if can_purchase %}<section class="card">
   <div class="card-h"><h3><span class="step-no">۲</span>واریز به کارت</h3></div>
   <div class="pay-layout">
    {% include "deputy/_payment_card.html" %}
@@ -52,7 +52,7 @@
    {% include "deputy/_field.html" with field=form.reference %}
    <button class="btn primary lg" type="submit"><svg><use href="#i-check"/></svg>واریز کردم</button>
   </div>
- </section>
+ </section>{% endif %}
 </form>
 {% endif %}
 

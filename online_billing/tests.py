@@ -140,6 +140,42 @@ class OnlineBillingTests(TestCase):
         self.assertRedirects(self.client.post(approve, {"verified": "on"}), reviews)
         self.assertTrue(has_online_access(self.school))
 
+    def test_checkout_reuses_subscription_card_and_requires_admin_approval(self):
+        PlatformSettings.objects.filter(pk=1).update(
+            card_holder="دارندهٔ آزمایشی", bank_name="بانک آزمایشی",
+            payment_note="توضیح آزمایشی واریز",
+        )
+        self.client.force_login(self.deputy)
+        url = reverse("online_billing:plans")
+        page = self.client.get(url)
+        self.assertTemplateUsed(page, "deputy/_payment_card.html")
+        self.assertContains(page, 'data-copy="6037998888777766"')
+        self.assertContains(page, "دارندهٔ آزمایشی")
+        self.assertContains(page, "توضیح آزمایشی واریز")
+        self.assertContains(page, "واریز کردم")
+        self.assertContains(page, "data-copy-online-amount")
+        response = self.client.post(url, {"plan": "monthly", "reference": "TEST2026"}, follow=True)
+        self.assertContains(response, "اگر واریز را ثبت کرده‌اید، دوباره واریز نکنید.")
+        self.assertFalse(has_online_access(self.school))
+        self.assertContains(response, "قفل")
+        self.client.force_login(self.superuser)
+        p = OnlinePaymentRequest.objects.get()
+        self.assertContains(self.client.get(reverse("online_billing:review_list")), p.reference)
+        self.client.post(reverse("online_billing:review", args=[p.pk, "approve"]), {"verified": "on"})
+        self.client.force_login(self.deputy)
+        self.assertTrue(has_online_access(self.school))
+        self.assertContains(self.client.get(url), '<span class="badge present">فعال</span>', html=True)
+
+    @override_settings(DEBUG=False, LIVEKIT_URL="ws://rtc.example.test")
+    def test_production_does_not_collect_payments_for_insecure_media_endpoint(self):
+        self.client.force_login(self.deputy)
+        response = self.client.post(reverse("online_billing:plans"), {
+            "plan": "monthly", "reference": "TEST2026",
+        })
+        self.assertContains(response, "در حال حاضر مبلغی واریز نکنید")
+        self.assertNotContains(response, "6037998888777766")
+        self.assertFalse(OnlinePaymentRequest.objects.exists())
+
     def test_accepts_no_reports_without_bank_details(self):
         PlatformSettings.objects.filter(pk=1).update(card_number="", sheba="")
         self.client.force_login(self.deputy)

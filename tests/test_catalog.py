@@ -1,6 +1,6 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
-from django.templatetags.static import static
 from django.test import TestCase
 from django.urls import reverse
 
@@ -79,10 +79,10 @@ class CatalogTests(TestCase):
         self.assertContains(response, '<video controls playsinline preload="none"', count=2)
         self.assertContains(response, 'kind="captions" srclang="fa"')
         self.assertNotContains(response, 'autoplay')
-        for name in ("online-class-demo.mp4", "online-class-poster.webp", "online-class-fa.vtt"):
+        for name in ("online-class-guide.mp4", "online-class-poster.webp", "online-class-fa.vtt"):
             path = f"videos/classroom/{name}"
             self.assertIsNotNone(finders.find(path), path)
-            self.assertContains(response, static(path))
+            self.assertContains(response, settings.STATIC_URL + path)
 
     def test_online_class_guide_is_linked_from_home_and_staff_panels(self):
         anchor = reverse("catalog") + "#online-classes"

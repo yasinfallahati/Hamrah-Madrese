@@ -246,6 +246,8 @@ class PlatformSettings(models.Model):
 class Plan(models.Model):
     name = models.CharField("نام پلن", max_length=60)
     duration_days = models.PositiveIntegerField("مدت (روز)", validators=[MaxValueValidator(3650)])
+    period_starts_on = models.DateField("آغاز بازهٔ ثابت", null=True, blank=True)
+    period_ends_on = models.DateField("پایان بازهٔ ثابت", null=True, blank=True)
     price = models.PositiveBigIntegerField("قیمت (تومان)", validators=[MaxValueValidator(MAX_TOMAN)])
     original_price = models.PositiveBigIntegerField(
         "قیمت قبل از تخفیف (تومان)", null=True, blank=True, validators=[MaxValueValidator(MAX_TOMAN)],
@@ -262,6 +264,28 @@ class Plan(models.Model):
 
     def __str__(self):
         return self.name
+
+    @classmethod
+    def publicly_listed(cls, today=None):
+        today = today or timezone.localdate()
+        return cls.objects.filter(is_active=True).filter(
+            models.Q(period_ends_on__isnull=True) | models.Q(period_ends_on__gte=today),
+        )
+
+    @classmethod
+    def available_for_purchase(cls, school, today=None):
+        today = today or timezone.localdate()
+        eligible = cls.publicly_listed(today)
+        fixed = models.Q(period_starts_on__lte=today)
+        if school.access_until is None:
+            return eligible.filter(period_starts_on__isnull=True)
+        return eligible.filter(
+            models.Q(period_starts_on__isnull=True) | (fixed & models.Q(period_ends_on__gt=school.access_until)),
+        )
+
+    @property
+    def opens_later(self):
+        return bool(self.period_starts_on and self.period_starts_on > timezone.localdate())
 
     @property
     def discount_percent(self):
@@ -282,6 +306,8 @@ class PaymentRequest(models.Model):
     # Snapshot of the plan at request time, so later price edits don't change history.
     plan_name = models.CharField("پلن", max_length=60)
     duration_days = models.PositiveIntegerField("مدت (روز)")
+    period_starts_on = models.DateField("آغاز بازهٔ خریداری‌شده", null=True, blank=True)
+    period_ends_on = models.DateField("پایان بازهٔ خریداری‌شده", null=True, blank=True)
     amount = models.PositiveBigIntegerField("مبلغ (تومان)")
     reference = models.CharField("کد پیگیری یا ۴ رقم آخر کارت", max_length=60, blank=True)
     status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING)
@@ -302,7 +328,7 @@ class PaymentRequest(models.Model):
     def __str__(self):
         return f"{self.school} — {self.plan_name} — {self.get_status_display()}"
 
-    def apply_to(self, school):
+    def apply_to(self, school, today=None):
         """Give the school what this approved payment bought, on a row the caller has locked."""
         if self.kind == self.SMS_CHARGE:
             school.sms_balance += self.amount
@@ -311,6 +337,16 @@ class PaymentRequest(models.Model):
             school.extend_accounting(self.duration_days)
             school.save(update_fields=["accounting_until"])
             self.access_until = school.accounting_until
+        elif self.period_ends_on:
+            today = today or timezone.localdate()
+            if not self.period_starts_on or not self.period_starts_on <= today <= self.period_ends_on:
+                raise ValidationError("این پرداخت خارج از بازهٔ اشتراک است. پیش از رد درخواست، وضعیت واریز را بررسی کنید.")
+            if school.access_until is None or school.access_until >= self.period_ends_on:
+                raise ValidationError("اشتراک فعلی مدرسه تا پایان این بازه معتبر است. پیش از رد درخواست، وضعیت واریز را بررسی کنید.")
+            school.access_until = self.period_ends_on
+            school.on_trial = False
+            school.save(update_fields=["access_until", "on_trial"])
+            self.access_until = school.access_until
         else:
             school.extend_access(self.duration_days)
             school.save(update_fields=["access_until", "on_trial"])

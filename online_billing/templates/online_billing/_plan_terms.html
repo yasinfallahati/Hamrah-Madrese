@@ -1,0 +1,5 @@
+{% load jalali %}
+<dl class="kv">
+  <div><dt>روزانه (۱ تا {{ daily_max_days|fa }} روز)</dt><dd>{{ daily_amount|toman }} تومان برای هر روز</dd></div>
+  <div><dt>ماهانه ({{ monthly_days|fa }} روز)</dt><dd>{{ monthly_amount|toman }} تومان</dd></div>
+</dl>

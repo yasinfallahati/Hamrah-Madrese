@@ -14,37 +14,54 @@
   {% elif active_until %}<p>دسترسی فعلی غیرفعال است. آخرین پایان اعتبار: {{ active_until|jdate:"%Y/%m/%d – %H:%M" }}.</p>
   {% else %}<p>هنوز اشتراک تأییدشده‌ای برای این مدرسه ثبت نشده است.</p>{% endif %}
 </section>
+{% if accepts_payments %}
+<form method="post" class="buy-flow" data-online-payment data-max-days="{{ daily_max_days|stringformat:'d' }}"
+      data-daily-amount="{{ daily_amount|stringformat:'d' }}" data-monthly-amount="{{ monthly_amount|stringformat:'d' }}">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <section class="card">
+    <div class="card-h"><h3><span class="step-no">۱</span>انتخاب پلن کلاس آنلاین</h3></div>
+    {% include "online_billing/_plan_terms.html" %}
+    <div class="confirm-row">
+      {% include "deputy/_field.html" with field=form.plan %}
+      {% include "deputy/_field.html" with field=form.days %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-h"><h3><span class="step-no">۲</span>واریز به کارت</h3></div>
+    <div class="pay-layout">
+      {% include "deputy/_payment_card.html" %}
+      <div class="pay-side">
+        <div class="pay-total">
+          <small>مبلغ قابل پرداخت</small>
+          <b><output for="id_plan id_days" aria-live="polite">مطابق پلن انتخاب‌شده</output></b>
+          <button type="button" class="btn ghost sm copy-btn" data-copy="" data-copy-online-amount disabled><svg aria-hidden="true"><use href="#i-copy"/></svg><span>کپی مبلغ</span></button>
+        </div>
+        {% if site.payment_note %}<p class="pay-note">{{ site.payment_note|linebreaksbr }}</p>{% endif %}
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-h"><h3><span class="step-no">۳</span>اعلام واریز</h3></div>
+    <p class="muted">بعد از واریز، کد پیگیری را ثبت کنید. دسترسی فقط پس از بررسی و تأیید مدیر سامانه فعال می‌شود.</p>
+    <div class="confirm-row">
+      {% include "deputy/_field.html" with field=form.reference %}
+      <button type="submit" class="btn primary lg"><svg aria-hidden="true"><use href="#i-check"/></svg>واریز کردم</button>
+    </div>
+  </section>
+</form>
+{% else %}
 <section class="card">
-  <div class="card-h"><h3>{% if accepts_payments %}انتخاب پلن و اعلام واریز{% else %}پلن‌های کلاس آنلاین{% endif %}</h3></div>
-  <dl class="kv">
-    <div><dt>روزانه (۱ تا {{ daily_max_days|fa }} روز)</dt><dd>{{ daily_amount|toman }} تومان برای هر روز</dd></div>
-    <div><dt>ماهانه ({{ monthly_days|fa }} روز)</dt><dd>{{ monthly_amount|toman }} تومان</dd></div>
-  </dl>
-  {% if accepts_payments %}
-    <p>مبلغ پلن را واریز کنید و کد پیگیری را بنویسید. برای پلن روزانه، مبلغ برابر است با تعداد روز × {{ daily_amount|toman }} تومان.</p>
-    <dl class="kv">
-      {% if bank.bank_name %}<div><dt>بانک</dt><dd>{{ bank.bank_name }}</dd></div>{% endif %}
-      {% if bank.card_holder %}<div><dt>صاحب حساب</dt><dd>{{ bank.card_holder }}</dd></div>{% endif %}
-      {% if bank.card_number %}<div><dt>شماره کارت</dt><dd><bdi dir="ltr">{{ bank.card_number }}</bdi></dd></div>{% endif %}
-      {% if bank.sheba %}<div><dt>شماره شبا</dt><dd><bdi dir="ltr">{{ bank.sheba }}</bdi></dd></div>{% endif %}
-    </dl>
-    {% if bank.payment_note %}<p class="muted">{{ bank.payment_note|linebreaksbr }}</p>{% endif %}
-    <form method="post" class="confirm-row" data-online-payment data-max-days="{{ daily_max_days|stringformat:'d' }}"
-          data-daily-amount="{{ daily_amount|stringformat:'d' }}" data-monthly-amount="{{ monthly_amount|stringformat:'d' }}">
-      {% csrf_token %}
-      {% if form.non_field_errors %}<div class="inline-err" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-      {% for field in form %}{% include "deputy/_field.html" with field=field %}{% endfor %}
-      <p><b>مبلغ قابل واریز: <output for="id_plan id_days" aria-live="polite">طبق مبلغ پلن انتخاب‌شده</output></b></p>
-      <button type="submit" class="btn primary">ثبت کد پیگیری واریز</button>
-    </form>
-  {% else %}
-    <p>{% if purchase_enabled %}اطلاعات واریز هنوز تنظیم نشده است.{% else %}خرید اشتراک کلاس آنلاین فعلاً فعال نیست. در حال حاضر مبلغی واریز نکنید.{% endif %}
-    {% if support_phone %} پشتیبانی: <bdi dir="ltr">{{ support_phone }}</bdi>{% endif %}</p>
-  {% endif %}
+  <div class="card-h"><h3>پلن‌های کلاس آنلاین</h3></div>
+  {% include "online_billing/_plan_terms.html" %}
+  <p>{% if purchase_enabled %}اطلاعات واریز هنوز تنظیم نشده است.{% else %}خرید اشتراک کلاس آنلاین فعلاً فعال نیست. در حال حاضر مبلغی واریز نکنید.{% endif %}
+  {% if support_phone %} پشتیبانی: <bdi dir="ltr">{{ support_phone }}</bdi>{% endif %}</p>
 </section>
+{% endif %}
 <section class="card">
   <div class="card-h"><h3>سابقهٔ درخواست‌های کلاس آنلاین</h3></div>
   {% if history %}
+    {% if pending_count %}<p class="banner warn">{{ pending_count|fa }} درخواست در انتظار تأیید مدیر سامانه است. اگر واریز را ثبت کرده‌اید، دوباره واریز نکنید.</p>{% endif %}
     <div class="tbl"><table>
       <thead><tr><th>پلن</th><th>مبلغ</th><th>کد پیگیری</th><th>ثبت</th><th>وضعیت</th><th>توضیح</th></tr></thead>
       <tbody>{% for payment in history %}<tr>
@@ -61,4 +78,4 @@
   {% else %}<p class="muted">درخواستی ثبت نشده است.</p>{% endif %}
 </section>
 {% endblock %}
-{% block scripts %}{% if accepts_payments %}<script src="{% static 'online_billing/payment.js' %}" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if accepts_payments %}{% include "deputy/_copy_script.html" %}<script src="{% static 'online_billing/payment.js' %}" defer></script>{% endif %}{% endblock %}

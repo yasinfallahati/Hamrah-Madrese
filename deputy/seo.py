@@ -1,3 +1,5 @@
+from xml.sax.saxutils import escape
+
 from django.conf import settings
 from django.urls import reverse
 from django.utils.safestring import mark_safe
@@ -8,6 +10,17 @@ from .utils import json_for_script
 SITE_NAME = "همیار مدرسه"
 SOCIAL_IMAGE = "images/og-hamyar-madrese.png"
 RIALS_PER_TOMAN = 10
+CLASS_VIDEO_FILE = "videos/classroom/online-class-guide.mp4"
+CLASS_VIDEO_POSTER = "videos/classroom/online-class-poster.webp"
+CLASS_VIDEO_CAPTIONS = "videos/classroom/online-class-fa.vtt"
+CLASS_VIDEO_TITLE = "راهنمای ویدیویی کلاس آنلاین همیار مدرسه"
+CLASS_VIDEO_DESCRIPTION = (
+    "مراحل فعال‌سازی کلاس آنلاین مدرسه، شروع جلسهٔ دبیر، ورود دانش‌آموز با کد و مدیریت میکروفن و دوربین در پنل."
+)
+# The original tutorial was already publicly live on this date; changing its audio does not reset it.
+CLASS_VIDEO_FIRST_PUBLISHED = "2026-12-06"
+CLASS_VIDEO_SECONDS = 48
+
 PUBLIC_ROUTES = (
     "home", "attendance_guide", "online_class_guide", "catalog",
     "whats_new", "school_registration", "support",
@@ -27,7 +40,7 @@ def _public_metadata(request, route, title, description, image=SOCIAL_IMAGE):
 def guide_seo(request, route, title, description, image):
     page = _public_metadata(request, route, title, description, image)
     home_url = request.build_absolute_uri(reverse("home"))
-    page["structured_data"] = _json_ld({
+    graph = {
         "@context": "https://schema.org",
         "@graph": [
             {
@@ -44,8 +57,37 @@ def guide_seo(request, route, title, description, image):
                 ],
             },
         ],
-    })
+    }
+    if route == "online_class_guide":
+        video = _class_video(request)
+        graph["@graph"][0]["mainEntity"] = {"@id": video["@id"]}
+        graph["@graph"].append(video)
+    page["structured_data"] = _json_ld(graph)
     return page
+
+
+def _class_video(request):
+    absolute = lambda path: request.build_absolute_uri(settings.STATIC_URL + path)
+    page_url = request.build_absolute_uri(reverse("online_class_guide"))
+    return {
+        "@type": "VideoObject",
+        "@id": f"{page_url}#classroom-video",
+        "name": CLASS_VIDEO_TITLE,
+        "description": CLASS_VIDEO_DESCRIPTION,
+        "thumbnailUrl": absolute(CLASS_VIDEO_POSTER),
+        "contentUrl": absolute(CLASS_VIDEO_FILE),
+        "uploadDate": CLASS_VIDEO_FIRST_PUBLISHED,
+        "duration": f"PT{CLASS_VIDEO_SECONDS}S",
+        "inLanguage": "fa-IR",
+    }
+
+
+def online_class_video_paths():
+    return {
+        "src": settings.STATIC_URL + CLASS_VIDEO_FILE,
+        "poster": settings.STATIC_URL + CLASS_VIDEO_POSTER,
+        "captions": settings.STATIC_URL + CLASS_VIDEO_CAPTIONS,
+    }
 
 
 def support_seo(request):
@@ -138,15 +180,19 @@ def landing_seo(request, site, plans, faqs):
         "operatingSystem": "Web",
         "inLanguage": "fa",
     }
-    offers = [
-        {
+    offers = []
+    for plan in plans:
+        offer = {
             "@type": "Offer",
             "name": plan.name,
             "price": str(plan.price * RIALS_PER_TOMAN),
             "priceCurrency": "IRR",
         }
-        for plan in plans
-    ]
+        if plan.period_starts_on and plan.period_ends_on:
+            offer["availabilityStarts"] = plan.period_starts_on.isoformat()
+            offer["availabilityEnds"] = plan.period_ends_on.isoformat()
+            offer["priceValidUntil"] = plan.period_ends_on.isoformat()
+        offers.append(offer)
     if offers:
         application["offers"] = offers
     faq_page = {
@@ -227,13 +273,25 @@ def robots_lines(request):
 
 
 def sitemap_document(request):
-    urls = "".join(
-        f"  <url><loc>{request.build_absolute_uri(reverse(name))}</loc></url>\n"
-        for name in PUBLIC_ROUTES
-    )
+    rows = []
+    video = _class_video(request)
+    for name in PUBLIC_ROUTES:
+        loc = escape(request.build_absolute_uri(reverse(name)))
+        row = f"  <url><loc>{loc}</loc>"
+        if name == "online_class_guide":
+            row += (
+                "<video:video>"
+                f'<video:thumbnail_loc>{escape(video["thumbnailUrl"])}</video:thumbnail_loc>'
+                f'<video:title>{escape(video["name"])}</video:title>'
+                f'<video:description>{escape(video["description"])}</video:description>'
+                f'<video:content_loc>{escape(video["contentUrl"])}</video:content_loc>'
+                f"<video:duration>{CLASS_VIDEO_SECONDS}</video:duration>"
+                "</video:video>"
+            )
+        rows.append(row + "</url>")
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"{urls}"
-        "</urlset>\n"
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n'
+        + "\n".join(rows) + "\n</urlset>\n"
     )

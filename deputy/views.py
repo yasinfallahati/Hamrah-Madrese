@@ -26,7 +26,7 @@ from django.views.decorators.http import require_POST
 
 from .excel import backup_xlsx, import_students, template_xlsx
 from .seo import (
-    catalog_seo, guide_seo, landing_faqs, landing_seo, registration_seo,
+    catalog_seo, guide_seo, landing_faqs, landing_seo, online_class_video_paths, registration_seo,
     robots_lines, sitemap_document, support_seo, whats_new_seo,
 )
 from .templatetags.jalali import jdate, toman
@@ -154,7 +154,7 @@ def school_registration(request):
     return render(request, "deputy/school_registration.html", {
         "form": form,
         "site": site,
-        "plans": Plan.objects.filter(is_active=True),
+        "plans": Plan.publicly_listed(),
         "seo": registration_seo(request, site),
     })
 
@@ -231,6 +231,7 @@ def attendance_guide(request):
 
 def online_class_guide(request):
     return render(request, "deputy/online_class_guide.html", {
+        "class_video": online_class_video_paths(),
         "site": PlatformSettings.get(),
         "seo": guide_seo(
             request, "online_class_guide", "کلاس آنلاین مدرسه با لینک اختصاصی دبیر",
@@ -245,8 +246,9 @@ def catalog(request):
     site = PlatformSettings.get()
     features = _site_features()
     return render(request, "deputy/catalog.html", {
+        "class_video": online_class_video_paths(),
         "site": site,
-        "plans": Plan.objects.filter(is_active=True),
+        "plans": Plan.publicly_listed(),
         "features": features,
         "catalog_files": [feature["image"] for feature in features] + ["images/catalog/video-poster.webp", "videos/hamyar-madrese.mp4"],
         "seo": catalog_seo(request, site),
@@ -446,7 +448,14 @@ def _pending_request(school, kind):
 def subscription(request):
     school = request.school
     pending = _pending_request(school, PaymentRequest.PLAN)
-    form = PaymentRequestForm(request.POST or None, initial={"plan": Plan.objects.filter(is_active=True).last()})
+    today = timezone.localdate()
+    form = PaymentRequestForm(request.POST or None, school=school, today=today)
+    available = form.fields["plan"].queryset
+    form.initial["plan"] = available.last()
+    displayed_plans = list(Plan.publicly_listed(today))
+    available_ids = set(available.values_list("pk", flat=True))
+    for plan in displayed_plans:
+        plan.checkout_enabled = plan.pk in available_ids
     if request.method == "POST":
         if pending:
             messages.error(request, "یک درخواست پرداخت در انتظار تأیید دارید؛ تا بررسی آن صبر کنید.")
@@ -458,6 +467,8 @@ def subscription(request):
                 plan=plan,
                 plan_name=plan.name,
                 duration_days=plan.duration_days,
+                period_starts_on=plan.period_starts_on,
+                period_ends_on=plan.period_ends_on,
                 amount=plan.price,
                 reference=form.cleaned_data["reference"],
             )
@@ -466,6 +477,8 @@ def subscription(request):
             return redirect("subscription")
     return render(request, "deputy/subscription.html", {
         "form": form,
+        "displayed_plans": displayed_plans,
+        "can_purchase": bool(available_ids),
         "site": PlatformSettings.get(),
         "pending": pending,
         "history": school.payment_requests.exclude(status=PaymentRequest.PENDING)[:12],
@@ -841,7 +854,7 @@ def home(request):
     if request.user.is_authenticated:
         return redirect("school_management" if request.user.is_superuser else "dashboard")
     site = PlatformSettings.get()
-    plans = Plan.objects.filter(is_active=True)
+    plans = Plan.publicly_listed()
     faqs = landing_faqs(site)
     return render(request, "deputy/landing.html", {
         "site": site,

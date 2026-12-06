@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -26,17 +28,14 @@ from .services import (
 def plans(request):
     config = PlatformSettings.get()
     try:
-        purchase_enabled = bool(getattr(settings, "ONLINE_CLASS_PAYMENTS_ENABLED", False) and rtc.configured())
+        purchase_enabled = bool(
+            getattr(settings, "ONLINE_CLASS_PAYMENTS_ENABLED", False)
+            and rtc.configured()
+            and (settings.DEBUG or urlsplit(settings.LIVEKIT_URL).scheme == "wss")
+        )
     except ValueError:  # Malformed RTC endpoint; fail closed.
         purchase_enabled = False
-    bank = {
-        "card_number": config.card_number,
-        "card_holder": config.card_holder,
-        "bank_name": config.bank_name,
-        "sheba": config.sheba,
-        "payment_note": config.payment_note,
-    } if purchase_enabled else {}
-    accepts_payments = bool(purchase_enabled and (config.card_number or config.sheba))
+    accepts_payments = bool(purchase_enabled and (config.card_number or config.card_image or config.sheba))
     form = OnlinePaymentForm(request.POST if request.method == "POST" else None, initial={
         "plan": OnlinePaymentRequest.Plan.DAILY, "days": 1,
     })
@@ -53,10 +52,11 @@ def plans(request):
         else:
             messages.success(request, "واریز ثبت شد. کلاس آنلاین پس از بررسی و تأیید مدیر سامانه فعال می‌شود.")
             return redirect("online_billing:plans")
-    history = Paginator(OnlinePaymentRequest.objects.filter(school=request.school), 20).get_page(request.GET.get("page"))
+    payments = OnlinePaymentRequest.objects.filter(school=request.school)
+    history = Paginator(payments, 20).get_page(request.GET.get("page"))
     return render(request, "online_billing/plans.html", {
         "form": form,
-        "bank": bank,
+        "site": config if accepts_payments else None,
         "support_phone": config.support_phone,
         "accepts_payments": accepts_payments,
         "purchase_enabled": purchase_enabled,
@@ -67,6 +67,7 @@ def plans(request):
         "active": has_online_access(request.school),
         "active_until": online_access_until(request.school),
         "history": history,
+        "pending_count": payments.filter(status=OnlinePaymentRequest.Status.PENDING).count(),
     })
 
 
