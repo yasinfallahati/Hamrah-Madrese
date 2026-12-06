@@ -10,6 +10,7 @@
  {% else %}<p class="muted">لینک اختصاصی هر دبیر، درخواست نوبت و اجازهٔ جداگانهٔ میکروفن و دوربین.</p>
  <p class="muted">روزی ۲۰۰٬۰۰۰ تومان یا ماهانه ۱٬۵۰۰٬۰۰۰ تومان. دسترسی پس از بررسی پرداخت و تأیید مدیر سامانه فعال می‌شود.</p>{% endif %}
  <a class="btn {% if not classroom_access_until %}primary{% endif %}" href="{% url 'online_billing:plans' %}">{% if classroom_access_until %}مدیریت پلن کلاس آنلاین{% else %}دیدن پلن‌ها و ثبت پرداخت{% endif %}</a>
+ <a class="btn" href="{% url 'catalog' %}#online-classes">راهنمای ویدیویی کلاس آنلاین</a>
 </section>
 
 <section class="verdict is-{{ sd.verdict.tone }}" aria-label="وضعیت این روز">

@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
+from django.templatetags.static import static
 from django.test import TestCase
 from django.urls import reverse
 
@@ -71,3 +72,27 @@ class CatalogTests(TestCase):
         self.assertContains(self.client.get(reverse("home")), reverse("catalog"))
         self.assertIn("Allow: /catalog/$", self.client.get("/robots.txt").content.decode().splitlines())
         self.assertContains(self.client.get("/sitemap.xml"), "<loc>http://testserver/catalog/</loc>")
+
+    def test_online_class_video_has_accessible_player_and_assets(self):
+        response = self.page()
+        self.assertContains(response, 'id="online-classes"')
+        self.assertContains(response, '<video controls playsinline preload="none"', count=2)
+        self.assertContains(response, 'kind="captions" srclang="fa"')
+        self.assertNotContains(response, 'autoplay')
+        for name in ("online-class-demo.mp4", "online-class-poster.webp", "online-class-fa.vtt"):
+            path = f"videos/classroom/{name}"
+            self.assertIsNotNone(finders.find(path), path)
+            self.assertContains(response, static(path))
+
+    def test_online_class_guide_is_linked_from_home_and_staff_panels(self):
+        anchor = reverse("catalog") + "#online-classes"
+        self.assertContains(self.client.get(reverse("home")), f'href="{anchor}"')
+        school = School.objects.create(name="مدرسهٔ آزمایشی راهنما", approval_status=School.APPROVED)
+        for role in (SchoolAccount.DEPUTY, SchoolAccount.TEACHER):
+            with self.subTest(role=role):
+                user = get_user_model().objects.create_user(f"guide-{role}")
+                SchoolAccount.objects.create(user=user, school=school, role=role)
+                self.client.force_login(user)
+                self.assertContains(self.client.get(reverse("dashboard")), f'href="{anchor}"')
+                if role == SchoolAccount.DEPUTY:
+                    self.assertContains(self.client.get(reverse("online_billing:plans")), f'href="{anchor}"')
