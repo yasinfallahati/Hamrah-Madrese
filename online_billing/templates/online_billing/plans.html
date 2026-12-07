@@ -15,6 +15,7 @@
   {% else %}<p>هنوز اشتراک تأییدشده‌ای برای این مدرسه ثبت نشده است.</p>{% endif %}
 </section>
 {% if accepts_payments %}
+{% if not live_media_configured %}<p class="banner warn">ثبت واریز امکان‌پذیر است، اما سرویس صوت و تصویر هنوز آماده نیست. اگر هنوز واریز نکرده‌اید، اول زمان شروع کلاس را از پشتیبانی بپرسید.{% if support_phone %} <bdi dir="ltr">{{ support_phone }}</bdi>{% endif %}</p>{% endif %}
 <form method="post" class="buy-flow" data-online-payment data-max-days="{{ daily_max_days|stringformat:'d' }}"
       data-daily-amount="{{ daily_amount|stringformat:'d' }}" data-monthly-amount="{{ monthly_amount|stringformat:'d' }}">
   {% csrf_token %}
@@ -34,7 +35,7 @@
       <div class="pay-side">
         <div class="pay-total">
           <small>مبلغ قابل پرداخت</small>
-          <b><output for="id_plan id_days" aria-live="polite">مطابق پلن انتخاب‌شده</output></b>
+          <b><output for="id_plan id_days" aria-live="polite">{% if selected_amount %}{{ selected_amount|toman }} تومان{% else %}مطابق پلن انتخاب‌شده{% endif %}</output></b>
           <button type="button" class="btn ghost sm copy-btn" data-copy="" data-copy-online-amount disabled><svg aria-hidden="true"><use href="#i-copy"/></svg><span>کپی مبلغ</span></button>
         </div>
         {% if site.payment_note %}<p class="pay-note">{{ site.payment_note|linebreaksbr }}</p>{% endif %}

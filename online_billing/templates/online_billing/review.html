@@ -6,6 +6,7 @@
   <h1>واریزهای کلاس آنلاین</h1>
   <p class="muted">کد پیگیری و مبلغ را با گردش حساب تطبیق دهید و مطمئن شوید همین واریز برای اشتراک اصلی یا پیامک مصرف نشده است. اعلام واریز به معنی پرداخت تأییدشده نیست.</p>
 </div></div>
+{% if not live_media_configured and status == "pending" and payments %}<p class="banner warn">تنظیمات صوت و تصویر هنوز کامل نیست. پیش از تأیید و شروع اعتبار اشتراک، آماده بودن کلاس را بررسی کنید.</p>{% endif %}
 <div class="chips scroll-chips">
   {% for key, label in choices %}<a class="chip{% if status == key %} on{% endif %}" href="?status={{ key }}">{{ label }}</a>{% endfor %}
 </div>

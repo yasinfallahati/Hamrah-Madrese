@@ -21,20 +21,21 @@ from .services import (
 )
 
 
+def _live_media_configured():
+    """Configuration notice only; filing a transfer does not require LiveKit."""
+    try:
+        return rtc.configured() and (settings.DEBUG or urlsplit(settings.LIVEKIT_URL).scheme == "wss")
+    except ValueError:
+        return False
+
+
 @never_cache
 @school_required
 @deputy_only
 @require_http_methods(["GET", "HEAD", "POST"])
 def plans(request):
     config = PlatformSettings.get()
-    try:
-        purchase_enabled = bool(
-            getattr(settings, "ONLINE_CLASS_PAYMENTS_ENABLED", False)
-            and rtc.configured()
-            and (settings.DEBUG or urlsplit(settings.LIVEKIT_URL).scheme == "wss")
-        )
-    except ValueError:  # Malformed RTC endpoint; fail closed.
-        purchase_enabled = False
+    purchase_enabled = getattr(settings, "ONLINE_CLASS_PAYMENTS_ENABLED", False)
     accepts_payments = bool(purchase_enabled and (config.card_number or config.card_image or config.sheba))
     form = OnlinePaymentForm(request.POST if request.method == "POST" else None, initial={
         "plan": OnlinePaymentRequest.Plan.DAILY, "days": 1,
@@ -60,6 +61,11 @@ def plans(request):
         "support_phone": config.support_phone,
         "accepts_payments": accepts_payments,
         "purchase_enabled": purchase_enabled,
+        "live_media_configured": _live_media_configured(),
+        "selected_amount": (
+            (form.cleaned_data.get("amount_toman") if form.is_bound else DAILY_AMOUNT)
+            if accepts_payments else None
+        ),
         "daily_amount": DAILY_AMOUNT,
         "daily_max_days": DAILY_MAX_DAYS,
         "monthly_amount": MONTHLY_AMOUNT,
@@ -82,6 +88,7 @@ def review_list(request):
     page = Paginator(payments, 30).get_page(request.GET.get("page"))
     return render(request, "online_billing/review.html", {
         "status": status, "choices": OnlinePaymentRequest.Status.choices, "payments": page,
+        "live_media_configured": _live_media_configured(),
     })
 
 

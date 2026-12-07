@@ -1,3 +1,4 @@
+from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
@@ -167,14 +168,17 @@ class OnlineBillingTests(TestCase):
         self.assertContains(self.client.get(url), '<span class="badge present">فعال</span>', html=True)
 
     @override_settings(DEBUG=False, LIVEKIT_URL="ws://rtc.example.test")
-    def test_production_does_not_collect_payments_for_insecure_media_endpoint(self):
+    def test_payment_reporting_works_independently_of_insecure_media_endpoint(self):
         self.client.force_login(self.deputy)
-        response = self.client.post(reverse("online_billing:plans"), {
+        url = reverse("online_billing:plans")
+        page = self.client.get(url)
+        self.assertContains(page, "سرویس صوت و تصویر هنوز آماده نیست")
+        self.assertContains(page, 'data-copy="6037998888777766"')
+        self.assertRedirects(self.client.post(url, {
             "plan": "monthly", "reference": "TEST2026",
-        })
-        self.assertContains(response, "در حال حاضر مبلغی واریز نکنید")
-        self.assertNotContains(response, "6037998888777766")
-        self.assertFalse(OnlinePaymentRequest.objects.exists())
+        }), url)
+        self.assertEqual(OnlinePaymentRequest.objects.get().status, OnlinePaymentRequest.Status.PENDING)
+        self.assertFalse(has_online_access(self.school))
 
     def test_accepts_no_reports_without_bank_details(self):
         PlatformSettings.objects.filter(pk=1).update(card_number="", sheba="")
@@ -200,14 +204,36 @@ class OnlineBillingTests(TestCase):
             self.assertNotContains(response, "data-online-payment")
         self.assertEqual(OnlinePaymentRequest.objects.count(), 1)
 
-    @override_settings(LIVEKIT_API_SECRET="")
-    def test_operator_flag_cannot_enable_purchase_without_rtc_config(self):
+    @override_settings(LIVEKIT_URL="", LIVEKIT_API_KEY="", LIVEKIT_API_SECRET="")
+    def test_missing_rtc_accepts_report_and_reuses_uploaded_card_image(self):
+        image = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=")
+        PlatformSettings.objects.filter(pk=1).update(
+            card_number="", card_image=image, card_image_type="image/png", card_image_version=2,
+        )
         self.client.force_login(self.deputy)
-        response = self.client.post(reverse("online_billing:plans"), {
+        url = reverse("online_billing:plans")
+        photo_url = reverse("payment_card_image") + "?v=2"
+        self.assertContains(self.client.get(url), f'src="{photo_url}"')
+        self.assertEqual(self.client.get(photo_url).content, image)
+        self.assertRedirects(self.client.post(url, {
             "plan": "monthly", "reference": "AB1234",
-        })
-        self.assertContains(response, "خرید اشتراک کلاس آنلاین فعلاً فعال نیست")
-        self.assertNotContains(response, "6037998888777766")
+        }), url)
+        payment = OnlinePaymentRequest.objects.get()
+        self.assertEqual((payment.status, payment.duration_days, payment.amount_toman),
+                         (OnlinePaymentRequest.Status.PENDING, 30, 1_500_000))
+        self.assertFalse(has_online_access(self.school))
+        self.client.force_login(self.superuser)
+        queue = self.client.get(reverse("online_billing:review_list"))
+        self.assertContains(queue, payment.reference)
+        self.assertContains(queue, "تنظیمات صوت و تصویر هنوز کامل نیست")
+
+    def test_selected_amount_is_visible_even_without_javascript_on_invalid_report(self):
+        self.client.force_login(self.deputy)
+        url = reverse("online_billing:plans")
+        for plan, days, amount in (("daily", "۳", "۶۰۰٬۰۰۰"), ("monthly", "", "۱٬۵۰۰٬۰۰۰")):
+            with self.subTest(plan=plan):
+                response = self.client.post(url, {"plan": plan, "days": days, "reference": ""})
+                self.assertContains(response, f'aria-live="polite">{amount} تومان</output>')
         self.assertFalse(OnlinePaymentRequest.objects.exists())
 
 
