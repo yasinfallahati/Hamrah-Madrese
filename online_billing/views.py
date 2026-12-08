@@ -10,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from deputy.models import PlatformSettings
-from deputy.views import deputy_only, platform_admin_required, school_required
+from deputy.views import allow_expired, deputy_only, platform_admin_required, school_required
 from online_classes import rtc
 
 from .forms import OnlinePaymentForm, ReviewForm
@@ -32,6 +32,7 @@ def _live_media_configured():
 @never_cache
 @school_required
 @deputy_only
+@allow_expired
 @require_http_methods(["GET", "HEAD", "POST"])
 def plans(request):
     config = PlatformSettings.get()
