@@ -80,7 +80,8 @@ class SubscriptionTests(TestCase):
         self.client.force_login(self.admin)
         self.client.post(reverse("review_school", args=[school.pk, "approve"]))
         school.refresh_from_db()
-        self.assertEqual(school.access_until, self.today + timedelta(days=14))
+        self.assertEqual(school.access_until, self.today + timedelta(days=13))
+        self.assertTrue(school.is_expired(self.today + timedelta(days=14)))
 
     def test_expired_deputy_is_sent_to_subscription_and_teacher_is_blocked(self):
         self.expire()

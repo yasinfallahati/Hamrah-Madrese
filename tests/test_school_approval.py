@@ -45,13 +45,13 @@ class SchoolApprovalTests(TestCase):
         self.client.logout()
         return response
 
-    def test_default_trial_is_one_month(self):
-        self.assertEqual(PlatformSettings.get().trial_days, 30)
+    def test_default_trial_is_one_week(self):
+        self.assertEqual(PlatformSettings.get().trial_days, 7)
 
     def test_signup_page_offers_the_free_test_plan(self):
         response = self.client.get(reverse("school_registration"))
         self.assertContains(response, "پلن تست رایگان")
-        self.assertContains(response, "۳۰ روز دسترسی")
+        self.assertContains(response, "۷ روز دسترسی")
         self.assertContains(response, "حسابداری مدرسه، بدون هزینهٔ جدا")
         self.assertNotContains(response, "حسابداری جدا")
 
@@ -134,7 +134,9 @@ class SchoolApprovalTests(TestCase):
         self.assertEqual(school.approval_status, School.APPROVED)
         self.assertTrue(school.is_active)
         self.assertTrue(school.on_trial)
-        self.assertEqual(school.access_until, self.today + timedelta(days=30))
+        self.assertEqual(school.access_until, self.today + timedelta(days=6))
+        self.assertFalse(school.is_expired(self.today + timedelta(days=6)))
+        self.assertTrue(school.is_expired(self.today + timedelta(days=7)))
         self.assertContains(response, "پیامک تأیید")
         self.assertRedirects(self.login(), reverse("dashboard"))
         deliver.assert_called_once()
@@ -150,7 +152,7 @@ class SchoolApprovalTests(TestCase):
         self.assertEqual((cfg.provider, cfg.source), ("kavenegar", "platform"))
         self.assertEqual(phone, "09123456789")
         self.assertIn("مدرسه تازه", text)
-        self.assertIn("۳۰ روز", text)
+        self.assertIn("۷ روز", text)
         self.assertIn("http://testserver/login/", text)
         self.assertNotIn(PASSWORD, text)
         entry = SMSLog.objects.get(school=school)

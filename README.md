@@ -37,7 +37,7 @@ The super-admin connects one central SMS panel (Kavenegar, SMS.ir, ParsGreen or 
 
 | Area | What you get |
 |---|---|
-| 🏫 **Multi-school** | Strict per-school data isolation, public school registration with super-admin approval, a free trial from the approval day, enable/disable schools and accounts |
+| 🏫 **Multi-school** | Strict per-school data isolation, public school registration with super-admin approval, a seven-day free trial from the approval day, enable/disable schools and accounts |
 | ✅ **Attendance** | One-tap present / absent / late per class, Jalali date navigation, teacher submissions with deputy approval before any SMS goes out |
 | 📲 **Parent SMS** | Editable absence template with `{name}`, `{klass}`, `{date}`, delivery log with status and errors, announcements to everyone or selected classes |
 | ⚙️ **Central SMS panel** | Super-admin only: Kavenegar, SMS.ir, ParsGreen or a custom URL with `{to}`, `{message}`, `{sender}`, `{api_key}` placeholders, per-school on/off and monthly limit, usage, credit and a one-click test SMS |
@@ -214,7 +214,7 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 | ✅ **حضور و غیاب** | ثبت حاضر، غایب و تأخیر با یک کلیک، جابه‌جایی بین روزها با تاریخ شمسی، ارسال برگه توسط دبیر و تأیید معاون پیش از ارسال پیامک |
 | 📲 **پیامک اولیا** | متن قابل ویرایش برای غیبت، گزارش ارسال با وضعیت و خطا، اطلاع‌رسانی برای همه یا کلاس‌های انتخابی |
 | ⚙️ **پنل پیامکی مرکزی** | فقط برای سوپرادمین: کاوه‌نگار، SMS.ir، پارس‌گرین یا هر نشانی دلخواه، روشن و خاموش کردن و سقف ماهانهٔ هر مدرسه، گزارش مصرف، اعتبار و پیامک آزمایشی |
-| 💰 **پلن‌ها** | پلن تست رایگان ۳۰ روزه پس از تأیید، حسابداری در همهٔ پلن‌ها (دریافتی، هزینه، شهریه، بدهکاران و یادداشت پیگیری)، ۵۰٬۰۰۰ تومان شارژ پیامک ماهانه حتی در پلن تست و خرید شارژ اضافه با تأیید سوپرادمین |
+| 💰 **پلن‌ها** | پلن تست رایگان ۷ روزه پس از تأیید، حسابداری در همهٔ پلن‌ها (دریافتی، هزینه، شهریه، بدهکاران و یادداشت پیگیری)، ۵۰٬۰۰۰ تومان شارژ پیامک ماهانه حتی در پلن تست و خرید شارژ اضافه با تأیید سوپرادمین |
 | 👩‍🏫 **دبیران و نمره** | حساب دبیر، تخصیص کلاس و درس، ارزیابی از ۲۰ و کارنامهٔ قابل چاپ |
 | 📊 **داشبورد** | غیبت و تأخیر امروز، روند هفت روز اخیر، نمودار کلاس‌ها و فهرست کارهای روز |
 | 🎧 **پشتیبانی** | شمارهٔ تماس و چت در سایت برای مهمان‌ها و کاربران مدرسه، پاسخ‌گویی از پنل سوپرادمین و ورود رایگان اطلاعات توسط پشتیبانی (کلاس، دانش‌آموز و درس؛ حساب دبیر و تخصیص درس با خود مدرسه است) |

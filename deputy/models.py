@@ -94,7 +94,8 @@ class School(models.Model):
         self.is_active = True
         self.on_trial = True
         self.uses_platform_sms = True
-        self.access_until = (today or timezone.localdate()) + timedelta(days=trial_days)
+        # access_until is inclusive, so the approval day is day one.
+        self.access_until = (today or timezone.localdate()) + timedelta(days=max(trial_days - 1, 0))
 
     @property
     def ready_majors(self):
@@ -182,7 +183,7 @@ class PlatformSettings(models.Model):
     """Site-wide settings the platform admin edits from the panel (a single row)."""
 
     trial_days = models.PositiveSmallIntegerField(
-        "روزهای اشتراک رایگان مدرسهٔ تازه", default=30, validators=[MaxValueValidator(365)],
+        "روزهای اشتراک رایگان مدرسهٔ تازه", default=7, validators=[MaxValueValidator(365)],
     )
     registration_open = models.BooleanField("ثبت‌نام مدرسهٔ تازه باز است", default=True)
     expiry_warning_days = models.PositiveSmallIntegerField(
