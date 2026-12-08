@@ -274,7 +274,7 @@
         player.autoplay = true;
         if (track.kind === "video") {
             player.playsInline = true;
-            player.muted = true;
+            player.muted = local;
             wrapper.dataset.share = String(publication.source === "screen_share");
             const caption = document.createElement("strong");
             caption.textContent = local ? "تصویر شما" : (person.name || "شرکت‌کننده");
