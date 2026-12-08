@@ -1,0 +1,30 @@
+/* Workflow video teaching pages and in-panel help */
+.workflow-cover .site-wrap { padding-bottom: clamp(2rem, 5vw, 4rem); }
+.workflow-heading { max-width: 760px; padding-block: clamp(1.25rem, 4vw, 3.25rem) 1.4rem; }
+.workflow-heading h1 { margin-block: .35rem .7rem; font-size: clamp(1.65rem, 3.9vw, 2.85rem); line-height: 1.4; }
+.workflow-heading p { max-width: 68ch; margin-block: .3rem; }
+.workflow-kicker { color: #0b655c; font-weight: 700; font-size: .88rem; }
+.workflow-breadcrumb { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: 1.1rem 0; font-size: .9rem; }
+.workflow-figure { margin: 0; max-width: 950px; }
+.workflow-figure figcaption { margin-top: .6rem; font-size: .9rem; color: #455369; }
+.workflow-video { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; border-radius: 17px; background: #101629; }
+.workflow-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 265px),1fr)); gap: 1.1rem; }
+.workflow-card { overflow: hidden; background: white; border: 1px solid #dfe7ed; border-radius: 17px; }
+.workflow-card > div { padding: .95rem 1rem 1.1rem; }
+.workflow-card h3 { margin: .2rem 0 .45rem; }
+.workflow-card p { margin: .2rem 0; }
+.workflow-card img { width: 100%; height: auto; display: block; aspect-ratio: 16/9; object-fit: cover; }
+.workflow-card h3 a { color: #14283b; }
+.workflow-steps { margin: 0; padding-inline-start: 1.75rem; max-width: 76ch; }
+.workflow-steps li { padding: .45rem .45rem .75rem; border-bottom: 1px solid #dfe7ed; }
+.workflow-steps h3, .workflow-steps p { margin: .2rem 0; }
+.workflow-related { display: flex; flex-wrap: wrap; gap: .55rem 1.25rem; padding-inline-start: 1.35rem; }
+.workflow-inline-help { margin-block: 0 1.2rem; padding: .8rem 1rem; border: 1px solid #cfe3e1; border-radius: 12px; background: #f0faf8; color: #113d3d; }
+.workflow-inline-help summary { cursor: pointer; font-weight: 700; }
+.workflow-inline-help video { max-width: 750px; margin-block-start: .8rem; }
+.workflow-inline-help p { margin-block: .5rem 0; }
+.workflow-cover .workflow-kicker { color: #8fe8d9; }
+.workflow-cover .workflow-breadcrumb,
+.workflow-cover .workflow-breadcrumb a,
+.workflow-cover .workflow-figure figcaption { color: #b8d7e3; }
+.workflow-cover .workflow-breadcrumb a { text-decoration: underline; text-underline-offset: .2em; }

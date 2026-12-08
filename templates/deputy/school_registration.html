@@ -1,4 +1,4 @@
-{% extends "deputy/base.html" %}{% load jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
+{% extends "deputy/base.html" %}{% load workflow_help %}{% load jalali %}{% block document_title %}{{ seo.title }}{% endblock %}{% block robots %}index,follow{% endblock %}{% block seo %}
 <meta name="description" content="{{ seo.description }}">
 <link rel="canonical" href="{{ seo.url }}">
 <meta property="og:type" content="website">
@@ -11,6 +11,7 @@
 {% endblock %}{% block body_class %}login-page{% endblock %}{% block content %}
 <div class="registration-page">
  <div class="page-head"><div><h1>ثبت‌نام مدرسه در سامانه حضور و غیاب همیار مدرسه</h1><p class="muted">درخواست ثبت‌نام بفرستید؛ پس از تأیید با پیامک خبر می‌دهیم و وارد پنل می‌شوید. <a class="about-jump" href="{% url 'home' %}">همیار مدرسه چیست؟</a></p></div><a class="btn ghost" href="{% url 'login' %}">قبلاً ثبت‌نام کرده‌ام</a></div>
+ {% workflow_help 'school-registration' %}
  {% if not site.registration_open %}
  <section class="card registration-card"><p class="banner warn">ثبت‌نام مدرسهٔ تازه در حال حاضر بسته است.{% if site.support_phone %} برای هماهنگی تماس بگیرید: <bdi dir="ltr">{{ site.support_phone }}</bdi>{% endif %}</p></section>
  {% else %}
@@ -28,7 +29,8 @@
    </div>
    <div class="registration-notice">این حساب برای <b>مدیر مدرسه</b> است. بعد از تأیید مدیر سامانه، با همین نام کاربری و رمز وارد شوید و برای معاون‌ها حساب جدا بسازید. پیامک تأیید، رمز عبور را ارسال نمی‌کند.</div>
    <button class="btn primary wide lg" type="submit">ارسال درخواست ثبت‌نام</button>
-  </form></section>
+  </form>
+  </section>
   <aside class="signup-aside">
    <h2>پلن‌ها</h2>
    {% include "deputy/_plan_cards.html" with show_trial=True %}

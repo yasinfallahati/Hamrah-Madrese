@@ -1,4 +1,6 @@
-{% extends "parent_portal/base.html" %}{% block content %}<a href="{% url 'dashboard' %}">بازگشت به پیشخوان مدرسه</a><h1>مدیریت دسترسی اولیا</h1>
+{% extends "parent_portal/base.html" %}{% load workflow_help %}{% block content %}
+{% workflow_help 'parent-portal' %}
+<a href="{% url 'dashboard' %}">بازگشت به پیشخوان مدرسه</a><h1>مدیریت دسترسی اولیا</h1>
 <section><h2>دعوت ولی دانش‌آموز</h2><p>هویت ولی را بررسی کنید و لینک را فقط در اختیار همان فرد بگذارید. لینک یک‌بارمصرف است و دو روز اعتبار دارد. ساخت لینک تازه، دعوت‌نامه‌های استفاده‌نشده همان دانش‌آموز را غیرفعال می‌کند.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="invite"><label for="student">دانش‌آموز</label><select required name="id" id="student"><option value="">انتخاب دانش‌آموز</option>{% for student in students %}<option value="{{ student.pk }}">{{ student.full_name }} · {{ student.school_class }}</option>{% endfor %}</select><button>ساخت لینک دعوت</button></form>
 {% if invite_url %}<p><label for="invite">لینک خصوصی (فقط همین بار نمایش داده می‌شود)</label></p><input dir="ltr" id="invite" value="{{ invite_url }}" readonly>{% endif %}</section>

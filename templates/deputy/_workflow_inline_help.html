@@ -1,0 +1,6 @@
+{% load static %}
+<details class="workflow-inline-help">
+ <summary>راهنمای ویدیویی: {{ guide.title }}</summary>
+ {% include "deputy/_workflow_video.html" %}
+ <p><a href="{% url 'workflow_guide_detail' guide.slug %}#steps">مراحل مکتوب این آموزش</a></p>
+</details>

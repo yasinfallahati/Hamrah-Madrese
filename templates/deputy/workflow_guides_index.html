@@ -1,0 +1,36 @@
+{% extends "deputy/base.html" %}{% load static jalali %}
+{% block document_title %}{{ seo.title }}{% endblock %}
+{% block robots %}index,follow{% endblock %}
+{% block seo %}{% include "deputy/_public_seo.html" %}{% endblock %}
+{% block crumb %}راهنماهای آموزشی{% endblock %}
+{% block body_class %}site-page{% if not user.is_authenticated %} login-page{% endif %}{% endblock %}
+{% block content %}{% get_static_prefix as static_prefix %}
+<div class="site">
+ <div class="site-hero workflow-cover"><div class="site-wrap">
+  {% include "deputy/_site_nav.html" %}
+  <div class="workflow-heading">
+   <p class="workflow-kicker">مرکز آموزش همیار مدرسه</p>
+   <h1>آموزش تصویری پنل‌های همیار مدرسه</h1>
+   <p>از ثبت‌نام تا پیگیری غیبت‌ها. هر راهنما با تصویر واقعی پنل آزمایشی «dots» ساخته شده و مراحل کوتاه و مکتوب هم دارد.</p>
+  </div>
+ </div></div>
+ <section class="site-section site-wrap" id="features" aria-labelledby="guides-title">
+  <div class="site-section-head"><h2 id="guides-title">راهنماهای مدیر، معاون و اولیا</h2></div>
+  <div class="workflow-grid">
+   {% for guide in guides %}
+   <article class="workflow-card">
+    <a class="workflow-card-cover" href="{% url 'workflow_guide_detail' guide.slug %}" aria-label="تماشای {{ guide.title }}">
+     <img src="{{ static_prefix }}{{ guide.poster }}" width="1280" height="720" loading="lazy" alt="">
+    </a>
+    <div><p class="workflow-kicker">{{ guide.audience }} · {{ guide.duration|fa }} ثانیه</p>
+     <h3><a href="{% url 'workflow_guide_detail' guide.slug %}">{{ guide.title }}</a></h3>
+     <p>{{ guide.summary }}</p>
+    </div>
+   </article>
+   {% endfor %}
+  </div>
+  <p><a class="btn ghost" href="{% url 'online_class_guide' %}">راهنمای کلاس آنلاین</a></p>
+ </section>
+ {% include "deputy/_site_end.html" %}
+</div>
+{% endblock %}

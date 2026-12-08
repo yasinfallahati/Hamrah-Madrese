@@ -56,11 +56,12 @@ class CatalogTests(TestCase):
             self.assertContains(response, title)
 
     def test_closed_registration_hides_the_signup_link(self):
-        self.assertContains(self.page(), reverse("school_registration"))
+        registration_link = f'href="{reverse("school_registration")}"'
+        self.assertContains(self.page(), registration_link)
         site = PlatformSettings.get()
         site.registration_open = False
         site.save()
-        self.assertNotContains(self.page(), reverse("school_registration"))
+        self.assertNotContains(self.page(), registration_link)
 
     def test_signed_in_users_can_still_open_it(self):
         user = get_user_model().objects.create_user("deputy-catalog", password="SafeSchoolPassword123!")

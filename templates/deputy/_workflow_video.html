@@ -1,0 +1,7 @@
+{% load static %}{% get_static_prefix as static_prefix %}
+<video class="workflow-video" controls playsinline preload="none" width="1280" height="720"
+       poster="{{ static_prefix }}{{ guide.poster }}" aria-label="ویدیوی آموزشی {{ guide.title }}">
+ <source src="{{ static_prefix }}{{ guide.video }}" type="video/mp4">
+ <track kind="captions" src="{{ static_prefix }}{{ guide.captions }}" srclang="fa" label="فارسی">
+ مرورگر شما این ویدیو را پخش نمی‌کند. <a href="{{ static_prefix }}{{ guide.video }}">دریافت ویدیو</a>
+</video>

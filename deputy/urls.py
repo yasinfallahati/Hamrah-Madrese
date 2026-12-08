@@ -2,7 +2,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import platform_admin, school_manager, substitutions, views, work_inbox
+from . import platform_admin, school_manager, substitutions, views, work_inbox, workflow_guides
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -14,6 +14,8 @@ urlpatterns = [
     path("school-attendance/", views.attendance_guide, name="attendance_guide"),
     path("online-class/", views.online_class_guide, name="online_class_guide"),
     path("catalog/", views.catalog, name="catalog"),
+    path("school-workflows/", workflow_guides.workflow_guides_index, name="workflow_guides_index"),
+    path("school-workflows/<slug:slug>/", workflow_guides.workflow_guide_detail, name="workflow_guide_detail"),
     path("whats-new/", views.whats_new, name="whats_new"),
     path("support/", views.support, name="support"),
     path("support/messages/", views.support_messages, name="support_messages"),

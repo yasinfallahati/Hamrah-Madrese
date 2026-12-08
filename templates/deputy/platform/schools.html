@@ -1,4 +1,6 @@
-{% extends "deputy/base.html" %}{% load jalali %}{% block title %}مدارس{% endblock %}{% block crumb %}مدارس{% endblock %}{% block content %}
+{% extends "deputy/base.html" %}{% load workflow_help %}{% load jalali %}{% block title %}مدارس{% endblock %}{% block crumb %}مدارس{% endblock %}{% block content %}
+{% workflow_help 'school-registration' %}
+
 <div class="page-head"><div><h1>مدارس</h1><p class="muted">روی هر مدرسه بزنید تا اشتراک و دانش‌آموزانش را ببینید.</p></div>
  <form class="search" method="get">{% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}<svg><use href="#i-search"/></svg><input type="search" name="q" maxlength="100" value="{{ query }}" placeholder="جست‌وجوی نام مدرسه…" aria-label="جست‌وجوی نام مدرسه"></form></div>
 <div class="chips scroll-chips">{% for key, label, n in chips %}<a class="chip{% if key == state %} on{% endif %}" href="?{% if key %}state={{ key }}{% endif %}{% if query %}{% if key %}&{% endif %}q={{ query|urlencode }}{% endif %}">{{ label }} <i>{{ n|fa }}</i></a>{% endfor %}</div>

@@ -6,6 +6,7 @@ from django.utils.safestring import mark_safe
 
 from .templatetags.jalali import fa, toman
 from .utils import json_for_script
+from .workflow_guides import GUIDES
 
 SITE_NAME = "همیار مدرسه"
 SOCIAL_IMAGE = "images/og-hamyar-madrese.png"
@@ -23,7 +24,7 @@ CLASS_VIDEO_SECONDS = 48
 
 PUBLIC_ROUTES = (
     "home", "attendance_guide", "online_class_guide", "catalog",
-    "whats_new", "school_registration", "support",
+    "whats_new", "school_registration", "support", "workflow_guides_index",
 )
 
 
@@ -264,11 +265,81 @@ def whats_new_seo(request):
     }
 
 
+# Date this edition was first distributed. Keep stable when redeploying it.
+WORKFLOW_VIDEO_FIRST_PUBLISHED = "2026-12-08"
+
+
+def _workflow_video(request, guide):
+    page_url = request.build_absolute_uri(reverse("workflow_guide_detail", args=[guide.slug]))
+    return {
+        "@type": "VideoObject",
+        "@id": f"{page_url}#tutorial",
+        "url": page_url,
+        "name": guide.title,
+        "description": guide.summary,
+        "thumbnailUrl": request.build_absolute_uri(settings.STATIC_URL + guide.poster),
+        "contentUrl": request.build_absolute_uri(settings.STATIC_URL + guide.video),
+        "uploadDate": WORKFLOW_VIDEO_FIRST_PUBLISHED,
+        "duration": f"PT{guide.duration}S",
+        "inLanguage": "fa-IR",
+    }
+
+
+def workflow_index_seo(request):
+    return _public_metadata(
+        request, "workflow_guides_index", "آموزش تصویری پنل مدیر، معاون و اولیا",
+        "ویدیو و مراحل ثبت‌نام مدرسه، ساخت حساب معاون، کارهای روزانه، تعیین دبیر جایگزین و دعوت اولیا در همیار مدرسه.",
+        GUIDES[0].poster,
+    )
+
+
+def workflow_video_seo(request, guide):
+    video = _workflow_video(request, guide)
+    url = video["url"]
+    hub = request.build_absolute_uri(reverse("workflow_guides_index"))
+    home = request.build_absolute_uri(reverse("home"))
+    return {
+        "title": f"{guide.title} | آموزش همیار مدرسه",
+        "description": guide.summary,
+        "url": url,
+        "site_name": SITE_NAME,
+        "image": video["thumbnailUrl"],
+        "structured_data": _json_ld({
+            "@context": "https://schema.org",
+            "@graph": [
+                {"@type": "WebPage", "@id": url, "url": url, "name": guide.title,
+                 "inLanguage": "fa-IR", "mainEntity": {"@id": video["@id"]},
+                 "breadcrumb": {"@id": f"{url}#breadcrumb"}},
+                video,
+                {"@type": "BreadcrumbList", "@id": f"{url}#breadcrumb",
+                 "itemListElement": [
+                     {"@type": "ListItem", "position": 1, "name": SITE_NAME, "item": home},
+                     {"@type": "ListItem", "position": 2, "name": "مرکز آموزش", "item": hub},
+                     {"@type": "ListItem", "position": 3, "name": guide.title, "item": url},
+                 ]},
+            ],
+        }),
+    }
+
+
+def _video_sitemap_xml(video, duration):
+    return (
+        "<video:video>"
+        f'<video:thumbnail_loc>{escape(video["thumbnailUrl"])}</video:thumbnail_loc>'
+        f'<video:title>{escape(video["name"])}</video:title>'
+        f'<video:description>{escape(video["description"])}</video:description>'
+        f'<video:content_loc>{escape(video["contentUrl"])}</video:content_loc>'
+        f'<video:duration>{duration}</video:duration>'
+        "</video:video>"
+    )
+
+
 def robots_lines(request):
     # Allow-list, so panel pages added later stay out of search by default.
     return [
         "User-agent: *",
         *(f"Allow: {reverse(name)}$" for name in PUBLIC_ROUTES),
+        *(f"Allow: {reverse('workflow_guide_detail', args=[guide.slug])}$" for guide in GUIDES),
         f"Allow: {reverse('login')}",
         f"Allow: {settings.STATIC_URL}",
         f"Allow: {reverse('sitemap_xml')}",
@@ -285,16 +356,12 @@ def sitemap_document(request):
         loc = escape(request.build_absolute_uri(reverse(name)))
         row = f"  <url><loc>{loc}</loc>"
         if name == "online_class_guide":
-            row += (
-                "<video:video>"
-                f'<video:thumbnail_loc>{escape(video["thumbnailUrl"])}</video:thumbnail_loc>'
-                f'<video:title>{escape(video["name"])}</video:title>'
-                f'<video:description>{escape(video["description"])}</video:description>'
-                f'<video:content_loc>{escape(video["contentUrl"])}</video:content_loc>'
-                f"<video:duration>{CLASS_VIDEO_SECONDS}</video:duration>"
-                "</video:video>"
-            )
+            row += _video_sitemap_xml(video, CLASS_VIDEO_SECONDS)
         rows.append(row + "</url>")
+    for guide in GUIDES:
+        tutorial = _workflow_video(request, guide)
+        rows.append(f'  <url><loc>{escape(tutorial["url"])}</loc>'
+                    + _video_sitemap_xml(tutorial, guide.duration) + "</url>")
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '

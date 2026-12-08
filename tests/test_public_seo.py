@@ -232,7 +232,11 @@ class FeatureGuideTests(TestCase):
         xml = ElementTree.fromstring(self.client.get(reverse("sitemap_xml"), secure=True).content)
         ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9",
               "v": "http://www.google.com/schemas/sitemap-video/1.1"}
-        entries = [row for row in xml if row.find("v:video", ns) is not None]
+        entries = [
+            row for row in xml
+            if row.find("v:video", ns) is not None
+            and row.findtext("s:loc", namespaces=ns) == f"https://testserver{path}"
+        ]
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].findtext("s:loc", namespaces=ns), f"https://testserver{path}")
         self.assertEqual(entries[0].findtext("v:video/v:content_loc", namespaces=ns), video["contentUrl"])

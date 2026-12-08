@@ -63,8 +63,8 @@ class ScopedDeputySecurityTests(TestCase):
             self.assertIn("no-store", response.headers.get("Cache-Control", ""))
         sitemap = self.client.get(reverse("sitemap_xml"))
         self.assertContains(sitemap, reverse("catalog"))
-        self.assertNotContains(sitemap, "/parents/")
-        self.assertNotContains(sitemap, "/school-manager/")
+        self.assertNotContains(sitemap, "<loc>http://testserver/parents/</loc>")
+        self.assertNotContains(sitemap, "<loc>http://testserver/school-manager/</loc>")
         for route in ("catalog", "home"):
             response = self.client.get(reverse(route))
             self.assertContains(response, "دبیر جایگزین")

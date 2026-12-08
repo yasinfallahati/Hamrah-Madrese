@@ -1,7 +1,9 @@
-{% extends "deputy/base.html" %}{% load jalali %}
+{% extends "deputy/base.html" %}{% load workflow_help %}{% load jalali %}
 {% block title %}کارهای امروز معاون{% endblock %}
 {% block crumb %}کارهای امروز معاون{% endblock %}
 {% block content %}
+{% workflow_help 'work-inbox' %}
+
 <div class="page-head"><div><h1>کارهای امروز معاون</h1><p class="muted">{{ today|jdate }}؛ مواردی که نیاز به پیگیری دارند.</p></div></div>
 {% if not has_tasks %}<section class="card">{% include "deputy/empty.html" with icon="check" title="موردی برای پیگیری در بخش‌های مجاز نیست" %}</section>{% endif %}
 {% if attendance_pending or access_pending or guardian_pending %}

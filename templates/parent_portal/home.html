@@ -1,4 +1,6 @@
-{% extends "parent_portal/base.html" %}{% block content %}<section><h1>فرزندان من</h1><ul class="list">
+{% extends "parent_portal/base.html" %}{% load workflow_help %}{% block content %}
+{% workflow_help 'parent-portal' %}
+<section><h1>فرزندان من</h1><ul class="list">
 {% for link in links %}<li><a href="{% url 'parent_portal:child' link.pk %}">{{ link.student.full_name }}</a> · {{ link.student.school }}</li>
 {% empty %}<li>دسترسی فعالی ندارید. با مدرسه هماهنگ کنید.</li>{% endfor %}
 </ul></section>{% endblock %}

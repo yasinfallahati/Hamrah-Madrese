@@ -1,7 +1,9 @@
-{% extends "deputy/base.html" %}
+{% extends "deputy/base.html" %}{% load workflow_help %}
 {% block document_title %}پنل مدیر مدرسه | همیار مدرسه{% endblock %}
 {% block crumb %}پنل مدیر مدرسه{% endblock %}
 {% block content %}
+{% workflow_help 'school-manager' %}
+
 <div dir="rtl">
   <header class="page-head"><div><h1>پنل مدیر مدرسه</h1><p class="muted">ساخت حساب معاون و مدیریت دسترسی‌های {{ request.school.name }}</p></div></header>
   <div class="grid g-3-2">

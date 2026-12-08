@@ -1,6 +1,8 @@
-{% extends "deputy/base.html" %}
+{% extends "deputy/base.html" %}{% load workflow_help %}
 {% block title %}دبیر جایگزین{% endblock %}
 {% block content %}
+{% workflow_help 'substitutions' %}
+
 <h1>دبیر جایگزین</h1>
 <p>برای یک تاریخ و زنگ مشخص دبیر آزاد انتخاب کنید. برنامهٔ هفتگی تغییر نمی‌کند.</p>
 <form method="get">

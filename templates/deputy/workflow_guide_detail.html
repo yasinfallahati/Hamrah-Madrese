@@ -1,0 +1,37 @@
+{% extends "deputy/base.html" %}{% load static jalali %}
+{% block document_title %}{{ seo.title }}{% endblock %}
+{% block robots %}index,follow{% endblock %}
+{% block seo %}{% include "deputy/_public_seo.html" %}{% endblock %}
+{% block crumb %}<a href="{% url 'workflow_guides_index' %}">راهنماهای آموزشی</a>{% endblock %}
+{% block body_class %}site-page{% if not user.is_authenticated %} login-page{% endif %}{% endblock %}
+{% block content %}
+<div class="site">
+ <div class="site-hero workflow-cover"><div class="site-wrap">
+  {% include "deputy/_site_nav.html" %}
+  <nav class="workflow-breadcrumb" aria-label="مسیر صفحه"><a href="{% url 'home' %}">همیار مدرسه</a> <span aria-hidden="true">/</span> <a href="{% url 'workflow_guides_index' %}">مرکز آموزش</a></nav>
+  <div class="workflow-heading">
+   <p class="workflow-kicker">{{ guide.audience }} · {{ guide.duration|fa }} ثانیه</p>
+   <h1>{{ guide.title }}</h1><p>{{ guide.summary }}</p>
+  </div>
+  <figure class="workflow-figure">
+   {% include "deputy/_workflow_video.html" %}
+   <figcaption>تصویر پنل آزمایشی «dots» است. ویدیو زیرنویس فارسی و موسیقی ملایم دارد.</figcaption>
+  </figure>
+ </div></div>
+ <section class="site-section site-wrap" id="steps" aria-labelledby="steps-title">
+  <div class="site-section-head"><h2 id="steps-title">مراحل کار</h2></div>
+  <ol class="workflow-steps">
+   {% for heading, body in guide.steps %}<li><h3>{{ heading }}</h3><p>{{ body }}</p></li>{% endfor %}
+  </ol>
+  <p class="site-note">{{ guide.note }}</p>
+ </section>
+ <section class="site-section site-wrap" aria-labelledby="next-guide">
+  <div class="site-section-head"><h2 id="next-guide">راهنماهای دیگر</h2></div>
+  <ul class="workflow-related">
+   {% for item in other_guides %}<li><a href="{% url 'workflow_guide_detail' item.slug %}">{{ item.title }}</a></li>{% endfor %}
+  </ul>
+  <a class="btn ghost" href="{% url 'workflow_guides_index' %}">همهٔ آموزش‌ها</a>
+ </section>
+ {% include "deputy/_site_end.html" %}
+</div>
+{% endblock %}
