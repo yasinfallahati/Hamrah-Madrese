@@ -272,6 +272,7 @@
         wrapper.className = track.kind === "video" ? "oc-video" : "oc-remote-audio";
         wrapper.append(player);
         player.autoplay = true;
+        if (track.kind === "audio") player.muted = false;
         if (track.kind === "video") {
             player.playsInline = true;
             player.muted = local;
