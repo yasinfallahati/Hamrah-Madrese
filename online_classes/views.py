@@ -153,7 +153,7 @@ def api(request, slug):
             return JsonResponse(_state(role, lesson, participant, allowed))
         if not allowed:
             return _error("دسترسی کلاس آنلاین این مدرسه فعال نیست.", 403)
-        if not rtc.configured():
+        if not rtc.configured() and action not in {"end"}:
             return _error("سرویس صوت و تصویر هنوز پیکربندی نشده است.", 503)
         if action == "start" and not lesson:
             ends_at = access_deadline(now, teacher)
