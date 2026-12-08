@@ -151,6 +151,27 @@ class ClassroomTests(TestCase):
         self.assertFalse(lesson.participants.exists())
         self.assertEqual(self._call(self.student, "token").status_code, 403)
 
+    def test_end_closes_application_when_livekit_configuration_disappears(self):
+        self._start()
+        with override_settings(LIVEKIT_URL="", LIVEKIT_API_KEY="", LIVEKIT_API_SECRET=""):
+            response = self._call(self.teacher, "end")
+        self.assertEqual(response.status_code, 503)
+        lesson = self.room.lessons.get()
+        self.assertIsNotNone(lesson.closed_at)
+        self.assertFalse(lesson.rtc_closed)
+        self.mock_close_room.assert_not_called()
+        self.assertEqual(self._call(self.teacher, "state").json()["active"], False)
+        call_command("cleanup_online_classes")
+        self.assertTrue(self.room.lessons.get().rtc_closed)
+
+    def test_teacher_can_end_after_online_access_expires(self):
+        self._start()
+        self.entitlement.access_until = timezone.now() - timedelta(seconds=1)
+        self.entitlement.save(update_fields=["access_until"])
+        response = self._call(self.teacher, "end")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(self.room.lessons.get().closed_at)
+
     def test_close_failure_disables_application_then_cleanup_retries(self):
         self._admit()
         self.mock_close_room.side_effect = rtc.RTCError

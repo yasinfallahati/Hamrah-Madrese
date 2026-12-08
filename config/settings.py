@@ -165,7 +165,7 @@ LIVEKIT_URL = os.getenv("LIVEKIT_URL", "").strip()
 LIVEKIT_API_URL = os.getenv("LIVEKIT_API_URL", "").strip()
 LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "").strip()
 LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "").strip()
-ONLINE_CLASS_PAYMENTS_ENABLED = os.getenv("ONLINE_CLASS_PAYMENTS_ENABLED", "False").strip().lower() in {"1", "true", "yes", "on"}
+ONLINE_CLASS_PAYMENTS_ENABLED = os.getenv("ONLINE_CLASS_PAYMENTS_ENABLED", "True").strip().lower() in {"1", "true", "yes", "on"}
 
 SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", str(not DEBUG)).strip().lower() in {"1", "true", "yes", "on"}
 SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", str(not DEBUG)).strip().lower() in {"1", "true", "yes", "on"}

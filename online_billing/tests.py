@@ -189,8 +189,19 @@ class OnlineBillingTests(TestCase):
         self.assertContains(response, "اطلاعات واریز هنوز تنظیم نشده")
         self.assertFalse(OnlinePaymentRequest.objects.exists())
 
+    def test_expired_school_can_purchase_online_classes(self):
+        self.school.access_until = timezone.localdate() - timedelta(days=1)
+        self.school.save(update_fields=["access_until"])
+        self.client.force_login(self.deputy)
+        url = reverse("online_billing:plans")
+        self.assertContains(self.client.get(url), "واریز کردم")
+        self.assertRedirects(self.client.post(url, {
+            "plan": "monthly", "reference": "EXPIRED2026",
+        }), url)
+        self.assertEqual(OnlinePaymentRequest.objects.get().status, OnlinePaymentRequest.Status.PENDING)
+
     @override_settings(ONLINE_CLASS_PAYMENTS_ENABLED=False)
-    def test_default_disabled_hides_bank_and_prevents_submission_but_keeps_history(self):
+    def test_disabled_hides_bank_and_prevents_submission_but_keeps_history(self):
         self.submit(reference="PREVIOUS0001")
         self.client.force_login(self.deputy)
         plans = reverse("online_billing:plans")
