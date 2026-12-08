@@ -31,8 +31,8 @@ def _live_media_configured():
 
 @never_cache
 @school_required
-@deputy_only
 @allow_expired
+@deputy_only
 @require_http_methods(["GET", "HEAD", "POST"])
 def plans(request):
     config = PlatformSettings.get()
