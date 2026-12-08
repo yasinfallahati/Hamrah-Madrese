@@ -27,6 +27,15 @@
       </form>
     </section>
   </div>
+  <section class="card">
+    <div class="card-h"><h2>شماره دریافت پیامک مدیر</h2></div>
+    <p class="muted">خبر نسخه‌های تازه به این شماره می‌رسد. ذخیرهٔ شماره پیامکی ارسال نمی‌کند و تنظیم گزارش روزانه را تغییر نمی‌دهد.</p>
+    <form method="post" class="nice-form">{% csrf_token %}
+      <input type="hidden" name="action" value="manager-mobile">
+      {{ manager_mobile_form.as_p }}
+      <button class="btn primary" type="submit">ذخیرهٔ شماره مدیر</button>
+    </form>
+  </section>
   {% if selected %}
   <section class="card">
     <div class="card-h"><h2>تنظیم حساب <bdi>{{ selected.user.username }}</bdi></h2></div>

@@ -107,7 +107,7 @@ Release routine:
 
 1. Bump `VERSION` and add its section to `CHANGELOG.md`, with a one-line `> ` summary under the heading.
 2. Run `bash marketing/promo-video/scripts/release-video.sh` (needs Node, Chrome and ffmpeg). It renders a motion-graphics video from that section and puts a light copy in `static/videos/releases/`.
-3. Commit and push. On the server, `deploy/update.sh` migrates and runs `announce_release`, which texts the summary to each school's principal once.
+3. Commit and push, then deploy. After a successful restart, `deploy/update.sh` runs `announce_release --confirm-deployed`. If enabled, it sends one version notice per saved manager number at approved, active schools with access. Use `announce_release --dry-run` to preview without sending; repository pushes alone do not send SMS.
 
 The public page `/whats-new/` shows each version's features and video straight from `CHANGELOG.md`; deploy notes and bug-fix details stay out of it.
 
@@ -266,7 +266,7 @@ python manage.py runserver
 
 ۱. شمارهٔ `VERSION` را بالا ببرید و بخش آن را در `CHANGELOG.md` با یک خط خلاصهٔ `> ` زیر عنوان بنویسید.
 ۲. `bash marketing/promo-video/scripts/release-video.sh` را اجرا کنید (Node، Chrome و ffmpeg لازم است). از همان بخش ویدیوی موشن‌گرافیک می‌سازد و نسخهٔ سبکش را در `static/videos/releases/` می‌گذارد.
-۳. کامیت و پوش کنید. روی سرور `deploy/update.sh` بعد از migrate دستور `announce_release` را اجرا می‌کند و خلاصهٔ نسخه یک بار برای مدیر هر مدرسه پیامک می‌شود.
+۳. کامیت و پوش و سپس روی سرور منتشر کنید. پس از راه‌اندازی موفق، `deploy/update.sh` دستور `announce_release --confirm-deployed` را اجرا می‌کند. اگر ارسال فعال باشد، خلاصهٔ نسخه یک بار به شمارهٔ ذخیره‌شدهٔ مدیر مدارس تأییدشده و دارای دسترسی می‌رود. پیش‌نمایش بدون ارسال: `announce_release --dry-run`.
 
 صفحهٔ عمومی `/whats-new/` قابلیت‌ها و ویدیوی هر نسخه را مستقیم از `CHANGELOG.md` نشان می‌دهد؛ نکته‌های دیپلوی و جزئیات رفع باگ در آن نمی‌آید.
 

@@ -1,6 +1,7 @@
 from datetime import date, time, timedelta
 from decimal import Decimal
 from io import StringIO
+from unittest.mock import patch
 
 from django.conf import settings
 from django.core.management import call_command
@@ -266,8 +267,10 @@ class AnnounceReleaseTests(TestCase):
         School.objects.create(name="در انتظار", contact_mobile="09120000030", approval_status=School.PENDING)
         School.objects.create(name="غیرفعال", contact_mobile="09120000040", is_active=False)
 
-    def run_command(self, *args):
+    def run_command(self, *args, confirmed=True):
         out = StringIO()
+        if confirmed and "--dry-run" not in args:
+            args = (*args, "--confirm-deployed")
         call_command("announce_release", *args, stdout=out)
         return out.getvalue()
 
@@ -280,16 +283,59 @@ class AnnounceReleaseTests(TestCase):
         self.run_command()
 
         logs = SMSLog.objects.filter(kind="release")
-        self.assertEqual(sorted(logs.values_list("phone", flat=True)), ["09120000011", "09120000020"])
+        self.assertEqual(sorted(logs.values_list("phone", flat=True)), ["09120000011"])
         self.assertTrue(all(log.cost_included == 0 and log.cost_extra == 0 for log in logs))
         self.assertIn(fa_number(settings.APP_VERSION), logs.first().message)
         self.assertEqual(PlatformSettings.get().announced_version, settings.APP_VERSION)
 
-    def test_dry_run_sends_nothing(self):
+    def test_dry_run_never_claims_creates_settings_or_reveals_phones(self):
+        SMSSettings.objects.create(school=self.with_principal, principal_mobile="09120000011")
+        self.assertFalse(PlatformSettings.objects.exists())
         out = self.run_command("--dry-run")
-        self.assertIn("09120000020", out)
+        self.assertIn("1 eligible manager mobiles", out)
+        self.assertNotIn("09120000011", out)
+        self.assertNotIn("09120000020", out)
         self.assertFalse(SMSLog.objects.exists())
-        self.assertEqual(PlatformSettings.get().announced_version, "")
+        self.assertFalse(PlatformSettings.objects.exists())
+
+    def test_normalizes_and_deduplicates_manager_mobiles_and_skips_ineligible_schools(self):
+        SMSSettings.objects.create(school=self.with_principal, principal_mobile="۰۹۱۲۰۰۰۰۰۱۱")
+        SMSSettings.objects.create(school=self.with_contact, principal_mobile="9120000011")
+        for name in ("در انتظار", "غیرفعال"):
+            SMSSettings.objects.create(school=School.objects.get(name=name), principal_mobile="09120000059")
+        expired = School.objects.create(name="منقضی", access_until=timezone.localdate() - timedelta(days=1))
+        SMSSettings.objects.create(school=expired, principal_mobile="09120000060")
+        invalid = School.objects.create(name="نامعتبر", contact_mobile="09120000088")
+        SMSSettings.objects.create(school=invalid, principal_mobile="1234")
+
+        self.run_command()
+        self.assertEqual(list(SMSLog.objects.filter(kind="release").values_list("phone", flat=True)), ["09120000011"])
+
+    def test_rollback_to_older_numeric_version_does_not_send_or_lower_claim(self):
+        site = PlatformSettings.get()
+        site.announced_version = "900.0.0"
+        site.save(update_fields=["announced_version"])
+        SMSSettings.objects.create(school=self.with_principal, principal_mobile="09120000011")
+        self.assertIn("or a newer version", self.run_command())
+        self.assertFalse(SMSLog.objects.exists())
+        site.refresh_from_db()
+        self.assertEqual(site.announced_version, "900.0.0")
+
+    def test_stale_reader_cannot_reclaim_a_concurrently_claimed_version(self):
+        stale = PlatformSettings.get()
+        PlatformSettings.objects.filter(pk=stale.pk).update(announced_version=settings.APP_VERSION)
+        SMSSettings.objects.create(school=self.with_principal, principal_mobile="09120000011")
+        with patch("deputy.management.commands.announce_release.PlatformSettings.get", return_value=stale):
+            self.assertIn("or a newer version", self.run_command())
+        self.assertFalse(SMSLog.objects.exists())
+
+    def test_pre_restart_invocation_never_claims_or_sends(self):
+        SMSSettings.objects.create(school=self.with_principal, principal_mobile="09120000011")
+        self.assertIn("confirm the deployment", self.run_command(confirmed=False))
+        self.assertFalse(PlatformSettings.objects.exists())
+        self.assertFalse(SMSLog.objects.exists())
+        self.run_command()
+        self.assertEqual(SMSLog.objects.filter(kind="release").count(), 1)
 
     def test_turned_off_marks_the_version_without_texting(self):
         PlatformSettings.objects.update_or_create(pk=1, defaults={"release_sms_enabled": False})

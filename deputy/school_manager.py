@@ -9,7 +9,8 @@ from django.views.decorators.http import require_http_methods
 
 from .feature_access import FEATURE_CHOICES
 from .forms import PASSWORD_MAX_LENGTH
-from .models import SchoolAccount
+from .models import School, SchoolAccount, SMSSettings
+from .utils import normalize_mobile
 from .views import school_required
 
 
@@ -21,6 +22,20 @@ class FeatureForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["feature_flags"].choices = FEATURE_CHOICES
+
+
+class ManagerMobileForm(forms.Form):
+    principal_mobile = forms.CharField(
+        label="شماره موبایل مدیر مدرسه", required=False, max_length=20,
+        widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel", "autocomplete": "tel"}),
+    )
+
+    def clean_principal_mobile(self):
+        raw = self.cleaned_data["principal_mobile"]
+        mobile = normalize_mobile(raw)
+        if raw and not mobile:
+            raise forms.ValidationError("شماره موبایل معتبر نیست.")
+        return mobile
 
 
 @never_cache
@@ -36,6 +51,10 @@ def school_manager(request):
     ).select_related("user").order_by("user__username")
     create_form = UserCreationForm(prefix="create")
     create_features = FeatureForm(prefix="create")
+    sms_settings = SMSSettings.objects.filter(school=request.school).first()
+    manager_mobile_form = ManagerMobileForm(prefix="manager-mobile", initial={
+        "principal_mobile": sms_settings.principal_mobile if sms_settings else "",
+    })
     selected = None
     access_form = None
     reset_form = None
@@ -48,7 +67,24 @@ def school_manager(request):
         }.get(action, ())
         if any(len(request.POST.get(field, "")) > PASSWORD_MAX_LENGTH for field in password_fields):
             return HttpResponseBadRequest("رمز عبور از طول مجاز بیشتر است.")
-        if action == "create":
+        if action == "manager-mobile":
+            manager_mobile_form = ManagerMobileForm(request.POST, prefix="manager-mobile")
+            if manager_mobile_form.is_valid():
+                mobile = manager_mobile_form.cleaned_data["principal_mobile"]
+                with transaction.atomic():
+                    School.objects.select_for_update().get(pk=request.school.pk)
+                    cfg = SMSSettings.objects.select_for_update().filter(school=request.school).first()
+                    if not mobile and cfg and cfg.send_principal_report:
+                        manager_mobile_form.add_error(
+                            "principal_mobile", "تا وقتی گزارش روزانه روشن است، شمارهٔ مدیر را نمی‌توان خالی گذاشت.",
+                        )
+                    else:
+                        SMSSettings.objects.update_or_create(
+                            school=request.school, defaults={"principal_mobile": mobile},
+                        )
+                        messages.success(request, "شماره مدیر مدرسه ذخیره شد.")
+                        return redirect("school_manager")
+        elif action == "create":
             create_form = UserCreationForm(request.POST, prefix="create")
             create_features = FeatureForm(request.POST, prefix="create")
             valid_features = create_features.is_valid()
@@ -109,5 +145,5 @@ def school_manager(request):
 
     return render(request, "deputy/school_manager.html", {
         "deputies": deputies, "create_form": create_form, "create_features": create_features,
-        "selected": selected, "access_form": access_form, "reset_form": reset_form,
+        "manager_mobile_form": manager_mobile_form, "selected": selected, "access_form": access_form, "reset_form": reset_form,
     })

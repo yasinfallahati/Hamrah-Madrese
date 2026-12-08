@@ -13,8 +13,9 @@ as_app git -C "$APP_DIR" pull --ff-only origin "$BRANCH"
 as_app "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
 as_app "$APP_DIR/.venv/bin/python" "$APP_DIR/manage.py" migrate --noinput
 as_app "$APP_DIR/.venv/bin/python" "$APP_DIR/manage.py" collectstatic --noinput -v0
-# Text principals the new version's summary (once per version); a failure must not stop the deploy.
-as_app "$APP_DIR/.venv/bin/python" "$APP_DIR/manage.py" announce_release || echo "Release SMS skipped."
 APP_DIR="$APP_DIR" APP_USER="$APP_USER" bash "$APP_DIR/deploy/schedule.sh"
 systemctl restart hamrah
+systemctl is-active --quiet hamrah
+# Announce only after the new version has been restarted successfully.
+as_app "$APP_DIR/.venv/bin/python" "$APP_DIR/manage.py" announce_release --confirm-deployed || echo "Release SMS skipped."
 echo "Updated and restarted."

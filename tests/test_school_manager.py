@@ -3,7 +3,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from deputy.feature_access import FEATURE_CHOICES
-from deputy.models import School, SchoolAccount
+from deputy.models import School, SchoolAccount, SMSLog, SMSSettings
 
 
 class SchoolManagerTests(TestCase):
@@ -79,3 +79,24 @@ class SchoolManagerTests(TestCase):
             self.deputy.refresh_from_db()
             self.assertEqual(self.deputy.is_active, expected)
             self.assertEqual(self.deputy.user.is_active, expected)
+
+
+    def test_only_manager_can_save_school_mobile_without_sending_or_changing_toggle(self):
+        cfg = SMSSettings.objects.create(school=self.school, principal_mobile="09120000010", send_principal_report=True)
+        other = SMSSettings.objects.create(school=self.other_school, principal_mobile="09120000020")
+        payload = {"action": "manager-mobile", "manager-mobile-principal_mobile": "+۹۸ ۹۱۲ ۰۰۰ ۰۰۱۱"}
+        self.assertContains(self.client.get(self.url), "09120000010")
+        self.assertRedirects(self.client.post(self.url, {**payload, "school": other.school_id}), self.url)
+        cfg.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(cfg.principal_mobile, "09120000011")
+        self.assertTrue(cfg.send_principal_report)
+        self.assertEqual(other.principal_mobile, "09120000020")
+        self.assertFalse(SMSLog.objects.exists())
+
+        for invalid in ("", "1234"):
+            self.assertEqual(self.client.post(self.url, {**payload, "manager-mobile-principal_mobile": invalid}).status_code, 200)
+        cfg.refresh_from_db()
+        self.assertEqual(cfg.principal_mobile, "09120000011")
+        self.client.force_login(self.deputy.user)
+        self.assertEqual(self.client.post(self.url, payload).status_code, 403)
