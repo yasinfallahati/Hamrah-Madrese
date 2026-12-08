@@ -444,11 +444,11 @@ class SchoolSignupForm(forms.Form):
     )
     other_majors = forms.CharField(label="رشته‌ها یا پایه‌های دیگر", max_length=200, required=False)
     username = forms.CharField(
-        label="نام کاربری معاون",
+        label="نام کاربری مدیر مدرسه",
         max_length=150,
         validators=[get_user_model().username_validator],
         widget=forms.TextInput(attrs={"dir": "ltr", "autocomplete": "username"}),
-        help_text="با همین نام کاربری وارد پنل می‌شوید. حروف انگلیسی، عدد و . _ - مجاز است.",
+        help_text="پس از تأیید، مدیر مدرسه با همین حساب وارد می‌شود. حروف انگلیسی، عدد و . _ - مجاز است.",
     )
     password1 = forms.CharField(
         label="رمز عبور", strip=False, max_length=PASSWORD_MAX_LENGTH,
@@ -503,7 +503,7 @@ class SchoolSignupForm(forms.Form):
             is_active=False,
         )
         user = get_user_model().objects.create_user(username=data["username"], password=data["password1"])
-        SchoolAccount.objects.create(user=user, school=school, role=SchoolAccount.DEPUTY)
+        SchoolAccount.objects.create(user=user, school=school, role=SchoolAccount.MANAGER)
         return school
 
 

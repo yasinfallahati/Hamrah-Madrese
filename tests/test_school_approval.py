@@ -85,7 +85,7 @@ class SchoolApprovalTests(TestCase):
             self.assertEqual(blocked.status, "failed")
             self.assertEqual(deliver.call_count, 1)
 
-        self.assertRedirects(self.login(), reverse("dashboard"))
+        self.assertRedirects(self.login(), reverse("school_manager"))
         self.client.post(reverse("sms_charge"), {"amount": "100000", "reference": "1234"})
         payment = PaymentRequest.objects.get(kind=PaymentRequest.SMS_CHARGE)
         school.refresh_from_db()
@@ -138,7 +138,7 @@ class SchoolApprovalTests(TestCase):
         self.assertFalse(school.is_expired(self.today + timedelta(days=6)))
         self.assertTrue(school.is_expired(self.today + timedelta(days=7)))
         self.assertContains(response, "پیامک تأیید")
-        self.assertRedirects(self.login(), reverse("dashboard"))
+        self.assertRedirects(self.login(), reverse("school_manager"))
         deliver.assert_called_once()
 
     def test_approval_sms_uses_central_panel_without_charging_the_school(self):
@@ -153,6 +153,7 @@ class SchoolApprovalTests(TestCase):
         self.assertEqual(phone, "09123456789")
         self.assertIn("مدرسه تازه", text)
         self.assertIn("۷ روز", text)
+        self.assertIn("پنل مدیر مدرسه", text)
         self.assertIn("http://testserver/login/", text)
         self.assertNotIn(PASSWORD, text)
         entry = SMSLog.objects.get(school=school)

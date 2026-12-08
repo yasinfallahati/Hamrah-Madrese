@@ -30,28 +30,32 @@
   <a href="{% url 'account_settings' %}" class="{% if u == 'account_settings' %}on{% endif %}"><svg><use href="#i-settings"/></svg>نام کاربری و رمز</a>
   <a href="{% url 'support' %}" class="{% if u == 'support' %}on{% endif %}"><svg><use href="#i-phone"/></svg>پشتیبانی{% if panel_sidebar_support_unread %}<span class="nav-badge">{{ panel_sidebar_support_unread|fa }}</span>{% endif %}</a>
   {% else %}
+  {% if user.school_account.role == 'manager' %}<a href="{% url 'school_manager' %}" class="{% if u == 'school_manager' %}on{% endif %}"><svg><use href="#i-users"/></svg>پنل مدیر و حساب معاون‌ها</a>{% endif %}
+  {% if school_features.work_inbox %}<a href="{% url 'deputy_work_inbox' %}" class="{% if u == 'deputy_work_inbox' %}on{% endif %}"><svg><use href="#i-inbox"/></svg>کارهای امروز معاون</a>{% endif %}
+  {% if school_features.substitutions %}<a href="{% url 'teacher_substitutions' %}" class="{% if u == 'teacher_substitutions' %}on{% endif %}"><svg><use href="#i-clock"/></svg>دبیر جایگزین</a>{% endif %}
+  {% if school_features.parent_portal %}<a href="{% url 'parent_portal:school' %}" class="{% if request.resolver_match.namespace == 'parent_portal' %}on{% endif %}"><svg><use href="#i-users"/></svg>پنل اولیا و دعوت‌نامه‌ها</a>{% endif %}
   <a href="{% url 'dashboard' %}" class="{% if u == 'dashboard' %}on{% endif %}"><svg><use href="#i-home"/></svg>داشبورد</a>
-  <a href="{% url 'attendance' %}" class="{% if u == 'attendance' %}on{% endif %}"><svg><use href="#i-check"/></svg>حضور و غیاب</a>
-  <a href="{% url 'attendance_approvals' %}" class="{% if 'attendance_approval' in u %}on{% endif %}"><svg><use href="#i-list"/></svg>تأیید حضور و غیاب</a>
-  <a href="{% url 'records' %}" class="{% if u == 'records' %}on{% endif %}"><svg><use href="#i-list"/></svg>سوابق غیبت</a>
-  <a href="{% url 'students' %}" class="{% if 'student' in u and 'accounting' not in u and 'file' not in u or 'report_card' in u %}on{% endif %}"><svg><use href="#i-users"/></svg>دانش‌آموزان و کارنامه</a>
-  <a href="{% url 'student_files' %}" class="{% if u == 'student_files' or u == 'student_file' %}on{% endif %}"><svg><use href="#i-list"/></svg>پروندهٔ دانش‌آموزان</a>
-  <a href="{% url 'school_grades' %}" class="{% if u == 'school_grades' %}on{% endif %}"><svg><use href="#i-star"/></svg>نمره‌ها</a>
-  <a href="{% url 'teachers' %}" class="{% if u == 'teachers' or u == 'toggle_teacher_account' %}on{% endif %}"><svg><use href="#i-users"/></svg>دبیران و تخصیص درس</a>
-  <a href="{% url 'timetable' %}" class="{% if u == 'timetable' %}on{% endif %}"><svg><use href="#i-clock"/></svg>زنگ‌ها و برنامهٔ هفتگی</a>
-  <a href="{% url 'online_billing:plans' %}" class="{% if request.resolver_match.namespace == 'online_billing' %}on{% endif %}"><svg><use href="#{% if online_class_available %}i-play{% else %}i-lock{% endif %}"/></svg>کلاس آنلاین</a>
-  <a href="{% url 'access_requests' %}" class="{% if u == 'access_requests' %}on{% endif %}"><svg><use href="#i-lock"/></svg>اجازه‌های دبیران{% if panel_sidebar_access_pending %}<span class="nav-badge">{{ panel_sidebar_access_pending|fa }}</span>{% endif %}</a>
+  {% if school_features.attendance %}<a href="{% url 'attendance' %}" class="{% if u == 'attendance' %}on{% endif %}"><svg><use href="#i-check"/></svg>حضور و غیاب</a>{% endif %}
+  {% if school_features.attendance %}<a href="{% url 'attendance_approvals' %}" class="{% if 'attendance_approval' in u %}on{% endif %}"><svg><use href="#i-list"/></svg>تأیید حضور و غیاب</a>{% endif %}
+  {% if school_features.records %}<a href="{% url 'records' %}" class="{% if u == 'records' %}on{% endif %}"><svg><use href="#i-list"/></svg>سوابق غیبت</a>{% endif %}
+  {% if school_features.students %}<a href="{% url 'students' %}" class="{% if 'student' in u and 'accounting' not in u and 'file' not in u or 'report_card' in u %}on{% endif %}"><svg><use href="#i-users"/></svg>دانش‌آموزان و کارنامه</a>{% endif %}
+  {% if school_features.records %}<a href="{% url 'student_files' %}" class="{% if u == 'student_files' or u == 'student_file' %}on{% endif %}"><svg><use href="#i-list"/></svg>پروندهٔ دانش‌آموزان</a>{% endif %}
+  {% if school_features.grades %}<a href="{% url 'school_grades' %}" class="{% if u == 'school_grades' %}on{% endif %}"><svg><use href="#i-star"/></svg>نمره‌ها</a>{% endif %}
+  {% if school_features.teachers %}<a href="{% url 'teachers' %}" class="{% if u == 'teachers' or u == 'toggle_teacher_account' %}on{% endif %}"><svg><use href="#i-users"/></svg>دبیران و تخصیص درس</a>{% endif %}
+  {% if school_features.timetable %}<a href="{% url 'timetable' %}" class="{% if u == 'timetable' %}on{% endif %}"><svg><use href="#i-clock"/></svg>زنگ‌ها و برنامهٔ هفتگی</a>{% endif %}
+  {% if school_features.online_class %}<a href="{% url 'online_billing:plans' %}" class="{% if request.resolver_match.namespace == 'online_billing' %}on{% endif %}"><svg><use href="#{% if online_class_available %}i-play{% else %}i-lock{% endif %}"/></svg>کلاس آنلاین</a>{% endif %}
+  {% if school_features.access %}<a href="{% url 'access_requests' %}" class="{% if u == 'access_requests' %}on{% endif %}"><svg><use href="#i-lock"/></svg>اجازه‌های دبیران{% if panel_sidebar_access_pending %}<span class="nav-badge">{{ panel_sidebar_access_pending|fa }}</span>{% endif %}</a>{% endif %}
   <div class="nav-label">ارتباط با والدین</div>
-  <a href="{% url 'sms' %}" class="{% if u == 'sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامک</a>
-  <a href="{% url 'announcements' %}" class="{% if u == 'announcements' %}on{% endif %}"><svg><use href="#i-mega"/></svg>اطلاع‌رسانی</a>
-  <a href="{% url 'progress_reports' %}" class="{% if 'progress' in u %}on{% endif %}"><svg><use href="#i-mail"/></svg>گزارش دوهفته‌ای والدین{% if panel_sidebar_progress_pending %}<span class="nav-badge">!</span>{% endif %}</a>
+  {% if school_features.sms %}<a href="{% url 'sms' %}" class="{% if u == 'sms' %}on{% endif %}"><svg><use href="#i-mail"/></svg>پنل پیامک</a>{% endif %}
+  {% if school_features.announcements %}<a href="{% url 'announcements' %}" class="{% if u == 'announcements' %}on{% endif %}"><svg><use href="#i-mega"/></svg>اطلاع‌رسانی</a>{% endif %}
+  {% if school_features.progress %}<a href="{% url 'progress_reports' %}" class="{% if 'progress' in u %}on{% endif %}"><svg><use href="#i-mail"/></svg>گزارش دوهفته‌ای والدین{% if panel_sidebar_progress_pending %}<span class="nav-badge">!</span>{% endif %}</a>{% endif %}
   <div class="nav-label">حساب مدرسه</div>
-  <a href="{% url 'accounting' %}" class="{% if 'accounting' in u %}on{% endif %}"><svg><use href="#i-wallet"/></svg>حسابداری</a>
-  <a href="{% url 'subscription' %}" class="{% if u == 'subscription' %}on{% endif %}"><svg><use href="#i-wallet"/></svg>اشتراک و پرداخت</a>
+  {% if school_features.accounting %}<a href="{% url 'accounting' %}" class="{% if 'accounting' in u %}on{% endif %}"><svg><use href="#i-wallet"/></svg>حسابداری</a>{% endif %}
+  {% if school_features.subscription %}<a href="{% url 'subscription' %}" class="{% if u == 'subscription' %}on{% endif %}"><svg><use href="#i-wallet"/></svg>اشتراک و پرداخت</a>{% endif %}
   <a href="{% url 'account_settings' %}" class="{% if u == 'account_settings' %}on{% endif %}"><svg><use href="#i-settings"/></svg>نام کاربری و رمز</a>
   <a href="{% url 'support' %}" class="{% if u == 'support' %}on{% endif %}"><svg><use href="#i-phone"/></svg>پشتیبانی{% if panel_sidebar_support_unread %}<span class="nav-badge">{{ panel_sidebar_support_unread|fa }}</span>{% endif %}</a>{% endif %}
  </nav>
- <div class="side-foot">{% if not user.is_superuser and user.school_account.role == 'deputy' %}<a class="backup" href="{% url 'backup' %}"><svg><use href="#i-download"/></svg><div>پشتیبان اکسل<small>دانلود کامل اطلاعات</small></div></a>{% endif %}<a class="app-version" href="{% url 'whats_new' %}">همیار مدرسه · نسخهٔ {% app_version %}</a></div>
+ <div class="side-foot">{% if school_features.backup %}<a class="backup" href="{% url 'backup' %}"><svg><use href="#i-download"/></svg><div>پشتیبان اکسل<small>دانلود کامل اطلاعات</small></div></a>{% endif %}<a class="app-version" href="{% url 'whats_new' %}">همیار مدرسه · نسخهٔ {% app_version %}</a></div>
 </aside><div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
 <header class="top">
  <button class="icon-btn burger" onclick="document.body.classList.toggle('nav-open')" aria-label="منو"><svg><use href="#i-menu"/></svg></button>
@@ -59,8 +63,8 @@
  <div class="top-r">
   <span class="pill top-date" title="تاریخ امروز به شمسی"><svg><use href="#i-cal"/></svg><span class="top-date-copy"><small>تاریخ شمسی</small><b class="top-date-full">{{ panel_sidebar_today }}</b><b class="top-date-short">{{ panel_sidebar_today_short }}</b></span></span>
   {% if user.is_superuser %}<a class="top-notification" href="{% url 'platform_payments' %}" aria-label="پرداخت‌های در انتظار: {{ panel_sidebar_pending_payments }}" title="پرداخت‌های در انتظار"><svg><use href="#i-wallet"/></svg>{% if panel_sidebar_pending_payments %}<span>{{ panel_sidebar_pending_payments }}</span>{% endif %}</a>{% endif %}
-  {% if not user.is_superuser and user.school_account.role == 'deputy' %}<a class="top-notification" href="{% url 'attendance_approvals' %}" aria-label="تأییدهای در انتظار: {{ panel_sidebar_pending_count }}" title="تأییدهای در انتظار"><svg><use href="#i-inbox"/></svg>{% if panel_sidebar_pending_count %}<span>{{ panel_sidebar_pending_count }}</span>{% endif %}</a>{% endif %}
-  <div class="me">{% if user.is_superuser or user.school_account.role == 'teacher' %}{% firstof user.get_full_name user.username as me_name %}{% else %}{% firstof user.get_full_name "معاون مدرسه" as me_name %}{% endif %}<span class="avatar">{{ me_name|first|upper }}</span><div class="me-t">{{ me_name }}<small>{% if user.is_superuser %}مدیر سامانه{% elif user.school_account.role == 'teacher' %}دبیر{% else %}معاون{% endif %}</small></div>
+  {% if school_features.attendance and not scoped_deputy %}<a class="top-notification" href="{% url 'attendance_approvals' %}" aria-label="تأییدهای در انتظار: {{ panel_sidebar_pending_count }}" title="تأییدهای در انتظار"><svg><use href="#i-inbox"/></svg>{% if panel_sidebar_pending_count %}<span>{{ panel_sidebar_pending_count }}</span>{% endif %}</a>{% endif %}
+  <div class="me">{% if user.is_superuser or user.school_account.role == 'teacher' or user.school_account.role == 'manager' %}{% firstof user.get_full_name user.username as me_name %}{% else %}{% firstof user.get_full_name "معاون مدرسه" as me_name %}{% endif %}<span class="avatar">{{ me_name|first|upper }}</span><div class="me-t">{{ me_name }}<small>{% if user.is_superuser %}مدیر سامانه{% elif user.school_account.role == 'teacher' %}دبیر{% elif user.school_account.role == 'manager' %}مدیر مدرسه{% else %}معاون{% endif %}</small></div>
   <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" title="خروج"><svg><use href="#i-logout"/></svg></button></form></div>
  </div>
 </header>{% endwith %}{% endif %}
@@ -68,7 +72,7 @@
 {% if subscription_notice.show and request.resolver_match.url_name != 'subscription' %}<a class="sub-notice{% if subscription_notice.expired %} is-expired{% elif subscription_notice.days_left <= 3 %} is-urgent{% endif %}" href="{% url 'subscription' %}"><svg><use href="#i-wallet"/></svg><span>{% if subscription_notice.expired %}اشتراک مدرسه تمام شده است.{% elif subscription_notice.trial %}دورهٔ رایگان: {{ subscription_notice.days_left|fa }} روز باقی مانده (تا {{ subscription_notice.until }}).{% else %}{{ subscription_notice.days_left|fa }} روز تا پایان اشتراک باقی مانده است.{% endif %}</span><b>خرید یا تمدید اشتراک</b></a>{% endif %}
 {% block content %}{% endblock %}</main>
 {% if not user.is_authenticated and request.resolver_match.url_name != 'support' %}<a class="support-fab" href="{% url 'support' %}"><svg><use href="#i-phone"/></svg>پشتیبانی</a>{% endif %}
-{% if user.is_authenticated %}{% include "deputy/workspace_rail.html" %}{% endif %}
+{% if user.is_authenticated and not scoped_deputy %}{% include "deputy/workspace_rail.html" %}{% endif %}
 <div class="toasts">{% for m in messages %}<div class="toast {{ m.tags }}"><span class="dot"></span><div>{{ m }}</div><button onclick="this.parentNode.remove()">×</button></div>{% endfor %}</div>
 <script>
 document.querySelectorAll('.toast').forEach((t,i)=>{setTimeout(()=>t.classList.add('show'),60+i*90);setTimeout(()=>{t.classList.remove('show');setTimeout(()=>t.remove(),400)},6000+i*600)});

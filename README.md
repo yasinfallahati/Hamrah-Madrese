@@ -74,7 +74,9 @@ See the [online-class deployment and acceptance checklist](docs/ONLINE_CLASSES.m
 
 Django 5.2 · PostgreSQL (SQLite for local development) · Gunicorn · WhiteNoise · Nginx · Let's Encrypt · openpyxl · jdatetime · Chart.js · Vazirmatn font
 
-### Quick start (local)
+#**School staff and families:** New school sign-ups create a school manager account that becomes usable only after platform approval. Each deputy can receive just the features they need. The deputy inbox, one-bell teacher substitutions, and an invitation-only guardian portal are available from the school workspace. Existing account roles do not change unless explicitly updated.
+
+## Quick start (local)
 
 ```bash
 git clone https://github.com/yasinfallahati/salam.git
@@ -202,7 +204,7 @@ Legacy apps (`accounts`, `academics`, `gradebook`, …) remain in the repository
 
 ### معرفی
 
-کسی که وارد دامنه می‌شود اول صفحهٔ معرفی پلتفرم را می‌بیند. «همیار مدرسه» برای هر مدرسه یک پنل مستقل می‌سازد. **معاون** غیبت و تأخیر روزانه را ثبت می‌کند و برگه‌های حضور و غیابی را که دبیران می‌فرستند تأیید می‌کند. بعد از ثبت، سامانه خودکار به ولی دانش‌آموز پیامک می‌دهد. مدرسه‌ها از `/school-registration/` درخواست ثبت‌نام می‌فرستند. **سوپرادمین** هر درخواست را تأیید می‌کند؛ با این کار دورهٔ رایگان شروع می‌شود و از پنل پیامکی مرکزی به مدرسه پیامک می‌رود. او همهٔ مدرسه‌ها و پرداخت‌ها را هم از یک پیشخوان می‌بیند.
+کسی که وارد دامنه می‌شود اول صفحهٔ معرفی پلتفرم را می‌بیند. «همیار مدرسه» برای هر مدرسه یک پنل مستقل می‌سازد. **معاون** غیبت و تأخیر روزانه را ثبت می‌کند و برگه‌های حضور و غیابی را که دبیران می‌فرستند تأیید می‌کند. بعد از ثبت، سامانه خودکار به ولی دانش‌آموز پیامک می‌دهد. مدرسه‌ها از `/school-registration/` درخواست ثبت‌نام می‌فرستند. **سوپرادمین** هر درخواست را تأیید می‌کند؛ با این کار حساب مدیر مدرسه و دورهٔ رایگان فعال می‌شوند و پیامک تأیید بدون رمز عبور می‌رود. او همهٔ مدرسه‌ها و پرداخت‌ها را هم از یک پیشخوان می‌بیند.
 
 سوپرادمین یک پنل پیامکی مرکزی، مثل کاوه‌نگار، SMS.ir، پارس‌گرین یا هر وب‌سرویس دیگر، وصل می‌کند و مشخص می‌کند کدام مدرسه‌ها از آن استفاده کنند. **نیازی به تغییر کد یا سرور نیست.**
 

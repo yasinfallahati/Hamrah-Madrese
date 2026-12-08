@@ -406,10 +406,11 @@ def send_release_sms(school, phone, text):
     return _send_from_platform(phone, text, "release", school=school)
 
 
-def send_school_approved_sms(school, login_url, trial_days):
+def send_school_approved_sms(school, login_url, trial_days, *, manager=False):
     """Tell the school it was approved."""
     trial = f" {fa_number(trial_days)} روز استفادهٔ رایگان از امروز فعال است." if trial_days else ""
-    text = f"مدرسهٔ «{school.name}» در همیار مدرسه تأیید شد.{trial}\nورود به پنل:\n{login_url}"
+    portal = "پنل مدیر مدرسه" if manager else "پنل"
+    text = f"مدرسهٔ «{school.name}» در همیار مدرسه تأیید شد.{trial}\nورود به {portal}:\n{login_url}"
     return _send_from_platform(school.contact_mobile, text, "approval", school=school)
 
 

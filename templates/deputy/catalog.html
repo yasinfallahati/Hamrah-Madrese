@@ -35,7 +35,7 @@
   <div class="site-roles">
    <article class="is-main"><h3>برای معاون</h3><p>حضور و غیاب، تأیید برگهٔ دبیرها، نمره، کارنامه، اطلاع‌رسانی و حسابداری در یک پنل.</p></article>
    <article><h3>برای دبیر</h3><p>ثبت حضور و غیاب کلاس و نمره‌های ارزیابی، بدون برگهٔ کاغذی.</p></article>
-   <article><h3>برای ولی دانش‌آموز</h3><p>پیامک غیبت فرزند و اطلاعیه‌های مدرسه، بدون نصب برنامه و ساخت حساب.</p></article>
+   <article><h3>برای ولی دانش‌آموز</h3><p>پیامک غیبت بدون نصب برنامه. با دعوت مدرسه، ورود به پنل اولیا و ثبت توضیح غیبت هم ممکن است.</p></article>
   </div>
  </section>
 
@@ -52,6 +52,8 @@
   {% endfor %}
   <p class="site-note">تصویرها از پنل واقعی با اطلاعات نمایشی گرفته شده‌اند و نام‌ها و شماره‌ها فرضی‌اند.</p>
  </section>
+
+ {% include "deputy/_school_workflow_features.html" %}
 
  <section class="site-section site-wrap" id="online-classes" aria-labelledby="catalog-online-classes">
   <div class="site-section-head">

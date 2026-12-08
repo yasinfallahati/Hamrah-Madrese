@@ -23,6 +23,8 @@ from .models import (
     weekday_index,
 )
 from .utils import fa_number, jalali, jalali_display
+from .substitutions import effective_teacher_slots
+from .substitution_models import TeacherSubstitution
 
 ALERT_BELOW_RATE = 85
 GOOD_RATE = 92
@@ -237,8 +239,14 @@ def teachers_now(school, day, now):
     else:
         shown, caption = bells[-1], "زنگ‌های امروز تمام شده؛ جای دبیرها در زنگ آخر"
     following = next((bell for bell in bells if bell.number > shown.number), None)
-    by_key = {(slot.teacher_id, slot.bell_id): slot for slot in slots}
-    teachers = {slot.teacher_id: slot.teacher for slot in slots}
+    replacements = {
+        row.slot_id: row.substitute for row in TeacherSubstitution.objects.filter(
+            slot_id__in=[slot.pk for slot in slots], date=day, substitute__school=school,
+            substitute__is_active=True, substitute__user__is_active=True,
+        ).select_related("substitute__user")
+    }
+    by_key = {(replacements.get(slot.pk, slot.teacher).pk, slot.bell_id): slot for slot in slots}
+    teachers = {replacements.get(slot.pk, slot.teacher).pk: replacements.get(slot.pk, slot.teacher) for slot in slots}
     rows = []
     for teacher_id, teacher in teachers.items():
         name = teacher.user.get_full_name() or teacher.user.username
@@ -446,8 +454,7 @@ def teacher_day(account, school, day, today, now):
     """A teacher's lessons on one day with the state of each sheet."""
     bells = list(school.bells.all())
     slots = list(
-        TimetableSlot.objects.filter(teacher=account, weekday=weekday_index(day))
-        .select_related("assignment__subject", "school_class", "bell")
+        effective_teacher_slots(account, day).select_related("assignment__subject", "school_class", "bell")
     )
     sheets = {
         (sheet.school_class_id, sheet.bell_id): sheet

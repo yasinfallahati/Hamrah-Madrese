@@ -1,0 +1,7 @@
+{% extends "parent_portal/base.html" %}{% block content %}<section>
+{% if invalid_invite %}<h1>دعوت‌نامه معتبر نیست</h1><p>برای دریافت دعوت‌نامه تازه با مدرسه هماهنگ کنید.</p>
+{% elif signed_in %}<h1>ابتدا از حساب فعلی خارج شوید</h1><p>سپس لینک دعوت را دوباره باز کنید.</p>
+{% else %}<h1>{% if activation %}ساخت حساب اولیا{% else %}ورود اولیا{% endif %}</h1>
+{% if limited %}<p role="alert">تعداد تلاش‌ها زیاد است. دقایقی دیگر امتحان کنید.</p>{% endif %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>{% if activation %}ساخت حساب{% else %}ورود{% endif %}</button></form>{% endif %}
+</section>{% endblock %}

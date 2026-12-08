@@ -1,0 +1,50 @@
+{% extends "deputy/base.html" %}
+{% block title %}دبیر جایگزین{% endblock %}
+{% block content %}
+<h1>دبیر جایگزین</h1>
+<p>برای یک تاریخ و زنگ مشخص دبیر آزاد انتخاب کنید. برنامهٔ هفتگی تغییر نمی‌کند.</p>
+<form method="get">
+  <label for="sub-date">تاریخ (میلادی)</label>
+  <input id="sub-date" type="date" name="date" value="{{ date_iso }}" required>
+  <button type="submit">نمایش زنگ‌ها</button>
+</form>
+<ul>
+{% for slot in slots %}
+  <li><a href="?date={{ date_iso }}&amp;slot={{ slot.pk }}">{{ slot.bell }}، {{ slot.school_class }}، {{ slot.assignment.subject }}، {{ slot.teacher.user.get_full_name|default:slot.teacher.user.username }}</a></li>
+{% empty %}
+  <li>برای این روز زنگی در برنامهٔ هفتگی ثبت نشده است.</li>
+{% endfor %}
+</ul>
+{% if chosen and editable %}
+  <h2>دبیرهای آزاد {{ chosen.bell }} برای {{ chosen.school_class }}</h2>
+  {% if candidates %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="date" value="{{ date_iso }}">
+      <input type="hidden" name="slot" value="{{ chosen.pk }}">
+      <label for="sub-teacher">دبیر جایگزین</label>
+      <select id="sub-teacher" name="substitute" required>
+        <option value="">انتخاب کنید</option>
+        {% for teacher in candidates %}<option value="{{ teacher.pk }}">{{ teacher.user.get_full_name|default:teacher.user.username }}</option>{% endfor %}
+      </select>
+      <button type="submit" name="action" value="assign">تأیید جایگزینی</button>
+    </form>
+  {% else %}<p>برای این زنگ دبیر آزادی پیدا نشد.</p>{% endif %}
+{% endif %}
+<h2>جایگزینی‌های ثبت‌شده</h2>
+<ul>
+{% for change in changes %}
+  <li>
+    {{ change.bell }}، {{ change.slot.school_class }}: {{ change.substitute.user.get_full_name|default:change.substitute.user.username }}
+    {% if editable %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="date" value="{{ date_iso }}">
+      <input type="hidden" name="slot" value="{{ change.slot_id }}">
+      <button type="submit" name="action" value="cancel">لغو جایگزینی</button>
+    </form>
+    {% endif %}
+  </li>
+{% empty %}<li>هنوز جایگزینی ثبت نشده است.</li>{% endfor %}
+</ul>
+{% endblock %}

@@ -37,7 +37,7 @@ class SubscriptionTests(TestCase):
         self.assertEqual((self.yearly.price, self.yearly.original_price), (10_000_000, 12_000_000))
         self.assertEqual(self.yearly.discount_percent, 17)
 
-    def test_signup_creates_deputy_waiting_for_approval(self):
+    def test_signup_creates_manager_waiting_for_approval(self):
         response = self.client.post(reverse("school_registration"), {
             "school_name": "مدرسه تازه",
             "contact_mobile": "09123456789", "majors": ["حسابداری"],
@@ -47,7 +47,7 @@ class SubscriptionTests(TestCase):
         })
         self.assertRedirects(response, reverse("school_registration_done"))
         account = SchoolAccount.objects.select_related("school").get(user__username="fresh-school")
-        self.assertEqual(account.role, SchoolAccount.DEPUTY)
+        self.assertEqual(account.role, SchoolAccount.MANAGER)
         self.assertEqual(account.school.approval_status, School.PENDING)
 
     def test_signup_validates_username_and_password(self):

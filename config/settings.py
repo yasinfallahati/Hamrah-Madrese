@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "deputy",
     "online_billing",
     "online_classes",
+    "parent_portal.apps.ParentPortalConfig",
 ]
 
 MIDDLEWARE = [
@@ -60,6 +61,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "deputy.private_headers.PrivatePanelHeaders",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]

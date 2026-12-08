@@ -1,0 +1,9 @@
+{% extends "parent_portal/base.html" %}{% load jalali %}{% block content %}
+<h1>{{ link.student.full_name }}</h1><p>{{ link.student.school }}</p>
+<section><h2>غیبت‌ها و تأخیرهای تأییدشده</h2>
+{% for record, explanation in records %}<article><strong>{{ record.get_status_display }} · {{ record.date|jdate }}</strong>{% if record.bell %}<p>{{ record.bell }}</p>{% endif %}
+{% if explanation %}<p>{{ explanation.text }}</p><small>{% if explanation.reviewed_at %}دیده شد{% else %}در انتظار بررسی{% endif %}</small>
+{% elif record.status == "absent" %}<form method="post" action="{% url 'parent_portal:explain' link.pk record.pk %}">{% csrf_token %}<label for="reason-{{ record.pk }}">علت غیبت (اختیاری)</label><textarea id="reason-{{ record.pk }}" name="reason" rows="2" minlength="3" maxlength="600" required></textarea><button>ثبت توضیح</button></form>{% endif %}</article>
+{% empty %}<p>موردی ثبت نشده است.</p>{% endfor %}</section>
+<section><h2>پیام‌های مدرسه</h2>{% for note in announcements %}<article>{{ note.text|linebreaksbr }}<br><small>{{ note.created_at|date:"Y/m/d" }}</small></article>{% empty %}<p>پیامی برای این کلاس نیست.</p>{% endfor %}</section>
+{% endblock %}

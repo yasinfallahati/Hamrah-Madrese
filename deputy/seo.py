@@ -179,6 +179,12 @@ def landing_seo(request, site, plans, faqs):
         "applicationCategory": "EducationalApplication",
         "operatingSystem": "Web",
         "inLanguage": "fa",
+        "featureList": [
+            "مدیریت دسترسی معاونان در پنل مدیر مدرسه",
+            "کارهای امروز معاون و پیگیری حضور و غیاب",
+            "انتخاب دبیر جایگزین برای یک زنگ",
+            "پنل جداگانه اولیا با دعوت مدرسه",
+        ],
     }
     offers = []
     for plan in plans:
@@ -238,7 +244,7 @@ def registration_seo(request, site):
 
 
 def catalog_seo(request, site):
-    description = "کاتالوگ همیار مدرسه: ویدیوی معرفی، تصویر پنل، قابلیت‌ها و پلن‌های سامانه حضور و غیاب، نمره و پیامک به اولیا."
+    description = "کاتالوگ همیار مدرسه: حضور و غیاب، پنل مدیر و تعیین دسترسی معاون، دبیر جایگزین، پنل اولیا و راهنمای کلاس آنلاین."
     return {
         "title": f"کاتالوگ سامانه حضور و غیاب مدرسه | {SITE_NAME}",
         "description": description,

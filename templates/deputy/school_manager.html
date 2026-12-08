@@ -1,0 +1,54 @@
+{% extends "deputy/base.html" %}
+{% block document_title %}پنل مدیر مدرسه | همیار مدرسه{% endblock %}
+{% block crumb %}پنل مدیر مدرسه{% endblock %}
+{% block content %}
+<div dir="rtl">
+  <header class="page-head"><div><h1>پنل مدیر مدرسه</h1><p class="muted">ساخت حساب معاون و مدیریت دسترسی‌های {{ request.school.name }}</p></div></header>
+  <div class="grid g-3-2">
+    <section class="card">
+      <div class="card-h"><h2>معاون‌های مدرسه</h2></div>
+      <ul>
+      {% for deputy in deputies %}
+        <li><a href="{% url 'school_manager' %}?edit={{ deputy.pk }}"><bdi>{{ deputy.user.username }}</bdi></a>
+          <span class="muted">· {% if deputy.is_active and deputy.user.is_active %}فعال{% else %}غیرفعال{% endif %}</span></li>
+      {% empty %}<li>هنوز حساب معاونی ساخته نشده است.</li>{% endfor %}
+      </ul>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>ساخت حساب معاون</h2></div>
+      <form method="post" class="nice-form" autocomplete="off">{% csrf_token %}
+        <input type="hidden" name="action" value="create">
+        {{ create_form.as_p }}
+        {{ create_features.as_p }}
+        <p class="muted">اگر هیچ گزینه‌ای انتخاب نکنی، معاون به هیچ ماژولی دسترسی نخواهد داشت.</p>
+        <button class="btn primary" type="submit">ساخت حساب</button>
+      </form>
+    </section>
+  </div>
+  {% if selected %}
+  <section class="card">
+    <div class="card-h"><h2>تنظیم حساب <bdi>{{ selected.user.username }}</bdi></h2></div>
+    {% if selected.feature_flags is None %}<p class="muted">این حساب قدیمی تا زمان ذخیرهٔ این فرم دسترسی کامل دارد.</p>{% endif %}
+    <form method="post" class="nice-form">{% csrf_token %}
+      <input type="hidden" name="action" value="access"><input type="hidden" name="account_id" value="{{ selected.pk }}">
+      {{ access_form.as_p }}
+      <button class="btn primary" type="submit">ذخیرهٔ دسترسی‌ها</button>
+    </form>
+    <h3>تغییر رمز</h3>
+    <form method="post" class="nice-form" autocomplete="off">{% csrf_token %}
+      <input type="hidden" name="action" value="password"><input type="hidden" name="account_id" value="{{ selected.pk }}">
+      {{ reset_form.as_p }}
+      <button class="btn" type="submit">ذخیرهٔ رمز جدید</button>
+    </form>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="account_id" value="{{ selected.pk }}">
+      {% if selected.is_active and selected.user.is_active %}
+        <button class="btn" type="submit" name="action" value="disable">غیرفعال‌کردن حساب</button>
+      {% else %}
+        <button class="btn" type="submit" name="action" value="enable">فعال‌کردن حساب</button>
+      {% endif %}
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

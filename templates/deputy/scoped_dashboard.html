@@ -1,0 +1,12 @@
+{% extends "deputy/base.html" %}
+{% block title %}داشبورد معاون{% endblock %}
+{% block crumb %}پیشخوان معاون{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>امکانات فعال برای شما</h1>
+  <p class="muted">مدیر مدرسه می‌تواند بخش‌های در دسترس این حساب را تغییر بدهد.</p>
+  {% if module_links %}
+  <ul>{% for href, label in module_links %}<li><a href="{{ href }}">{{ label }}</a></li>{% endfor %}</ul>
+  {% else %}<p>فعلاً هیچ بخشی فعال نشده است.</p>{% endif %}
+</section>
+{% endblock %}

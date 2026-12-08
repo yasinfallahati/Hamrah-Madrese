@@ -1,0 +1,41 @@
+{% extends "deputy/base.html" %}{% load jalali %}
+{% block title %}کارهای امروز معاون{% endblock %}
+{% block crumb %}کارهای امروز معاون{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>کارهای امروز معاون</h1><p class="muted">{{ today|jdate }}؛ مواردی که نیاز به پیگیری دارند.</p></div></div>
+{% if not has_tasks %}<section class="card">{% include "deputy/empty.html" with icon="check" title="موردی برای پیگیری در بخش‌های مجاز نیست" %}</section>{% endif %}
+{% if attendance_pending or access_pending or guardian_pending %}
+<section class="card" aria-labelledby="waiting-title">
+  <div class="card-h"><h2 id="waiting-title">منتظر تأیید</h2></div>
+  <div class="actions">
+    {% if attendance_pending %}<a class="btn primary" href="{% url 'attendance_approvals' %}">{{ attendance_pending|fa }} برگهٔ حضور و غیاب</a>{% endif %}
+    {% if guardian_pending %}<a class="btn ghost" href="{% url 'parent_portal:school' %}">{{ guardian_pending|fa }} توضیح غیبت از اولیا</a>{% endif %}
+    {% if access_pending %}<a class="btn ghost" href="{% url 'access_requests' %}">{{ access_pending|fa }} درخواست دسترسی دبیر</a>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% if missing %}
+<section class="card" aria-labelledby="missing-title">
+  <div class="card-h"><div><h2 id="missing-title">برگه‌های ثبت‌نشدهٔ امروز</h2><p class="muted">زنگ‌های تمام‌شده‌ای که برگهٔ نهایی یا در انتظار تأیید ندارند.</p></div></div>
+  <div class="tbl"><table>
+    <thead><tr><th scope="col">کلاس</th><th scope="col">زنگ</th><th scope="col">دبیر</th><th scope="col">پیگیری</th></tr></thead>
+    <tbody>{% for item in missing %}<tr>
+      <td>{{ item.slot.school_class.name }}</td><td>{{ item.slot.bell }}</td><td>{{ item.teacher.user.get_full_name|default:item.teacher.user.username }}</td>
+      <td><a href="{{ item.url }}">بازکردن برگهٔ {{ item.slot.school_class.name }}، {{ item.slot.bell }}</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% if frequent %}
+<section class="card" aria-labelledby="frequent-title">
+  <div class="card-h"><div><h2 id="frequent-title">غیبت‌های تکراری</h2><p class="muted">حداقل ۳ روز با غیبت تأییدشده در ۱۴ روز اخیر. چند زنگ غیبت در یک روز، یک بار شمرده می‌شود.</p></div></div>
+  <div class="tbl"><table>
+    <thead><tr><th scope="col">دانش‌آموز</th><th scope="col">کلاس</th><th scope="col">روزهای غیبت</th><th scope="col">پیگیری</th></tr></thead>
+    <tbody>{% for student in frequent %}<tr>
+      <td>{{ student.full_name }}</td><td>{{ student.school_class.name }}</td><td>{{ student.absence_days|fa }}</td>
+      <td><a href="{% url 'student_file' student.pk %}">پروندهٔ {{ student.full_name }}</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

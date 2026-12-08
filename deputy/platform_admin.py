@@ -255,7 +255,10 @@ def review_school(request, pk, action):
         school.save(update_fields=["approval_status", "is_active", "on_trial", "uses_platform_sms", "access_until"])
         added = school.add_official_subjects(school.ready_majors)
     # Sent after the commit: a slow or failed SMS must not undo the approval.
-    entry = send_school_approved_sms(school, request.build_absolute_uri(reverse("login")), site.trial_days)
+    has_manager = school.accounts.filter(role=SchoolAccount.MANAGER, is_active=True).exists()
+    entry = send_school_approved_sms(
+        school, request.build_absolute_uri(reverse("login")), site.trial_days, manager=has_manager,
+    )
     if entry.status == "sent":
         messages.success(request, f"«{school.name}» تأیید شد و پیامک تأیید به {school.contact_mobile} ارسال شد.")
     else:
@@ -263,6 +266,8 @@ def review_school(request, pk, action):
             request,
             f"«{school.name}» تأیید شد، ولی پیامک ارسال نشد. پنل پیامکی را بررسی کنید و با {school.contact_mobile} تماس بگیرید.",
         )
+    if has_manager:
+        messages.info(request, "حساب مدیر مدرسه فعال شد؛ مدیر با رمز انتخابی هنگام ثبت‌نام وارد می‌شود.")
     if added:
         messages.success(request, f"{added} درس رشته‌های آماده برای «{school.name}» اضافه شد.")
     if school.majors_to_add:

@@ -158,8 +158,8 @@ class School(models.Model):
 
 
 class SchoolAccount(models.Model):
-    DEPUTY, TEACHER = "deputy", "teacher"
-    ROLE_CHOICES = [(DEPUTY, "معاون"), (TEACHER, "دبیر")]
+    MANAGER, DEPUTY, TEACHER = "manager", "deputy", "teacher"
+    ROLE_CHOICES = [(MANAGER, "مدیر مدرسه"), (DEPUTY, "معاون"), (TEACHER, "دبیر")]
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="school_account",
@@ -167,6 +167,7 @@ class SchoolAccount(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="accounts")
     is_active = models.BooleanField("حساب فعال", default=True)
     role = models.CharField("نقش", max_length=10, choices=ROLE_CHOICES, default=DEPUTY)
+    feature_flags = models.JSONField("دسترسی‌های معاون", null=True, blank=True, default=None)
     # A teacher's mobile, for the school's announcements to its teachers.
     mobile = models.CharField("موبایل", max_length=11, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1064,3 +1065,7 @@ class SupportMessage(models.Model):
         verbose_name = "پیام پشتیبانی"
         verbose_name_plural = "پیام‌های پشتیبانی"
 
+
+
+# Django discovers the model as part of this app; the workflow stays in its own module.
+from .substitution_models import TeacherSubstitution  # noqa: E402,F401

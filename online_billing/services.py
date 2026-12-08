@@ -9,6 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from deputy.models import School, SchoolAccount
+from deputy.feature_access import has_school_feature
 
 from .models import OnlineEntitlement, OnlinePaymentRequest
 
@@ -59,10 +60,11 @@ def normalize_reference(value):
 
 @transaction.atomic
 def submit_payment(school, user, *, plan, days, reference):
-    if not SchoolAccount.objects.filter(
-        user=user, user__is_active=True, role=SchoolAccount.DEPUTY,
+    account = SchoolAccount.objects.filter(
+        user=user, user__is_active=True,
         school=school, is_active=True, school__is_active=True, school__approval_status=School.APPROVED,
-    ).exists() or user.is_superuser:
+    ).first()
+    if not has_school_feature(account, "online_class") or user.is_superuser:
         raise PermissionDenied
     duration, amount_toman = plan_terms(plan, days)
     return OnlinePaymentRequest.objects.create(

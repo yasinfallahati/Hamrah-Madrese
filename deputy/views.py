@@ -1,6 +1,6 @@
 import hashlib
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from functools import wraps
 from zipfile import BadZipFile
@@ -76,6 +76,7 @@ from .models import (
     PlatformSettings,
     ReportCard,
     ReportCardItem,
+    School,
     SchoolAccount,
     SchoolBell,
     SchoolClass,
@@ -94,7 +95,10 @@ from .models import (
     weekday_index,
 )
 from .context_processors import parse_month_key, rail_calendar
-from .access import GRANT_LENGTH, class_access
+from .access import ClassAccess, GRANT_LENGTH, LESSON_GRACE, class_access
+from .substitutions import effective_teacher_slots
+from .substitution_models import TeacherSubstitution
+from .feature_access import FEATURE_CHOICES, ROUTE_FEATURES, has_school_feature, is_scoped_deputy, school_route_allowed
 from . import progress, releases
 from .school_day import default_bell, principal_report_text, school_day, sheet_url, teacher_day, week_grid
 from .subject_catalog import SUGGESTED_SUBJECTS
@@ -129,6 +133,10 @@ class SchoolLoginView(LoginView):
     def get_success_url(self):
         if self.request.user.is_superuser:
             return reverse("school_management")
+        next_url = self.get_redirect_url()
+        account = getattr(self.request.user, "school_account", None)
+        if not next_url and account and account.role == SchoolAccount.MANAGER:
+            return reverse("school_manager" if not account.school.is_expired() else "subscription")
         return super().get_success_url()
 
 
@@ -373,8 +381,11 @@ def school_required(view):
             return redirect("login")
         request.school = account.school
         request.school_account = account
+        view_name = request.resolver_match.view_name if request.resolver_match else ""
+        if not school_route_allowed(account, view_name):
+            return HttpResponseForbidden("مدیر مدرسه دسترسی به این بخش را برای حساب شما فعال نکرده است.")
         if account.school.is_expired():
-            if account.role != SchoolAccount.DEPUTY:
+            if account.role not in (SchoolAccount.DEPUTY, SchoolAccount.MANAGER):
                 logout(request)
                 messages.error(request, "اشتراک مدرسه به پایان رسیده است؛ برای تمدید با معاون مدرسه هماهنگ کنید.")
                 return redirect("login")
@@ -389,8 +400,8 @@ def school_required(view):
 def deputy_only(view):
     @wraps(view)
     def wrapped(request, *args, **kwargs):
-        if request.school_account.role != SchoolAccount.DEPUTY:
-            return HttpResponseForbidden("این بخش فقط برای معاون مدرسه در دسترس است.")
+        if request.school_account.role not in (SchoolAccount.DEPUTY, SchoolAccount.MANAGER):
+            return HttpResponseForbidden("این بخش فقط برای مدیر یا معاون مدرسه در دسترس است.")
         return view(request, *args, **kwargs)
 
     return wrapped
@@ -501,6 +512,12 @@ def cancel_payment_request(request, pk):
 
 @login_required
 def payment_card_image(request):
+    if not request.user.is_superuser:
+        account = SchoolAccount.objects.filter(
+            user=request.user, is_active=True, school__is_active=True,
+        ).first()
+        if not any(has_school_feature(account, feature) for feature in ("subscription", "online_class")):
+            return HttpResponseForbidden("دسترسی پرداخت برای این حساب فعال نیست.")
     site = PlatformSettings.get()
     if not site.card_image:
         raise Http404
@@ -867,6 +884,12 @@ def home(request):
 
 @school_required
 def dashboard(request):
+    if is_scoped_deputy(request.school_account):
+        links = [
+            (reverse(ROUTE_FEATURES[key][0]), label)
+            for key, label in FEATURE_CHOICES if has_school_feature(request.school_account, key)
+        ]
+        return render(request, "deputy/scoped_dashboard.html", {"module_links": links})
     today = timezone.localdate()
     day = today
     raw_date = request.GET.get("date")
@@ -1188,13 +1211,17 @@ def _timetable_context(school, klass, teacher, bell_form=None, selected=None, cl
     }
 
 
+@transaction.atomic
 def _save_timetable(request, school, klass, bells):
     """Replace a class's week; nothing changes when a teacher would be in two classes at once.
 
     Returns (selected cells, clashing cells); no clashes means it was saved.
     """
+    School.objects.select_for_update().get(pk=school.pk)
     assignments = {
-        a.pk: a for a in TeachingAssignment.objects.filter(school_class=klass).select_related("school_account__user")
+        a.pk: a for a in TeachingAssignment.objects.filter(
+            school_class=klass, school_account__school=school,
+        ).select_related("school_account__user")
     }
     chosen = {}
     for weekday, _ in WEEKDAY_CHOICES:
@@ -1215,17 +1242,40 @@ def _save_timetable(request, school, klass, bells):
             clashes.append((weekday, bell_id))
             name = slot.teacher.user.get_full_name() or slot.teacher.user.username
             messages.error(request, f"{name} در {days[weekday]}، {slot.bell} در کلاس {slot.school_class.name} درس دارد.")
+    existing = {
+        (slot.weekday, slot.bell_id): slot
+        for slot in TimetableSlot.objects.filter(school_class=klass).select_for_update(of=("self",))
+    }
+    future = TeacherSubstitution.objects.filter(
+        slot__school_class__school=school, date__gte=timezone.localdate(),
+    ).select_related("slot", "bell")
+    bells_by_id = {bell.pk: bell for bell in bells}
+    for change in future:
+        original_key = (change.slot.weekday, change.slot.bell_id)
+        if change.slot.school_class_id == klass.pk and chosen.get(original_key) != change.slot.assignment_id:
+            clashes.append(original_key)
+            messages.error(request, "برای این زنگ دبیر جایگزین ثبت است؛ ابتدا جایگزینی را بررسی کنید.")
+        for (weekday, bell_id), assignment_id in chosen.items():
+            bell = bells_by_id[bell_id]
+            if ((weekday, bell_id) in existing and existing[(weekday, bell_id)].assignment_id == assignment_id):
+                continue
+            if (weekday == weekday_index(change.date)
+                and assignments[assignment_id].school_account_id == change.substitute_id
+                and bell.start_time < change.bell.end_time and bell.end_time > change.bell.start_time):
+                clashes.append((weekday, bell_id))
+                messages.error(request, "دبیر انتخاب‌شده برای یکی از این زنگ‌ها جایگزین ثبت شده است.")
     if clashes:
         return chosen, clashes
-    with transaction.atomic():
-        TimetableSlot.objects.filter(school_class=klass).delete()
-        TimetableSlot.objects.bulk_create([
-            TimetableSlot(
-                assignment_id=pk, weekday=weekday, bell_id=bell_id,
-                school_class=klass, teacher_id=assignments[pk].school_account_id,
-            )
-            for (weekday, bell_id), pk in chosen.items()
-        ])
+    changed = [slot.pk for key, slot in existing.items() if chosen.get(key) != slot.assignment_id]
+    TimetableSlot.objects.filter(pk__in=changed).delete()
+    TimetableSlot.objects.bulk_create([
+        TimetableSlot(
+            assignment_id=pk, weekday=weekday, bell_id=bell_id,
+            school_class=klass, teacher_id=assignments[pk].school_account_id,
+        )
+        for (weekday, bell_id), pk in chosen.items()
+        if (weekday, bell_id) not in existing or existing[(weekday, bell_id)].assignment_id != pk
+    ])
     return chosen, []
 
 
@@ -1374,13 +1424,13 @@ def import_template(request):
 
 @school_required
 @teacher_only
+@transaction.atomic
 def teacher_attendance(request):
+    if request.method == "POST":
+        School.objects.select_for_update().get(pk=request.school.pk)
     assignments = TeachingAssignment.objects.filter(
         school_account=request.school_account,
     ).select_related("school_class")
-    classes = SchoolClass.objects.filter(
-        teaching_assignments__in=assignments,
-    ).distinct()
     today = timezone.localdate()
     day, date_error = _attendance_day(request, today)
     if date_error:
@@ -1392,14 +1442,16 @@ def teacher_attendance(request):
     if request.method == "POST" and bells and not request.POST.get("bell"):
         messages.error(request, "زنگ برگه مشخص نیست؛ زنگ را انتخاب کنید.")
         return redirect(request.path)
+    effective = effective_teacher_slots(request.school_account, day)
+    slots_this_bell = effective.filter(bell=bell) if bell else effective.none()
+    classes = SchoolClass.objects.filter(school=request.school).filter(
+        Q(teaching_assignments__in=assignments) | Q(pk__in=slots_this_bell.values("school_class_id"))
+    ).distinct()
     class_id = request.POST.get("class") or request.GET.get("class")
     if class_id:
         klass = get_object_or_404(classes, pk=_int_param(class_id))
     else:
-        # Without a choice, open the class this teacher has in this bell.
-        slot = TimetableSlot.objects.filter(
-            teacher=request.school_account, weekday=weekday_index(day), bell=bell,
-        ).select_related("school_class").first() if bell else None
+        slot = slots_this_bell.select_related("school_class").first()
         klass = slot.school_class if slot else classes.first()
     if not klass:
         return render(request, "deputy/teacher_attendance.html", {
@@ -1407,6 +1459,23 @@ def teacher_attendance(request):
         })
     here = f"{request.path}?class={klass.pk}&date={jalali(day)}" + (f"&bell={bell.pk}" if bell else "")
     access = class_access(request.school_account, klass, day)
+    if bell:
+        # A temporary assignment is attendance-only and valid for this exact
+        # date and bell; it never grants access to the permanent grade roster.
+        replacement = TeacherSubstitution.objects.filter(
+            slot__school_class=klass, slot__weekday=weekday_index(day),
+            slot__bell=bell, bell=bell, date=day,
+            substitute__school=request.school, substitute__is_active=True,
+            substitute__user__is_active=True, substitute__role=SchoolAccount.TEACHER,
+        ).select_related("slot").first()
+        if replacement and replacement.slot.teacher_id == request.school_account.pk:
+            access = ClassAccess(klass, False)
+        elif replacement and replacement.substitute_id == request.school_account.pk:
+            now = timezone.localtime()
+            start = timezone.make_aware(datetime.combine(day, bell.start_time))
+            until = timezone.make_aware(datetime.combine(day, bell.end_time)) + LESSON_GRACE
+            allowed = day == today and start <= now <= until
+            access = ClassAccess(klass, allowed, "lesson" if allowed else "", until if allowed else None)
     if not access.allowed:
         if request.method == "POST":
             messages.error(request, "الان زنگ شما با این کلاس نیست؛ برای تغییر از معاون اجازه بگیرید.")
@@ -1598,8 +1667,8 @@ def _deputy_sheet(request, klass, day, bell):
 
 @school_required
 def attendance(request):
-    if request.school_account.role != SchoolAccount.DEPUTY:
-        return HttpResponseForbidden("ثبت حضور و غیاب مستقیم فقط برای معاون مجاز است.")
+    if request.school_account.role not in (SchoolAccount.DEPUTY, SchoolAccount.MANAGER):
+        return HttpResponseForbidden("ثبت حضور و غیاب مستقیم فقط برای مدیر یا معاون مجاز است.")
     school = request.school
     classes = SchoolClass.objects.filter(school=school)
     today = timezone.localdate()

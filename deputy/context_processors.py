@@ -20,6 +20,7 @@ from .models import (
     StudentExit,
     SupportThread,
 )
+from .feature_access import is_scoped_deputy, visible_school_features
 from .utils import jalali, jalali_display, jalali_month_label, parse_jalali
 
 
@@ -38,7 +39,7 @@ def parse_month_key(text, today):
 
 def _marked_days(school, account, start, end):
     """Days of a month where something happened, for the deputy's calendar dots."""
-    if school is None or account is None or account.role != SchoolAccount.DEPUTY:
+    if school is None or account is None or account.role not in (SchoolAccount.DEPUTY, SchoolAccount.MANAGER):
         return set()
     days = set(Attendance.objects.filter(school=school, approved=True, date__range=(start, end)).values_list("date", flat=True))
     days |= set(StudentExit.objects.filter(school=school, date__range=(start, end)).values_list("date", flat=True))
@@ -86,7 +87,8 @@ def panel_sidebar(request):
 
     today = timezone.localdate()
     school = getattr(request, "school", None)
-    account = getattr(request, "school_account", None)
+    account = getattr(request, "school_account", None) or getattr(user, "school_account", None)
+    scoped = is_scoped_deputy(account)
     match = request.resolver_match
     selected = parse_jalali(request.GET.get("date")) if match and match.url_name == "dashboard" else None
     shown = jdatetime.date.fromgregorian(date=selected or today)
@@ -103,10 +105,14 @@ def panel_sidebar(request):
         "panel_sidebar_announcements": [],
         "panel_sidebar_pending_count": 0,
         "panel_sidebar_is_admin": False,
+        "school_features": visible_school_features(account),
+        "scoped_deputy": scoped,
     }
+    if scoped:
+        return context
 
     if school is not None and account is not None:
-        if account.role == SchoolAccount.DEPUTY:
+        if account.role in (SchoolAccount.DEPUTY, SchoolAccount.MANAGER):
             from online_billing.services import has_online_access
             context["online_class_available"] = has_online_access(school)
         context["panel_sidebar_announcements"] = Announcement.objects.filter(
@@ -115,7 +121,7 @@ def panel_sidebar(request):
         submissions = AttendanceSubmission.objects.filter(school=school).select_related(
             "school_class",
         )
-        if account.role == SchoolAccount.DEPUTY:
+        if account.role in (SchoolAccount.DEPUTY, SchoolAccount.MANAGER):
             days_left = school.days_left(today)
             if days_left is not None:
                 warn_days = PlatformSettings.get().expiry_warning_days
